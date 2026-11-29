@@ -3,6 +3,7 @@ using UnityEngine;
 public class PCPlayerController : MonoBehaviour
 {
     [Header("²¾°Ê³]©w")]
+    public bool immediateMovementInput;
     public float walkSpeed = 3f;
     public float runSpeed = 6f;
     public float gravity = -9.81f;
@@ -35,8 +36,8 @@ public class PCPlayerController : MonoBehaviour
 
     void Update()
     {
-        Move();
         Look();
+        Move();
 
         if (Input.GetKeyDown(KeyCode.Escape))
         {
@@ -55,10 +56,10 @@ public class PCPlayerController : MonoBehaviour
     {
         if (controller == null) return;
 
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
+        float x = immediateMovementInput ? Input.GetAxisRaw("Horizontal") : Input.GetAxis("Horizontal");
+        float z = immediateMovementInput ? Input.GetAxisRaw("Vertical") : Input.GetAxis("Vertical");
 
-        MoveCharacter(new Vector2(x, z), Input.GetKey(KeyCode.LeftShift));
+        MoveCharacter(Vector2.ClampMagnitude(new Vector2(x, z), 1f), Input.GetKey(KeyCode.LeftShift));
     }
 
     private void MoveCharacter(Vector2 input, bool running)

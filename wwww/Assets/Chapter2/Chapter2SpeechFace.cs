@@ -25,6 +25,7 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     AudioSource voice;
     bool recorded;
     bool externalSpeaker;
+    float guestDistress;
     float began,ends,voicePeak;
     string words="";
     readonly float[] samples=new float[256];
@@ -50,13 +51,7 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     public void BeginGuestLine(string text,float seconds,AudioSource source)
     {
         externalSpeaker = true;
-        enabled = true;
-        if (surfaces != null)
-            foreach (var surface in surfaces)
-            {
-                if (surface.body && surface.speakingMaterials != null) surface.body.sharedMaterials = surface.speakingMaterials;
-                if (surface.renderer) surface.renderer.enabled = true;
-            }
+        ShowGuestFace(true);
         BeginLine(text, seconds, null);
         voice = source;
         recorded = source != null;
@@ -68,19 +63,34 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         voice = null;
         recorded = false;
         MouthWeight = 0;
+        externalSpeaker = false;
+        if (guestDistress <= 0f) ShowGuestFace(false);
+    }
+
+    public void SetGuestDistress(float intensity)
+    {
+        guestDistress = Mathf.Clamp01(intensity);
+        ShowGuestFace(externalSpeaker || guestDistress > 0f);
+    }
+
+    void ShowGuestFace(bool visible)
+    {
+        if (enabled == visible) return;
+        if (TryGetComponent(out Chapter1WeddingCrowdDetail crowdDetail)) crowdDetail.SetPortrait(visible);
         if (surfaces != null)
             foreach (var surface in surfaces)
             {
-                if (surface.renderer) surface.renderer.enabled = false;
-                if (surface.body && surface.restingMaterials != null) surface.body.sharedMaterials = surface.restingMaterials;
+                if (surface.renderer) surface.renderer.enabled = visible;
+                var materials = visible ? surface.speakingMaterials : surface.restingMaterials;
+                if (surface.body && materials != null) surface.body.sharedMaterials = materials;
             }
-        enabled = false;
+        enabled = visible;
     }
     void LateUpdate()
     {
-        if((!actor&&!externalSpeaker)||surfaces==null)return;
+        if((!actor&&!externalSpeaker&&guestDistress<=0f)||surfaces==null)return;
         if(block==null)block=new MaterialPropertyBlock();
-        bool talking=(externalSpeaker||(actor.speaking&&!actor.fallen))&&(recorded?voice&&voice.isPlaying:Time.unscaledTime<ends);
+        bool talking=(externalSpeaker||(actor&&actor.speaking&&!actor.fallen))&&(recorded?voice&&voice.isPlaying:Time.unscaledTime<ends);
         float open=0,elapsed=Time.unscaledTime-began;
         if(talking)
         {
@@ -108,7 +118,7 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         if (externalSpeaker && !talking && MouthWeight <= 0f && Time.timeScale > 0f && !AudioListener.pause)
         {
             EndGuestLine();
-            return;
+            if (guestDistress <= 0f) return;
         }
         float anger=0,worry=0,closed=0;
         if(drama)
@@ -125,9 +135,18 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
             }
         }
         else if(talking&&(words.Contains("祖靈")||words.Contains("守護者")))worry=.5f;
+        float jaw = MouthWeight;
+        if (guestDistress > 0f)
+        {
+            float wince = .5f + .5f * Mathf.Sin(Time.time * 3.7f);
+            worry = guestDistress;
+            anger = guestDistress * .38f;
+            closed = guestDistress * (.22f + .58f * wince * wince);
+            jaw = Mathf.Max(jaw, guestDistress * (.20f + .23f * (1f - wince)));
+        }
         AngerWeight=Mathf.MoveTowards(AngerWeight,anger,Time.unscaledDeltaTime*3);
         WorryWeight=Mathf.MoveTowards(WorryWeight,worry,Time.unscaledDeltaTime*3);
-        Expression=anger>.5f?"憤怒":worry>.5f?"擔憂":anger>0?"堅定":"平靜";
+        Expression=guestDistress>0f?"痛苦":anger>.5f?"憤怒":worry>.5f?"擔憂":anger>0?"堅定":"平靜";
         foreach(var surface in surfaces)
         {
             if(!surface.renderer||!surface.renderer.sharedMesh)continue;
@@ -140,7 +159,7 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
                 block.SetFloat("_StoryCutEnabled",1);
                 surface.body.SetPropertyBlock(block);
             }
-            Set(surface.renderer,Jaw,MouthWeight);Set(surface.renderer,Angry,AngerWeight);
+            Set(surface.renderer,Jaw,jaw);Set(surface.renderer,Angry,AngerWeight);
             Set(surface.renderer,Worried,WorryWeight);Set(surface.renderer,Closed,closed);
         }
     }

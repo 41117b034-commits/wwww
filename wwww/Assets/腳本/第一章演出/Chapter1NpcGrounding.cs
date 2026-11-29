@@ -22,6 +22,7 @@ public sealed class Chapter1NpcGrounding : MonoBehaviour
     private Vector3[] solePoints;
     private bool[] hasSolePoint;
     private static int lastSoleBakeFrame = -1;
+    private readonly RaycastHit[] groundHits = new RaycastHit[16];
 
     public void SetDanceFloor(Chapter1CircleDancer dancer, Terrain floor)
     {
@@ -295,16 +296,18 @@ public sealed class Chapter1NpcGrounding : MonoBehaviour
         float localProbeUp = Mathf.Clamp(groundProbeUp, 0.35f, 1.25f);
         Vector3 origin = position + Vector3.up * localProbeUp;
         float distance = Mathf.Max(1f, localProbeUp + groundProbeDown);
-        RaycastHit[] hits = Physics.RaycastAll(
-            origin,
-            Vector3.down,
-            distance,
-            groundLayers,
-            QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = groundHits;
+        int count = Physics.RaycastNonAlloc(origin, Vector3.down, hits, distance,
+            groundLayers, QueryTriggerInteraction.Ignore);
+        if (count == hits.Length)
+        {
+            hits = Physics.RaycastAll(origin, Vector3.down, distance, groundLayers, QueryTriggerInteraction.Ignore);
+            count = hits.Length;
+        }
         bool foundGround = false;
         groundY = float.NegativeInfinity;
 
-        for (int i = 0; i < hits.Length; i++)
+        for (int i = 0; i < count; i++)
         {
             RaycastHit hit = hits[i];
             if (hit.collider == null || hit.normal.y < 0.35f)

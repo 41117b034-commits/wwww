@@ -7,6 +7,7 @@ public partial class Chapter1PerformanceController
 {
     readonly Dictionary<Transform,float> guestStandingHeights = new Dictionary<Transform,float>();
     readonly List<Collider> guestBodyColliders = new List<Collider>();
+    private Transform walkingConversationGuest;
     static readonly float[] RetreatAngles = { 0f, 30f, -30f, 60f, -60f, 90f, -90f };
 
     void PrepareGuestBodyColliders()
@@ -42,6 +43,8 @@ public partial class Chapter1PerformanceController
 
     void EndWeddingGuestMovement()
     {
+        foreach (var guest in guestStandingHeights)
+            if (guest.Key) RememberWeddingPlace(guest.Key);
         foreach (var body in guestBodyColliders) if (body) body.enabled = false;
     }
 
@@ -50,6 +53,7 @@ public partial class Chapter1PerformanceController
         var motor = characterController;
         Transform eye = GetPlayerViewTransform();
         Transform actor = GetDeliveryActorRoot(receiver);
+        walkingConversationGuest = actor;
         if (!motor || !motor.enabled || !eye || !actor) yield break;
         bool restoreInput = playerController && playerController.enabled;
         if (restoreInput) playerController.enabled = false;
@@ -88,6 +92,7 @@ public partial class Chapter1PerformanceController
             }
             yield return null;
         } while (physicalDeliveryAnimating || interactionAnimationRunning);
+        walkingConversationGuest = null;
         if (restoreInput && !policeSequenceStarted && IsFreeExplorationActive()) playerController.enabled = true;
     }
 

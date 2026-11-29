@@ -111,6 +111,7 @@ public partial class Chapter1PerformanceController
         weddingElder.rotation = GetReceiverRotationFacingPosition(weddingElder, view.position);
         elderPose.Face(view.position - weddingElder.position);
         PrepareGuestBodyColliders();
+        StageWeddingGuestWalks(ahead, right);
         RememberWeddingPlace(weddingElder);
         if (!cupStandModel) return;
         float height = elderPose.Height;
@@ -122,6 +123,62 @@ public partial class Chapter1PerformanceController
         stand.transform.SetPositionAndRotation(basePoint, Quaternion.LookRotation(towardStand));
         // The middle board has a flat top. Dancers and ground probes should only encounter the floor.
         cupRestPoint = basePoint + Vector3.up * (height * .49f);
+    }
+
+    private void StageWeddingGuestWalks(Vector3 ahead, Vector3 right)
+    {
+        int slot = 0;
+        Vector3 center = GetFireCenterPosition();
+        foreach (var guest in guestStandingHeights)
+        {
+            Transform actor = guest.Key;
+            bool host = actor == groomActor || actor == weddingBride;
+            Vector3 inward = Vector3.ProjectOnPlane(center - actor.position, Vector3.up).normalized;
+            Vector3 direction;
+            if (host) direction = (actor == groomActor ? -right : right) - ahead * .22f;
+            else if (actor == weddingElder) direction = Quaternion.AngleAxis(-50f, Vector3.up) * inward;
+            else
+            {
+                direction = Vector3.Cross(Vector3.up, inward);
+                // Walk away from the closest guest. The two food and wine pockets
+                // share a stretch of path outside the dance circle.
+                float closest = float.PositiveInfinity;
+                foreach (var other in guestStandingHeights)
+                {
+                    if (other.Key == actor) continue;
+                    Vector3 separation = Vector3.ProjectOnPlane(actor.position - other.Key.position, Vector3.up);
+                    if (separation.sqrMagnitude >= closest) continue;
+                    closest = separation.sqrMagnitude;
+                    direction = Vector3.Cross(Vector3.up, inward);
+                    if (Vector3.Dot(direction, separation) < 0f) direction = -direction;
+                }
+            }
+            var pose = actor.GetComponent<Chapter1WeddingGuestPose>();
+            if (!pose) pose = actor.gameObject.AddComponent<Chapter1WeddingGuestPose>();
+            Chapter1WeddingCrowdDetail.Stage(actor, actor.GetComponentInChildren<Animator>());
+            Vector3 facing = host || actor == weddingElder ? pose.Forward : GetReceiverVisualForward(actor);
+            float range = host ? .31f : actor == weddingElder ? .22f : .44f;
+            Vector3 offset = direction.normalized * guest.Value * range;
+            pose.BeginWeddingWalk(this, offset, facing, host ? facing : inward, slot++, host);
+            var look = actor.GetComponent<NPCNaturalLookAt>();
+            if (look) look.enabled = false;
+        }
+    }
+
+    internal bool HoldWeddingWalk(Transform actor)
+    {
+        if (danceRoutineRunning) return true;
+        if (physicalDeliveryAnimating || interactionAnimationRunning)
+            return !walkingConversationGuest || actor == walkingConversationGuest;
+        if (carriedWeddingItem == WeddingCarryItem.None || actor != activeDeliveryTarget) return false;
+        return GetFlatDistance(actor.position, GetCurrentPlayerPosition()) < physicalDeliveryRange + 1f;
+    }
+
+    internal bool GuestWouldApproachPlayer(Vector3 from, Vector3 to, float height)
+    {
+        Vector3 player = GetCurrentPlayerPosition();
+        float next = GetFlatDistance(to, player);
+        return next < height * .56f && next < GetFlatDistance(from, player);
     }
 
     private void StageBrideAndFeast(Transform view, Vector3 ahead, Vector3 right)

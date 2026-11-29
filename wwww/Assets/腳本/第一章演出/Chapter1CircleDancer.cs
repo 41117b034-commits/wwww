@@ -283,6 +283,8 @@ public class Chapter1CircleDancer : MonoBehaviour
     private Transform leftLowerArmBone;
     private Transform rightUpperArmBone;
     private Transform rightLowerArmBone;
+    private Transform calibratedLeftHand, calibratedRightHand;
+    private Quaternion leftPalmFrame, rightPalmFrame;
     private Transform leftUpperLegBone;
     private Transform leftLowerLegBone;
     private Transform rightUpperLegBone;
@@ -649,7 +651,14 @@ public class Chapter1CircleDancer : MonoBehaviour
             target += towardCenter * (minimumForwardOffset - forwardOffset);
         }
 
-        Vector3 elbowPole = Vector3.down + towardCenter * 0.28f;
+        // The shared point is between the palms. Driving both wrists to that
+        // point folds the painted hands over each other, particularly on short arms.
+        Vector3 across = Vector3.ProjectOnPlane(partnerUpperArm.position - upperArm.position, Vector3.up).normalized;
+        bool left = hand == leftHandBone;
+        float contactLength = Mathf.Min(ownArmLength, partnerArmLength);
+        target += towardCenter * (contactLength * .10f) - across * (ownArmLength * .145f);
+        target += Vector3.up * (left ? .023f : -.023f) * contactLength;
+        Vector3 elbowPole = Vector3.down - towardCenter * .55f;
 
         SolveTwoBoneArm(
             upperArm,
@@ -658,6 +667,24 @@ public class Chapter1CircleDancer : MonoBehaviour
             target,
             elbowPole,
             Mathf.Clamp01(proceduralHandHoldWeight));
+
+        if (hand == (left ? calibratedLeftHand : calibratedRightHand))
+            PoseJoinedWrist(hand, lowerArm, left ? leftPalmFrame : rightPalmFrame,
+                across + towardCenter * .14f, left ? Vector3.down : -towardCenter);
+    }
+
+    private static void PoseJoinedWrist(Transform hand, Transform elbow, Quaternion localFrame,
+        Vector3 across, Vector3 palmNormal)
+    {
+        Vector3 forearm = (hand.position - elbow.position).normalized;
+        Vector3 fingers = Vector3.RotateTowards(forearm, across.normalized, 24f * Mathf.Deg2Rad, 0f);
+        Vector3 normal = Vector3.ProjectOnPlane(palmNormal, fingers);
+        if (normal.sqrMagnitude < .001f) return;
+        // Align the fingers with the forearm first, then allow a small palm roll.
+        // Aim alone would inherit the source dance clip's sharply bent wrist.
+        Quaternion straight = Quaternion.FromToRotation(hand.rotation * (localFrame * Vector3.forward), fingers) * hand.rotation;
+        Quaternion joined = Quaternion.LookRotation(fingers, normal) * Quaternion.Inverse(localFrame);
+        hand.rotation = Quaternion.RotateTowards(straight, joined, 32f);
     }
 
     private void SolveTwoBoneArm(
@@ -689,7 +716,8 @@ public class Chapter1CircleDancer : MonoBehaviour
         }
 
         targetDirection /= targetDistance;
-        float minimumReach = Mathf.Abs(upperLength - lowerLength) + 0.002f;
+        float minimumReach = Mathf.Max(Mathf.Abs(upperLength - lowerLength) + .002f,
+            (upperLength + lowerLength) * .54f);
         float maximumReach = Mathf.Max(
             minimumReach,
             (upperLength + lowerLength)
@@ -1311,8 +1339,8 @@ public class Chapter1CircleDancer : MonoBehaviour
 
     private int GetMyCircleSlotIndex()
     {
-        List<Chapter1CircleDancer> sameCircle =
-            new List<Chapter1CircleDancer>();
+        int slot = 0;
+        int ownId = GetInstanceID();
 
         for (int i = 0; i < activeDancers.Count; i++)
         {
@@ -1326,18 +1354,10 @@ public class Chapter1CircleDancer : MonoBehaviour
                 continue;
             }
 
-            sameCircle.Add(dancer);
+            if (dancer.GetInstanceID() < ownId) slot++;
         }
 
-        sameCircle.Sort(
-            (a, b) =>
-                a.GetInstanceID()
-                .CompareTo(b.GetInstanceID()));
-
-        int myIndex =
-            sameCircle.IndexOf(this);
-
-        return Mathf.Max(0, myIndex);
+        return slot;
     }
 
     private float GetSharedCircleRadius()
@@ -1580,6 +1600,49 @@ public class Chapter1CircleDancer : MonoBehaviour
         rightToesBone = rightToesBone != null
             ? rightToesBone
             : FindRigBone(rigTransforms, "R_Toe", "RightToe", "RightToes", "Toe.R", "toe_r", "J_Bip_R_ToeBase");
+        if (leftHandBone && rightHandBone && leftLowerArmBone && rightLowerArmBone && leftUpperArmBone && rightUpperArmBone &&
+            (leftHandBone != calibratedLeftHand || rightHandBone != calibratedRightHand))
+            CalibrateDancePalms();
+    }
+
+    private void CalibrateDancePalms()
+    {
+        calibratedLeftHand = leftHandBone;
+        calibratedRightHand = rightHandBone;
+        // Several wedding models have wrists but no finger bones. Their skin
+        // bind poses give the direction of a straight hand before any dance clip.
+        foreach (var skin in animator.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            if (!skin.sharedMesh || !skin.sharedMesh.isReadable) continue;
+            Transform[] bones = skin.bones;
+            int l = System.Array.IndexOf(bones, leftHandBone), r = System.Array.IndexOf(bones, rightHandBone);
+            int le = System.Array.IndexOf(bones, leftLowerArmBone), re = System.Array.IndexOf(bones, rightLowerArmBone);
+            int la = System.Array.IndexOf(bones, leftUpperArmBone), ra = System.Array.IndexOf(bones, rightUpperArmBone);
+            int h = System.Array.IndexOf(bones, headBone), p = System.Array.IndexOf(bones, hipsBone);
+            if (l < 0 || r < 0 || le < 0 || re < 0 || la < 0 || ra < 0 || h < 0 || p < 0) continue;
+            var bind = skin.sharedMesh.bindposes;
+            if (bind.Length != bones.Length) continue;
+            Vector3 Position(int i) => bind[i].inverse.MultiplyPoint3x4(Vector3.zero);
+            Vector3 forward = Vector3.Cross(Position(ra) - Position(la), Position(h) - Position(p)).normalized;
+            Quaternion Palm(int wrist, int elbow, float sign)
+            {
+                Vector3 fingers = (Position(wrist) - Position(elbow)).normalized;
+                Vector3 normal = Vector3.Cross(fingers, forward) * sign;
+                return Quaternion.LookRotation(bind[wrist].MultiplyVector(fingers), bind[wrist].MultiplyVector(normal));
+            }
+            leftPalmFrame = Palm(l, le, -1f);
+            rightPalmFrame = Palm(r, re, 1f);
+            return;
+        }
+        // For a non-readable skin use the first evaluated pose as its neutral reference.
+        Vector3 facing = Vector3.Cross(rightUpperArmBone.position - leftUpperArmBone.position, Vector3.up).normalized;
+        Quaternion Current(Transform hand, Transform elbow, float sign)
+        {
+            Vector3 fingers = (hand.position - elbow.position).normalized;
+            return Quaternion.Inverse(hand.rotation) * Quaternion.LookRotation(fingers, Vector3.Cross(fingers, facing) * sign);
+        }
+        leftPalmFrame = Current(leftHandBone, leftLowerArmBone, -1f);
+        rightPalmFrame = Current(rightHandBone, rightLowerArmBone, 1f);
     }
 
     private static Transform FindRigBone(

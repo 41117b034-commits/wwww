@@ -10,7 +10,8 @@ public static class Chapter1DoorwayAuthoring
     {
         if (EditorApplication.isPlaying) throw new System.InvalidOperationException("Upgrade the doorway in Edit Mode.");
         var controller = Object.FindFirstObjectByType<Chapter1PerformanceController>();
-        var entry = GameObject.Find("Chapter1_IncidentDoorway");
+        var entry = controller != null && controller.incidentHutDoor != null
+            ? controller.incidentHutDoor.gameObject : GameObject.Find("Chapter1_IncidentDoorway");
         if (controller == null || entry == null || !controller.gameObject.scene.path.EndsWith("第一章新版警察.unity"))
             throw new System.InvalidOperationException("Open 第一章新版警察 with its existing doorway first.");
         Undo.RegisterFullObjectHierarchyUndo(entry, "Add working hut door");
@@ -47,11 +48,12 @@ public static class Chapter1DoorwayAuthoring
             AssetDatabase.ImportAsset(folder+"/DoorTimber.png");
             wood=new Material(Shader.Find("Universal Render Pipeline/Lit"));
             wood.SetTexture("_BaseMap",AssetDatabase.LoadAssetAtPath<Texture2D>(folder+"/DoorTimber.png"));
+            wood.SetColor("_BaseColor",new Color(1.85f,2.2f,2.55f));
             wood.SetFloat("_Smoothness",0.12f);AssetDatabase.CreateAsset(wood,folder+"/DoorTimber.mat");
         }
         var dark=AssetDatabase.LoadAssetAtPath<Material>(folder+"/DoorInterior.mat");
         if(dark==null){dark=new Material(Shader.Find("Universal Render Pipeline/Lit"));dark.color=new Color(0.028f,0.021f,0.014f);dark.SetFloat("_Smoothness",0);AssetDatabase.CreateAsset(dark,folder+"/DoorInterior.mat");}
-        var old=GameObject.Find("Chapter1_IncidentDoorway");
+        var old=controller.incidentHutDoor != null ? controller.incidentHutDoor.gameObject : GameObject.Find("Chapter1_IncidentDoorway");
         if(old!=null)Object.DestroyImmediate(old);
         var root=new GameObject("Chapter1_IncidentDoorway");
         root.transform.position=new Vector3(3686f,-5826.4f,-58.6f);
@@ -71,6 +73,7 @@ public static class Chapter1DoorwayAuthoring
         controller.incidentDoorOutward=Vector3.back;
         controller.incidentHutDoor=Chapter1HutDoor.UpgradeExisting(root,wood);
         Chapter1HutOpeningAuthoring.EnsureOpening(controller.incidentHutDoor);
+        root.SetActive(false);
         controller.hutInteriorHoldSeconds=5f;
         EditorUtility.SetDirty(controller);
         EditorSceneManager.MarkSceneDirty(controller.gameObject.scene);

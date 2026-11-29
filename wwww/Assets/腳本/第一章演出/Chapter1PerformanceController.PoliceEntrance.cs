@@ -44,6 +44,7 @@ public partial class Chapter1PerformanceController
         Transform second = secondaryPoliceActor;
         if (first == null || second == null)
         {
+            if (incidentHutDoor != null) incidentHutDoor.gameObject.SetActive(true);
             yield return AnimatePoliceEntranceFallback();
             yield break;
         }
@@ -145,6 +146,7 @@ public partial class Chapter1PerformanceController
         }
         // A motivated cut to the arriving officers, on the same side of the
         // action axis. Crowd roots keep moving continuously throughout this shot.
+        if (incidentHutDoor != null) incidentHutDoor.gameObject.SetActive(true);
         SetDoorwayCamera(entrancePosition, entranceFocus, 48f);
         SetWeddingDramaBeat("police-entrance-short");
         firstRig.walking = secondRig.walking = true;

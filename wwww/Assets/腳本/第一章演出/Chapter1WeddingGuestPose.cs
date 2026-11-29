@@ -25,6 +25,12 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private FootStep leadingFoot, trailingFoot;
     private Vector3 stepDelta;
     private float stepPhase;
+    private Chapter1PerformanceController wedding;
+    private FootStep leftPace, rightPace;
+    private Vector3 home, visit, paceStart, paceDelta, watchDirection;
+    private bool returning, pacing, leadRight, host;
+    private float wait, paceTime, pauseLength;
+    public bool HasWeddingWalk => wedding;
 
     private void Awake()
     {
@@ -45,6 +51,76 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     {
         direction = Vector3.ProjectOnPlane(direction, Vector3.up).normalized;
         if (direction.sqrMagnitude > .5f) localForward = transform.InverseTransformDirection(direction);
+    }
+
+    public void BeginWeddingWalk(Chapter1PerformanceController owner, Vector3 offset, Vector3 facing,
+        Vector3 watching, int slot, bool welcoming)
+    {
+        wedding = owner;
+        home = transform.position;
+        visit = home + offset;
+        watchDirection = watching.normalized;
+        Face(facing);
+        host = welcoming;
+        wait = .23f + (slot * .53f) % 1.8f;
+        pauseLength = 1.6f + (slot * .41f) % 1.7f;
+        var animator = GetComponentInChildren<Animator>();
+        leftPace = new FootStep(animator, false);
+        rightPace = new FootStep(animator, true);
+    }
+
+    private void Update()
+    {
+        if (!wedding) return;
+        if (wedding.IsPoliceSequenceStarted)
+        {
+            wedding = null;
+            pacing = false;
+            return;
+        }
+        if (Cup || leadingFoot != null || wedding.HoldWeddingWalk(transform))
+        {
+            pacing = false;
+            return;
+        }
+        float dt = Time.deltaTime;
+        Vector3 remaining = Vector3.ProjectOnPlane((returning ? home : visit) - transform.position, Vector3.up);
+        if (!pacing)
+        {
+            wait -= dt;
+            Vector3 look = host ? watchDirection : wait > .8f ? watchDirection : remaining.normalized;
+            if (look.sqrMagnitude > .1f)
+            {
+                float turn = Vector3.SignedAngle(Forward, look, Vector3.up);
+                transform.Rotate(Vector3.up, Mathf.Clamp(turn, -118f * dt, 118f * dt), Space.World);
+            }
+            if (wait > 0f || remaining.sqrMagnitude < .001f) return;
+            paceStart = transform.position;
+            paceDelta = Vector3.ClampMagnitude(remaining, Height * .22f);
+            leadRight = Vector3.Dot(paceDelta, Right) >= 0f;
+            if (Mathf.Abs(Vector3.Dot(paceDelta.normalized, Right)) < .4f) leadRight = returning;
+            leftPace.Capture();
+            rightPace.Capture();
+            paceTime = 0f;
+            pacing = true;
+        }
+        paceTime = Mathf.Min(1f, paceTime + dt / .97f);
+        Vector3 next = paceStart + paceDelta * Mathf.SmoothStep(0f, 1f, paceTime);
+        next.y = transform.position.y;
+        if (wedding.GuestWouldApproachPlayer(transform.position, next, Height))
+        {
+            pacing = false;
+            wait = .38f;
+            return;
+        }
+        transform.position = next;
+        if (paceTime < 1f) return;
+        pacing = false;
+        if (Vector3.ProjectOnPlane((returning ? home : visit) - next, Vector3.up).sqrMagnitude < .001f)
+        {
+            returning = !returning;
+            wait = pauseLength;
+        }
     }
 
     public void Beckon(float secondsIntoWave = 0f) => waveStart = Time.time - secondsIntoWave;
@@ -80,8 +156,8 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private sealed class FootStep
     {
         private readonly Transform thigh, shin, foot;
-        private readonly Vector3 start;
-        private readonly Quaternion footRotation;
+        private Vector3 start;
+        private Quaternion footRotation;
 
         public FootStep(Animator animator, bool right)
         {
@@ -91,6 +167,11 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
                 right ? "R_Calf" : "L_Calf");
             foot = Chapter1WeddingRigBones.Resolve(animator, right ? HumanBodyBones.RightFoot : HumanBodyBones.LeftFoot,
                 right ? "R_Foot" : "L_Foot");
+            Capture();
+        }
+
+        public void Capture()
+        {
             if (foot) { start = foot.position; footRotation = foot.rotation; }
         }
 
@@ -133,6 +214,15 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (pacing)
+        {
+            leftPace.Place(paceDelta, (paceTime - (leadRight ? .45f : 0f)) / .55f, Forward);
+            rightPace.Place(paceDelta, (paceTime - (leadRight ? 0f : .45f)) / .55f, Forward);
+            float swing = Mathf.Sin(2f * Mathf.PI * paceTime) * (leadRight ? 1f : -1f);
+            float weight = Mathf.Sin(Mathf.PI * paceTime);
+            SwingWalkingArm(leftArm, leftElbow, leftHand, -Right, swing, weight);
+            SwingWalkingArm(rightArm, rightElbow, rightHand, Right, -swing, weight);
+        }
         if (leadingFoot != null)
         {
             leadingFoot.Place(stepDelta, stepPhase / .55f, Forward);
@@ -194,5 +284,13 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         if (reactionRig) rightHand.rotation = wristRotation;
         if (Cup) Cup.SetPositionAndRotation(settingDown ? bottom : rightHand.position - palmOffset,
             Quaternion.LookRotation(Forward, Vector3.up));
+    }
+
+    private void SwingWalkingArm(Transform arm, Transform elbow, Transform hand, Vector3 outside, float swing, float weight)
+    {
+        if (!arm || !elbow || !hand) return;
+        float length = Vector3.Distance(arm.position, elbow.position) + Vector3.Distance(elbow.position, hand.position);
+        Vector3 rest = arm.position + (Vector3.down * .90f + outside * .11f + Forward * (.11f + .16f * swing)) * length;
+        Chapter1IncidentRig.Solve(arm, elbow, hand, Vector3.Lerp(hand.position, rest, weight), outside * .38f - Forward);
     }
 }

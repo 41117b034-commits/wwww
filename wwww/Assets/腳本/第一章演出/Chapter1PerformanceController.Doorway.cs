@@ -12,6 +12,7 @@ public partial class Chapter1PerformanceController
     private const float DoorwayReactionSeconds = .75f;
     bool doorwayStaged;
     Chapter1IncidentRig doorwayOfficer, doorwayVictim;
+    Chapter2SpeechFace doorwayVictimFace;
     Vector3 doorwayPoliceRest, doorwayVictimRest, doorwayOut, doorwayRight;
     float doorwayHeight;
     Texture2D doorwayVignette;
@@ -201,6 +202,8 @@ public partial class Chapter1PerformanceController
         }
         doorwayOfficer.partnerGripWeight = doorwayVictim.partnerGripWeight = 1f;
         doorwayVictim.resisting = true;
+        doorwayVictimFace = Chapter1SpeechFaces.For(femaleVillagerActor);
+        if (doorwayVictimFace) doorwayVictimFace.SetGuestDistress(.96f);
         yield return new WaitForSeconds(0.25f);
 
         SetWeddingDramaBeat("doorway-drag");
@@ -208,29 +211,33 @@ public partial class Chapter1PerformanceController
         Vector3 cameraEnd = door + doorwayOut * doorwayHeight * 2.1f - doorwayRight * doorwayHeight * 1.25f
             + Vector3.up * doorwayHeight * 0.87f;
         Vector3 finalFocus = door - doorwayRight * doorwayHeight * 0.66f + Vector3.up * doorwayHeight * 0.50f;
-        float dragSeconds = Mathf.Max(incidentDoorDragSeconds, route.magnitude / (doorwayHeight * 0.62f));
+        float dragSeconds = Mathf.Max(incidentDoorDragSeconds, route.magnitude / (doorwayHeight * 0.49f));
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayVictim.strideScale = 0.78f;
+        doorwayVictim.dragDirection = route.normalized;
         for (float elapsed = 0f; elapsed < dragSeconds; elapsed += Time.deltaTime)
         {
-            float t = WatchWalkProgress(elapsed / dragSeconds);
+            float t = DoorwayPullProgress(elapsed / dragSeconds, out doorwayVictim.braceWeight);
             PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerAtBride, doorwayPoliceRest, t));
             PlaceWatchActor(doorwayVictim, Vector3.Lerp(brideStart, doorwayVictimRest, t));
             TurnDoorwayActor(doorwayOfficer, route, 140f);
-            TurnDoorwayActor(doorwayVictim, route.normalized + doorwayRight * 0.45f, 100f);
+            // She turns back toward the witnesses and sets her feet against the pull.
+            TurnDoorwayActor(doorwayVictim, doorwayOut * .95f + doorwayRight * .60f, 115f);
             Vector3 subject = (WeddingActorFloor(officer) + WeddingActorFloor(femaleVillagerActor)) * 0.5f;
             float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, t));
             SetDoorwayCamera(Vector3.Lerp(DoorwayTrackingPosition(subject), cameraEnd, settle),
-                Vector3.Lerp(subject + Vector3.up * doorwayHeight * 0.57f, finalFocus, settle), 49f);
+                Vector3.Lerp(subject + Vector3.up * doorwayHeight * 0.61f, finalFocus, settle), 49f);
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, doorwayPoliceRest);
         PlaceWatchActor(doorwayVictim, doorwayVictimRest);
         SetDoorwayCamera(cameraEnd, finalFocus, 49f);
         doorwayOfficer.walking = doorwayVictim.walking = false;
+        doorwayVictim.dragDirection = Vector3.zero;
+        doorwayVictim.braceWeight = 0f;
         Quaternion policeTurnFrom = officer.rotation, victimTurnFrom = femaleVillagerActor.rotation;
         doorwayOfficer.Face(doorwayOut + doorwayRight * 0.15f);
-        doorwayVictim.Face(doorwayRight * 0.90f + doorwayOut * 0.25f);
+        doorwayVictim.Face(doorwayRight * 0.50f + doorwayOut * .86f);
         Quaternion policeTurnTo = officer.rotation, victimTurnTo = femaleVillagerActor.rotation;
         for (float t = 0; t < 0.65f; t += Time.deltaTime)
         {
@@ -255,6 +262,24 @@ public partial class Chapter1PerformanceController
         ShowConflictChoice();
         SetWeddingDramaBeat("doorway-choice");
         Debug.Log("[Doorway] Choice ready; both actors held at the entrance.");
+    }
+
+    // Each step covers a different distance. Both actors stop on the same beat
+    // as she braces, so their grip stays connected through the changes of pace.
+    static float DoorwayPullProgress(float t, out float brace)
+    {
+        t = Mathf.Clamp01(t);
+        float step = t < .39f ? Mathf.InverseLerp(0f, .30f, t)
+            : t < .71f ? Mathf.InverseLerp(.39f, .64f, t)
+            : Mathf.InverseLerp(.71f, 1f, t);
+        float start = t < .39f ? 0f : t < .71f ? .34f : .61f;
+        float end = t < .39f ? .34f : t < .71f ? .61f : 1f;
+        float caught = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .28f, t))
+            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.39f, .49f, t)));
+        float second = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.53f, .63f, t))
+            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.71f, .83f, t)));
+        brace = Mathf.Max(caught, second);
+        return Mathf.Lerp(start, end, Mathf.SmoothStep(0f, 1f, step));
     }
     IEnumerator ResolveDoorwayChoice(ConflictChoice choice)
     {
@@ -353,6 +378,7 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.StationaryGrip = doorwayVictim.StationaryGrip = null;
         doorwayOfficer.gripPartner = doorwayVictim.gripPartner = null;
         doorwayVictim.strugglingInPlace = doorwayVictim.resisting = false;
+        if (doorwayVictimFace) doorwayVictimFace.SetGuestDistress(0f);
         doorwayVictim.walking = true;
         Vector3 brideStart = doorwayVictim.transform.position;
         Vector3 pull = (doorwayOut * .29f - doorwayRight * .28f) * doorwayHeight;

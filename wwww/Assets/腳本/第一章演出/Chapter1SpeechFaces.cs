@@ -21,11 +21,12 @@ public sealed class Chapter1SpeechFaces : MonoBehaviour
         Animator animator = GetComponentInChildren<Animator>(true);
         Transform head = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.Head, "Head", "頭");
         if (!head) return null;
+        TryGetComponent(out Chapter1WeddingCrowdDetail crowdDetail);
         var surfaces = new List<Chapter2SpeechFace.Surface>();
         foreach (SkinnedMeshRenderer body in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             if (!body.sharedMesh || Array.IndexOf(body.bones, head) < 0) continue;
-            string meshName = body.sharedMesh.name;
+            string meshName = crowdDetail ? crowdDetail.SourceName(body) : body.sharedMesh.name;
             const string gripSuffix = " incident grip";
             if (meshName.EndsWith(gripSuffix, StringComparison.Ordinal))
                 meshName = meshName.Substring(0, meshName.Length - gripSuffix.Length);

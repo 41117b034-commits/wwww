@@ -8,6 +8,7 @@ public partial class Chapter1PerformanceController
     public Chapter1HutDoor incidentHutDoor;
     [Min(0.1f)] public float incidentDoorSwingSeconds = 0.85f;
     [Min(1f)] public float incidentEnterHutSeconds = 3.6f;
+    [SerializeField] Texture2D watchWornBrideCloth;
     AudioSource hutInteriorAudio;
     readonly Dictionary<Renderer, bool> hutHiddenRenderers = new Dictionary<Renderer, bool>();
     bool doorwayWatchActive;
@@ -77,6 +78,7 @@ public partial class Chapter1PerformanceController
         if (dialogueUI != null) dialogueUI.HideInstant();
         Debug.Log($"[Doorway Watch] Closed-door hold: {Time.time - closedAt:F3} seconds.");
         // Restore the same positions behind the still-closed door before opening.
+        ApplyWatchBrideCloth();
         SetHutPairVisible(true);
         doorwayOfficer.batonVisible = true;
         doorwayOfficer.frozen = doorwayVictim.frozen = false;
@@ -94,6 +96,8 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.gripPartner = doorwayVictim.gripPartner = null;
         doorwayVictim.resisting = false;
         doorwayVictim.walking = false;
+        doorwayVictim.BeginGuardingWeddingCloth();
+        if (doorwayVictimFace) doorwayVictimFace.SetGuestDistress(.5f);
         SetWeddingDramaBeat("watch-woman-released");
         yield return new WaitForSeconds(0.9f);
         yield return WatchPoliceDeparture();
@@ -108,6 +112,20 @@ public partial class Chapter1PerformanceController
         // Keep the final composition intact until the configured chapter exit.
         // With automatic exit disabled it remains available for the next chapter.
         if (stopPlayModeAfterChapterEnding) StopChapterPlayMode();
+    }
+
+    void ApplyWatchBrideCloth()
+    {
+        if (!watchWornBrideCloth || !doorwayVictim) return;
+        var block = new MaterialPropertyBlock();
+        // The bride's body and face share this UV atlas, including display LODs.
+        foreach (var skin in doorwayVictim.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            skin.GetPropertyBlock(block);
+            block.SetTexture("_BaseMap", watchWornBrideCloth);
+            block.SetTexture("_MainTex", watchWornBrideCloth);
+            skin.SetPropertyBlock(block);
+        }
     }
 
     void PrepareHutInteriorAudio()
@@ -148,7 +166,8 @@ public partial class Chapter1PerformanceController
     {
         Vector3 officerStart = doorwayOfficer.transform.position, victimStart = doorwayVictim.transform.position;
         Quaternion officerFrom = doorwayOfficer.transform.rotation, victimFrom = doorwayVictim.transform.rotation;
-        doorwayOfficer.Face(facing); doorwayVictim.Face(facing);
+        doorwayOfficer.Face(facing);
+        doorwayVictim.Face((doorwayOut * .84f + doorwayRight * .45f).normalized);
         Quaternion officerTo = doorwayOfficer.transform.rotation, victimTo = doorwayVictim.transform.rotation;
         for (float elapsed = 0f; elapsed < 0.55f; elapsed += Time.deltaTime)
         {
@@ -159,15 +178,18 @@ public partial class Chapter1PerformanceController
         }
         doorwayOfficer.transform.rotation = officerTo; doorwayVictim.transform.rotation = victimTo;
         doorwayOfficer.walking = doorwayVictim.walking = true;
+        doorwayVictim.dragDirection = facing.normalized;
         for (float elapsed = 0f; elapsed < seconds; elapsed += Time.deltaTime)
         {
-            float t = Mathf.Clamp01(elapsed / seconds);
+            float t = DoorwayPullProgress(elapsed / seconds, out doorwayVictim.braceWeight);
             PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, t));
             PlaceWatchActor(doorwayVictim, Vector3.Lerp(victimStart, victimEnd, t));
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, officerEnd); PlaceWatchActor(doorwayVictim, victimEnd);
         doorwayOfficer.walking = doorwayVictim.walking = false;
+        doorwayVictim.dragDirection = Vector3.zero;
+        doorwayVictim.braceWeight = 0f;
     }
 
     void PlaceWatchActor(Chapter1IncidentRig rig, Vector3 position)

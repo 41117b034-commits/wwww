@@ -993,6 +993,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void Start()
     {
+        PrepareSceneryDetail();
         ReplaceUnreliableWeddingDancers();
         EnsureWeddingCrowdDancers();
         EnsureNewPoliceSceneNpcGrounding();
@@ -1087,6 +1088,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void LateUpdate()
     {
+        UpdateSceneryDetail();
         UpdatePendingGuestSpeech();
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
@@ -7703,6 +7705,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         CancelOpeningForPoliceIncident();
+        Chapter1WeddingCrowdDetail.UseStoryDetail(groomActor);
+        Chapter1WeddingCrowdDetail.UseStoryDetail(weddingBride);
+        if (elderPose && elderPose.Cup) Chapter1WeddingCrowdDetail.UseStoryDetail(weddingElder);
         policeStartQueued = false;
         RestoreDancePlayerHandsScale();
         RestoreDancePlayerViewHeight();
@@ -7945,6 +7950,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             }
 
             PrepareWeddingDancerVisuals(animator);
+            if (weddingElder) Chapter1WeddingCrowdDetail.Stage(actorRoot, animator);
             Chapter1CircleDancer[] actorDancers =
                 actorRoot.GetComponentsInChildren<Chapter1CircleDancer>(true);
             Chapter1CircleDancer dancer =
@@ -7988,7 +7994,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             dancer.degreesPerBeat = weddingCircleDegreesPerBeat;
             dancer.enableHandHolding = true;
             dancer.enableProceduralHandHolding = true;
-            dancer.proceduralHandHoldWeight = 0.72f;
+            dancer.proceduralHandHoldWeight = .93f;
             dancer.maximumProceduralArmExtensionRatio = 0.94f;
             dancer.maximumHandBehindShoulderRatio = 0.04f;
             dancer.autoCreateHandHoldIKDriver = false;
@@ -8674,11 +8680,15 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             animator.GetComponentsInChildren<SkinnedMeshRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
-            if (renderers[i] != null)
-            {
-                // Animated hands can leave stale imported bounds while the arms move.
-                renderers[i].updateWhenOffscreen = true;
-            }
+            var skin = renderers[i];
+            if (!skin || !skin.sharedMesh) continue;
+            // Keep the skeleton animated for hand contacts and grounding. A generous
+            // fixed envelope lets Unity skip skinning bodies outside the camera.
+            Bounds envelope = skin.sharedMesh.bounds;
+            envelope.Encapsulate(skin.localBounds);
+            envelope.Expand(Vector3.one * envelope.size.magnitude * .30f);
+            skin.updateWhenOffscreen = false;
+            skin.localBounds = envelope;
         }
     }
 
@@ -9601,6 +9611,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         // 所以先找出「角色 Root」，再把它從旋轉 Pivot 底下移出去。
         Transform actorRoot = GetDeliveryActorRoot(target);
 
+        // Story and delivery take over at the place this guest actually reached.
+        if (actorRoot && actorRoot.TryGetComponent(out Chapter1WeddingGuestPose guest) && guest.HasWeddingWalk)
+            RememberWeddingPlace(actorRoot);
         RestoreDeliveryTaskNpcOriginalTransform(actorRoot);
 
         if (detachDeliveryTargetsFromDancePivot && actorRoot != null)
