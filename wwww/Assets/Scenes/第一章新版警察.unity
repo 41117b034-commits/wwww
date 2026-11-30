@@ -1303,15 +1303,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 3767.6
+      value: 3706.5
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -5814
+      value: -5830.58
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -127.6
+      value: 13.5
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
       propertyPath: m_LocalRotation.w
@@ -8605,8 +8605,8 @@ MonoBehaviour:
   weddingReservedPlayerSlots: 1
   autoFitWeddingCircleToArmReach: 0
   weddingNeighborSpacingArmMultiplier: 1.9
-  minimumWeddingCircleRadius: 12.5
-  minimumWeddingNeighborSpacing: 6.35
+  minimumWeddingCircleRadius: 11.9
+  minimumWeddingNeighborSpacing: 6.05
   weddingCircleRadius: 18.5
   weddingCircleTempoBpm: 88
   weddingCircleDegreesPerBeat: 1.65
@@ -9475,7 +9475,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &937832275
 Transform:
   m_ObjectHideFlags: 0
@@ -11535,7 +11535,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   immediateMovementInput: 1
-  walkSpeed: 8
+  walkSpeed: 11
   runSpeed: 14
   gravity: -9.81
   cameraTransform: {fileID: 24367169}
@@ -14037,6 +14037,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   hinge: {fileID: 1380505063}
+  wallCollision: {fileID: 937832274}
   originalFacadeMesh: {fileID: 2961971927172311331, guid: 55e1a35c0315a7a4ab8580743245281b, type: 3}
   openAngle: -96
 --- !u!1 &1448419184 stripped

@@ -150,6 +150,8 @@ public static class Chapter1HutOpeningAuthoring
         if(previous != null) Object.DestroyImmediate(previous.gameObject);
         var parent = new GameObject("Incident doorway collision");
         parent.transform.SetParent(hut.transform,false);
+        door.wallCollision = parent;
+        parent.SetActive(door.gameObject.activeSelf);
         Matrix4x4 local = hut.transform.worldToLocalMatrix * door.transform.localToWorldMatrix;
         Bounds cut = new Bounds(local.MultiplyPoint3x4(opening.min),Vector3.zero);
         for(int corner=0;corner<8;corner++)cut.Encapsulate(local.MultiplyPoint3x4(new Vector3(

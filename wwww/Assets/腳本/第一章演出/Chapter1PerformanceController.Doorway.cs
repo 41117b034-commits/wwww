@@ -130,10 +130,13 @@ public partial class Chapter1PerformanceController
         Vector3 door = incidentDoorPosition;
         if (TryGetIncidentSurfaceY(door, out float floor)) door.y = floor;
         doorwayPoliceRest = door + doorwayOut * doorwayHeight * 0.16f;
-        doorwayVictimRest = doorwayPoliceRest - doorwayRight * doorwayHeight * 0.43f + doorwayOut * doorwayHeight * 0.11f;
+        doorwayVictimRest = doorwayPoliceRest - doorwayRight * doorwayHeight * .38f + doorwayOut * doorwayHeight * .11f;
         doorwayOfficer.batonVisible = true;
         doorwayOfficer.batonInLeftHand = true;
-        doorwayOfficer.gripWithLeft = doorwayVictim.gripWithLeft = false;
+        // The officer approaches from the bride's left. Keep the near wrist
+        // throughout the escort so her arm never crosses her chest.
+        doorwayOfficer.gripWithLeft = false;
+        doorwayVictim.gripWithLeft = true;
         doorwayOfficer.frozen = doorwayVictim.frozen = false;
         doorwayStaged = true;
         incidentCameraView = GetPlayerViewTransform();
@@ -214,13 +217,14 @@ public partial class Chapter1PerformanceController
         float dragSeconds = Mathf.Max(incidentDoorDragSeconds, route.magnitude / (doorwayHeight * 0.49f));
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayVictim.strideScale = 0.78f;
-        doorwayVictim.dragDirection = route.normalized;
+        doorwayOfficer.dragDirection = doorwayVictim.dragDirection = route.normalized;
         for (float elapsed = 0f; elapsed < dragSeconds; elapsed += Time.deltaTime)
         {
             float t = DoorwayPullProgress(elapsed / dragSeconds, out doorwayVictim.braceWeight);
             PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerAtBride, doorwayPoliceRest, t));
             PlaceWatchActor(doorwayVictim, Vector3.Lerp(brideStart, doorwayVictimRest, t));
-            TurnDoorwayActor(doorwayOfficer, route, 140f);
+            Vector3 towardBride = Vector3.ProjectOnPlane(femaleVillagerActor.position - officer.position, Vector3.up).normalized;
+            TurnDoorwayActor(doorwayOfficer, route.normalized * .55f + towardBride, 140f);
             // She turns back toward the witnesses and sets her feet against the pull.
             TurnDoorwayActor(doorwayVictim, doorwayOut * .95f + doorwayRight * .60f, 115f);
             Vector3 subject = (WeddingActorFloor(officer) + WeddingActorFloor(femaleVillagerActor)) * 0.5f;
@@ -233,7 +237,7 @@ public partial class Chapter1PerformanceController
         PlaceWatchActor(doorwayVictim, doorwayVictimRest);
         SetDoorwayCamera(cameraEnd, finalFocus, 49f);
         doorwayOfficer.walking = doorwayVictim.walking = false;
-        doorwayVictim.dragDirection = Vector3.zero;
+        doorwayOfficer.dragDirection = doorwayVictim.dragDirection = Vector3.zero;
         doorwayVictim.braceWeight = 0f;
         Quaternion policeTurnFrom = officer.rotation, victimTurnFrom = femaleVillagerActor.rotation;
         doorwayOfficer.Face(doorwayOut + doorwayRight * 0.15f);
@@ -247,8 +251,6 @@ public partial class Chapter1PerformanceController
             yield return null;
         }
         officer.rotation = policeTurnTo; femaleVillagerActor.rotation = victimTurnTo;
-        doorwayOfficer.frozen = true;
-        doorwayVictim.frozen = false;
         doorwayVictim.strugglingInPlace = true;
         doorwayOfficer.AnchorPartnerGrip();
         yield return PlayPoliceVoicedLine("新娘", DoorwayProtest, femaleResistVoice, 2.2f,

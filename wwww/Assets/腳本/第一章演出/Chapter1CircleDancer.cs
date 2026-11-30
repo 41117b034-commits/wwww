@@ -285,6 +285,15 @@ public class Chapter1CircleDancer : MonoBehaviour
     private Transform rightLowerArmBone;
     private Transform calibratedLeftHand, calibratedRightHand;
     private Quaternion leftPalmFrame, rightPalmFrame;
+    private Chapter1DanceHandShape leftGrip, rightGrip;
+    private SkinnedMeshRenderer gripSkin;
+    private Mesh hookedMesh;
+    private int leftHook, rightHook;
+    private ContactInfluence[] leftContactBones, rightContactBones;
+    private Chapter1DanceHandPass handPass;
+    private Mesh lastDanceMesh;
+    private float clockwiseGripProgress = 1f;
+    private ShoulderGlide leftGlide, rightGlide;
     private Transform leftUpperLegBone;
     private Transform leftLowerLegBone;
     private Transform rightUpperLegBone;
@@ -313,6 +322,10 @@ public class Chapter1CircleDancer : MonoBehaviour
     private void OnDisable()
     {
         activeDancers.Remove(this);
+        leftGlide.Restore();
+        rightGlide.Restore();
+        SetGrip(false);
+        lastDanceMesh = null;
     }
 
     private void Awake()
@@ -407,6 +420,8 @@ public class Chapter1CircleDancer : MonoBehaviour
     }
     private void Update()
     {
+        leftGlide.Restore();
+        rightGlide.Restore();
         if (!canCircleDance)
         {
             dancing = false;
@@ -434,7 +449,16 @@ public class Chapter1CircleDancer : MonoBehaviour
     private void LateUpdate()
     {
         ApplyProceduralStepping();
-        ApplyProceduralHandHolding();
+        if (IsActivelyDancing && enableHandHolding && enableProceduralHandHolding)
+        {
+            if ((!handPass || handPass.transform != center) && !center.TryGetComponent(out handPass))
+                handPass = center.gameObject.AddComponent<Chapter1DanceHandPass>();
+            if (gripSkin && lastDanceMesh != gripSkin.sharedMesh)
+            {
+                lastDanceMesh = gripSkin.sharedMesh;
+                SetGrip(true);
+            }
+        }
         LogHandHoldDiagnosticsOnce();
     }
 
@@ -485,206 +509,317 @@ public class Chapter1CircleDancer : MonoBehaviour
             + "/" + (hand != null ? hand.name : "null");
     }
 
-    private void ApplyProceduralHandHolding()
+    private void SolveClockwiseHandPair()
     {
-        if (!enableHandHolding
-            || !enableProceduralHandHolding
-            || !IsActivelyDancing
-            || animator == null)
-        {
+        if (!enableHandHolding || !enableProceduralHandHolding || !IsActivelyDancing || !animator)
             return;
-        }
 
-        if (leftUpperArmBone == null
-            || leftLowerArmBone == null
-            || leftHandBone == null
-            || rightUpperArmBone == null
-            || rightLowerArmBone == null
-            || rightHandBone == null)
+        var partner = FindNeighbor(clockwise: true);
+        if (!partner || !partner.enableHandHolding || !partner.enableProceduralHandHolding) return;
+        var a = new JoinedArm(this, IsLeftArmCloserTo(partner.transform.position));
+        var b = new JoinedArm(partner, partner.IsLeftArmCloserTo(transform.position));
+        if (!a.Valid || !b.Valid) return;
+        Vector3 across = Vector3.ProjectOnPlane(b.upper.position - a.upper.position, Vector3.up).normalized;
+        Vector3 inward = Vector3.ProjectOnPlane(center.position - (transform.position + partner.transform.position) * .5f, Vector3.up).normalized;
+        // The slot order follows instance IDs. Its wrap-around pair shares the
+        // player's place. Physically walk that gap closed before rejoining hands.
+        bool playerBetween = reservedPlayerSlots > 0 && GetInstanceID() > partner.GetInstanceID();
+        bool rejoining = clockwiseGripProgress < 1f;
+        if (playerBetween || rejoining)
         {
-            CacheHumanoidHands();
+            a.RestAtSide(inward);
+            b.RestAtSide(inward);
+            float spacing = Vector3.ProjectOnPlane(partner.transform.position - transform.position, Vector3.up).magnitude;
+            if (playerBetween || spacing > desiredNeighborSpacing * 1.06f)
+            {
+                clockwiseGripProgress = 0f;
+                a.SetFingerCurl(0f);
+                b.SetFingerCurl(0f);
+                return;
+            }
+            clockwiseGripProgress = Mathf.MoveTowards(clockwiseGripProgress, 1f, Time.deltaTime * 3.5f);
+            float curl = Mathf.InverseLerp(.78f, 1f, clockwiseGripProgress);
+            a.SetFingerCurl(curl);
+            b.SetFingerCurl(curl);
+        }
+        float length = Mathf.Min(a.length, b.length);
+        float pulse = Mathf.Sin(Time.time * Mathf.Max(1f, tempoBpm) / 60f * Mathf.PI * 2f);
+        float hipDrop = hipsBone && partner.hipsBone
+            ? (a.upper.position.y + b.upper.position.y - hipsBone.position.y - partner.hipsBone.position.y) * .5f * handHoldShoulderToHipRatio
+            : length * handHoldShoulderDropRatio;
+        Vector3 wanted = (a.upper.position + b.upper.position) * .5f + inward * (length * .23f)
+            + Vector3.up * (handHoldHeightOffset - hipDrop + pulse * length * handHoldPulseHeightRatio);
+        float forwardLimit = Mathf.Max(Vector3.Dot(a.upper.position - wanted, inward) - a.length * maximumHandBehindShoulderRatio,
+            Vector3.Dot(b.upper.position - wanted, inward) - b.length * partner.maximumHandBehindShoulderRatio);
+        wanted += inward * Mathf.Max(0f, forwardLimit);
+        Vector3 pole = Vector3.down - inward * .55f;
+
+        // Both arm chains use the same point on the two curled hand surfaces.
+        // Updating their measured wrist offsets also keeps the wrists in line with the forearms.
+        for (int pass = 0; pass < 3; pass++)
+        {
+            Vector3 palm = (Vector3.down + inward * .3f).normalized;
+            a.Orient(across, palm);
+            b.Orient(-across, -palm);
+            // Finish with the visible knuckle as the tip of the chain. Rotating
+            // elbow and shoulder then keeps the calibrated wrist bend intact.
+            bool solveToKnuckle = pass == 2;
+            a.MeasureReach(solveToKnuckle);
+            b.MeasureReach(solveToKnuckle);
+            Vector3 ao = solveToKnuckle ? Vector3.zero : a.ContactOffset;
+            Vector3 bo = solveToKnuckle ? Vector3.zero : b.ContactOffset;
+            Vector3 ac = a.upper.position + ao, bc = b.upper.position + bo;
+            Vector3 span = bc - ac;
+            float distance = span.magnitude;
+            if (distance < .001f) return;
+            Vector3 axis = span / distance;
+            // A slope or a pair of offset skeletons can leave their shoulders
+            // just beyond comfortable reach. Let both shoulder girdles glide
+            // toward one another by the measured deficit without lengthening an arm.
+            if (solveToKnuckle && distance > a.maxReach + b.maxReach)
+            {
+                float share = Mathf.Min(.11f, (distance - a.maxReach - b.maxReach + .006f) / (a.length + b.length));
+                a.GlideShoulder(axis * (a.length * share));
+                b.GlideShoulder(-axis * (b.length * share));
+                ac = a.upper.position;
+                bc = b.upper.position;
+                span = bc - ac;
+                distance = span.magnitude;
+                axis = span / Mathf.Max(.001f, distance);
+            }
+            // Different shoulder heights on the sloping ground occasionally use
+            // the small reserve beyond the normal, softly bent reach.
+            float stretch = distance / (a.maxReach + b.maxReach);
+            if (solveToKnuckle && stretch > 1f)
+            {
+                a.UseReachReserve(stretch);
+                b.UseReachReserve(stretch);
+            }
+            float along = distance * a.maxReach / (a.maxReach + b.maxReach);
+            Vector3 axisPoint = ac + axis * along;
+            Vector3 drop = Vector3.ProjectOnPlane(wanted - axisPoint, axis);
+            if (drop.sqrMagnitude < .000001f) drop = Vector3.ProjectOnPlane(Vector3.down, axis);
+            float otherAlong = distance - along;
+            float maxDrop = Mathf.Sqrt(Mathf.Max(0f, Mathf.Min(
+                a.maxReach * a.maxReach - along * along, b.maxReach * b.maxReach - otherAlong * otherAlong)));
+            float minDrop = Mathf.Sqrt(Mathf.Max(0f, Mathf.Max(
+                a.minReach * a.minReach - along * along, b.minReach * b.minReach - otherAlong * otherAlong)));
+            Vector3 common = axisPoint + drop.normalized * Mathf.Clamp(drop.magnitude, Mathf.Min(minDrop, maxDrop), maxDrop);
+            a.Reach(common - ao, pole, solveToKnuckle);
+            b.Reach(common - bo, pole, solveToKnuckle);
+        }
+        if (rejoining)
+        {
+            float blend = Mathf.SmoothStep(0f, 1f, clockwiseGripProgress);
+            a.BlendFromRest(blend);
+            b.BlendFromRest(blend);
+        }
+    }
+
+    private struct JoinedArm
+    {
+        readonly Chapter1CircleDancer owner;
+        internal readonly Transform upper, elbow, hand;
+        internal readonly float length;
+        internal float minReach, maxReach;
+        readonly bool left;
+        internal Vector3 ContactOffset => owner.GetJoinedContactPoint(left) - hand.position;
+        readonly Quaternion frame;
+        Quaternion wristRotation;
+        Quaternion restingUpper, restingElbow, restingHand;
+
+        internal bool Valid => hand && elbow && upper && length > .001f;
+
+        internal JoinedArm(Chapter1CircleDancer dancer, bool left)
+        {
+            owner = dancer;
+            this.left = left;
+            upper = left ? dancer.leftUpperArmBone : dancer.rightUpperArmBone;
+            elbow = left ? dancer.leftLowerArmBone : dancer.rightLowerArmBone;
+            hand = left ? dancer.GetLeftHandBone() : dancer.GetRightHandBone();
+            float upperLength = upper && elbow ? Vector3.Distance(upper.position, elbow.position) : 0f;
+            float lowerLength = hand && elbow ? Vector3.Distance(hand.position, elbow.position) : 0f;
+            length = upperLength + lowerLength;
+            minReach = maxReach = 0f;
+            frame = left ? dancer.leftPalmFrame : dancer.rightPalmFrame;
+            wristRotation = hand ? hand.rotation : Quaternion.identity;
+            restingUpper = restingElbow = restingHand = Quaternion.identity;
         }
 
-        Chapter1CircleDancer previous = FindNeighbor(clockwise: false);
-        Chapter1CircleDancer next = FindNeighbor(clockwise: true);
+        internal void RestAtSide(Vector3 inward)
+        {
+            Vector3 side = Vector3.ProjectOnPlane(upper.position - owner.transform.position, inward);
+            side = Vector3.ProjectOnPlane(side, Vector3.up).normalized;
+            Vector3 wrist = upper.position + (Vector3.down * .84f + side * .15f + inward * .13f) * length;
+            owner.SolveTwoBoneArm(upper, elbow, hand, wrist, -inward - Vector3.up * .25f, 1f, false);
+            Orient(Vector3.down, -side);
+            restingUpper = upper.localRotation;
+            restingElbow = elbow.localRotation;
+            restingHand = hand.localRotation;
+        }
 
-        bool leftArmFacesNext = IsLeftArmCloserTo(
-            next != null ? next.transform.position : transform.position + transform.right);
+        internal void BlendFromRest(float blend)
+        {
+            upper.localRotation = Quaternion.Slerp(restingUpper, upper.localRotation, blend);
+            elbow.localRotation = Quaternion.Slerp(restingElbow, elbow.localRotation, blend);
+            hand.localRotation = Quaternion.Slerp(restingHand, hand.localRotation, blend);
+        }
 
-        ApplyProceduralArmIK(
-            leftArmFacesNext ? leftUpperArmBone : rightUpperArmBone,
-            leftArmFacesNext ? leftLowerArmBone : rightLowerArmBone,
-            leftArmFacesNext ? leftHandBone : rightHandBone,
-            next,
-            next != null && next.IsLeftArmCloserTo(transform.position));
-        ApplyProceduralArmIK(
-            leftArmFacesNext ? rightUpperArmBone : leftUpperArmBone,
-            leftArmFacesNext ? rightLowerArmBone : leftLowerArmBone,
-            leftArmFacesNext ? rightHandBone : leftHandBone,
-            previous,
-            previous != null && previous.IsLeftArmCloserTo(transform.position));
+        internal void SetFingerCurl(float amount)
+        {
+            if (!owner.gripSkin || !owner.hookedMesh || owner.gripSkin.sharedMesh != owner.hookedMesh) return;
+            int shape = left ? owner.leftHook : owner.rightHook;
+            if (Mathf.Abs(owner.gripSkin.GetBlendShapeWeight(shape) - amount * 100f) > .01f)
+                owner.gripSkin.SetBlendShapeWeight(shape, amount * 100f);
+        }
+
+        internal void Orient(Vector3 direction, Vector3 normal)
+        {
+            Vector3 forearm = (hand.position - elbow.position).normalized;
+            Vector3 fingers = Vector3.RotateTowards(forearm, direction, 24f * Mathf.Deg2Rad, 0f);
+            Vector3 palm = Vector3.ProjectOnPlane(normal, fingers);
+            if (palm.sqrMagnitude < .0001f) palm = Vector3.ProjectOnPlane(direction, fingers);
+            if (palm.sqrMagnitude < .0001f) palm = Vector3.Cross(fingers, Vector3.right);
+            wristRotation = Quaternion.LookRotation(fingers, palm) * Quaternion.Inverse(frame);
+            hand.rotation = wristRotation;
+        }
+
+        internal void MeasureReach(bool toKnuckle)
+        {
+            float upperLength = Vector3.Distance(upper.position, elbow.position);
+            float lowerLength = Vector3.Distance(elbow.position, toKnuckle ? owner.GetJoinedContactPoint(left) : hand.position);
+            float span = upperLength + lowerLength;
+            minReach = Mathf.Max(Mathf.Abs(upperLength - lowerLength) + .002f, span * .54f);
+            maxReach = Mathf.Max(minReach, span * Mathf.Clamp(owner.maximumProceduralArmExtensionRatio, .82f, .98f));
+        }
+
+        internal void UseReachReserve(float stretch)
+        {
+            float armSpan = Vector3.Distance(upper.position, elbow.position) + Vector3.Distance(elbow.position, owner.GetJoinedContactPoint(left));
+            maxReach = Mathf.Min(armSpan * .98f, maxReach * (stretch + .003f));
+        }
+
+        internal void GlideShoulder(Vector3 correction)
+        {
+            if (left) owner.leftGlide.Apply(upper, correction);
+            else owner.rightGlide.Apply(upper, correction);
+        }
+
+        internal void Reach(Vector3 point, Vector3 pole, bool toKnuckle)
+        {
+            float weight = Mathf.Clamp01(owner.proceduralHandHoldWeight);
+            owner.SolveTwoBoneArm(upper, elbow, hand, point, pole, weight, toKnuckle, maxReach);
+            // One of the small wedding rigs has anisotropic scale. A second
+            // measurement closes the residual left by rotating its elbow.
+            if (toKnuckle && weight == 1f && (owner.GetJoinedContactPoint(left) - point).sqrMagnitude > .000004f)
+                owner.SolveTwoBoneArm(upper, elbow, hand, point, pole, weight, true, maxReach);
+            if (!toKnuckle) hand.rotation = wristRotation;
+        }
+    }
+
+    private struct ShoulderGlide
+    {
+        internal Transform joint;
+        internal Vector3 originalLocal, posedLocal;
+        internal float distance;
+
+        internal void Apply(Transform upperArm, Vector3 offset)
+        {
+            joint = upperArm;
+            originalLocal = joint.localPosition;
+            joint.position += offset;
+            posedLocal = joint.localPosition;
+            distance = offset.magnitude;
+        }
+
+        internal void Restore()
+        {
+            // A newly evaluated animation may already have supplied a new local
+            // translation. Undo only the location this pass actually installed.
+            if (joint && (joint.localPosition - posedLocal).sqrMagnitude < 1e-12f)
+                joint.localPosition = originalLocal;
+            joint = null;
+            distance = 0f;
+        }
+    }
+
+    internal static void JoinHandsAfterGrounding(Transform ring)
+    {
+        foreach (var dancer in activeDancers)
+            if (dancer && dancer.center == ring) dancer.SolveClockwiseHandPair();
     }
 
     private bool IsLeftArmCloserTo(Vector3 worldTarget)
     {
-        if (leftUpperArmBone == null || rightUpperArmBone == null)
-        {
-            CacheHumanoidHands();
-        }
-
-        if (leftUpperArmBone == null)
-        {
-            return false;
-        }
-
-        if (rightUpperArmBone == null)
-        {
-            return true;
-        }
-
+        if (!leftUpperArmBone || !rightUpperArmBone) CacheHumanoidHands();
+        if (!leftUpperArmBone) return false;
+        if (!rightUpperArmBone) return true;
         return (leftUpperArmBone.position - worldTarget).sqrMagnitude
             <= (rightUpperArmBone.position - worldTarget).sqrMagnitude;
     }
 
-    private void ApplyProceduralArmIK(
-        Transform upperArm,
-        Transform lowerArm,
-        Transform hand,
-        Chapter1CircleDancer partner,
-        bool usePartnerLeftArm)
+    private Vector3 HandContactLocal(bool left)
     {
-        if (upperArm == null || lowerArm == null || hand == null || partner == null)
+        if (gripSkin)
         {
-            return;
+            var shape = left ? leftGrip : rightGrip;
+            if (!hookedMesh || gripSkin.sharedMesh != hookedMesh) return shape.relaxedContact;
+            float curl = gripSkin.GetBlendShapeWeight(left ? leftHook : rightHook) * .01f;
+            return Vector3.LerpUnclamped(shape.relaxedContact, shape.contact, curl);
         }
-
-        Transform partnerUpperArm = usePartnerLeftArm
-            ? partner.leftUpperArmBone
-            : partner.rightUpperArmBone;
-        Transform partnerLowerArm = usePartnerLeftArm
-            ? partner.leftLowerArmBone
-            : partner.rightLowerArmBone;
-        Transform partnerHand = usePartnerLeftArm
-            ? partner.GetLeftHandBone()
-            : partner.GetRightHandBone();
-
-        if (partnerUpperArm == null || partnerLowerArm == null || partnerHand == null)
-        {
-            partner.CacheHumanoidHands();
-            partnerUpperArm = usePartnerLeftArm
-                ? partner.leftUpperArmBone
-                : partner.rightUpperArmBone;
-            partnerLowerArm = usePartnerLeftArm
-                ? partner.leftLowerArmBone
-                : partner.rightLowerArmBone;
-            partnerHand = usePartnerLeftArm
-                ? partner.leftHandBone
-                : partner.rightHandBone;
-        }
-
-        if (partnerUpperArm == null || partnerLowerArm == null || partnerHand == null)
-        {
-            return;
-        }
-
-        float ownArmLength = GetArmChainLength(upperArm, lowerArm, hand);
-        float partnerArmLength = GetArmChainLength(
-            partnerUpperArm,
-            partnerLowerArm,
-            partnerHand);
-        // The solver clamps each arm to its real chain length. Always let a valid
-        // pair reach toward the shared point instead of leaving both arms idle.
-        if (ownArmLength <= 0.01f
-            || partnerArmLength <= 0.01f)
-        {
-            return;
-        }
-
-        Vector3 target = Vector3.Lerp(
-            upperArm.position,
-            partnerUpperArm.position,
-            0.5f);
-
-        if (hipsBone != null && partner.hipsBone != null)
-        {
-            float shoulderY = (upperArm.position.y + partnerUpperArm.position.y) * 0.5f;
-            float hipY = (hipsBone.position.y + partner.hipsBone.position.y) * 0.5f;
-            target.y = Mathf.Lerp(
-                shoulderY,
-                hipY,
-                Mathf.Clamp01(handHoldShoulderToHipRatio));
-        }
-        else
-        {
-            float drop = Mathf.Min(ownArmLength, partnerArmLength)
-                * handHoldShoulderDropRatio;
-            target += Vector3.down * drop;
-        }
-
-        target += Vector3.up * handHoldHeightOffset;
-
-        float beatsPerSecond = Mathf.Max(72f, tempoBpm) / 60f;
-        float joinedHandPulse = Mathf.Sin(
-            Time.time * beatsPerSecond * Mathf.PI * 2f);
-        target += Vector3.up
-            * joinedHandPulse
-            * Mathf.Min(ownArmLength, partnerArmLength)
-            * Mathf.Clamp(handHoldPulseHeightRatio, 0f, 0.08f);
-
-        Vector3 towardCenter = center != null
-            ? center.position - Vector3.Lerp(transform.position, partner.transform.position, 0.5f)
-            : transform.forward;
-        towardCenter.y = 0f;
-        if (towardCenter.sqrMagnitude < 0.001f)
-        {
-            towardCenter = transform.forward;
-        }
-        towardCenter.Normalize();
-
-        float forwardOffset = Vector3.Dot(
-            target - upperArm.position,
-            towardCenter);
-        float minimumForwardOffset = -ownArmLength
-            * Mathf.Clamp(maximumHandBehindShoulderRatio, 0f, 0.2f);
-        if (forwardOffset < minimumForwardOffset)
-        {
-            target += towardCenter * (minimumForwardOffset - forwardOffset);
-        }
-
-        // The shared point is between the palms. Driving both wrists to that
-        // point folds the painted hands over each other, particularly on short arms.
-        Vector3 across = Vector3.ProjectOnPlane(partnerUpperArm.position - upperArm.position, Vector3.up).normalized;
-        bool left = hand == leftHandBone;
-        float contactLength = Mathf.Min(ownArmLength, partnerArmLength);
-        target += towardCenter * (contactLength * .10f) - across * (ownArmLength * .145f);
-        target += Vector3.up * (left ? .023f : -.023f) * contactLength;
-        Vector3 elbowPole = Vector3.down - towardCenter * .55f;
-
-        SolveTwoBoneArm(
-            upperArm,
-            lowerArm,
-            hand,
-            target,
-            elbowPole,
-            Mathf.Clamp01(proceduralHandHoldWeight));
-
-        if (hand == (left ? calibratedLeftHand : calibratedRightHand))
-            PoseJoinedWrist(hand, lowerArm, left ? leftPalmFrame : rightPalmFrame,
-                across + towardCenter * .14f, left ? Vector3.down : -towardCenter);
+        Transform hand = left ? leftHandBone : rightHandBone;
+        Transform elbow = left ? leftLowerArmBone : rightLowerArmBone;
+        Quaternion frame = left ? leftPalmFrame : rightPalmFrame;
+        if (!hand || !elbow) return Vector3.zero;
+        float scale = hand.TransformVector(frame * Vector3.forward).magnitude;
+        return frame * Vector3.forward * (Vector3.Distance(hand.position, elbow.position) * .26f / Mathf.Max(.00001f, scale));
     }
 
-    private static void PoseJoinedWrist(Transform hand, Transform elbow, Quaternion localFrame,
-        Vector3 across, Vector3 palmNormal)
+    public Vector3 GetJoinedContactPoint(bool left)
     {
-        Vector3 forearm = (hand.position - elbow.position).normalized;
-        Vector3 fingers = Vector3.RotateTowards(forearm, across.normalized, 24f * Mathf.Deg2Rad, 0f);
-        Vector3 normal = Vector3.ProjectOnPlane(palmNormal, fingers);
-        if (normal.sqrMagnitude < .001f) return;
-        // Align the fingers with the forearm first, then allow a small palm roll.
-        // Aim alone would inherit the source dance clip's sharply bent wrist.
-        Quaternion straight = Quaternion.FromToRotation(hand.rotation * (localFrame * Vector3.forward), fingers) * hand.rotation;
-        Quaternion joined = Quaternion.LookRotation(fingers, normal) * Quaternion.Inverse(localFrame);
-        hand.rotation = Quaternion.RotateTowards(straight, joined, 32f);
+        Transform hand = left ? GetLeftHandBone() : GetRightHandBone();
+        if (!hand) return transform.position;
+        Vector3 point = HandContactLocal(left);
+        var influences = left ? leftContactBones : rightContactBones;
+        if (influences == null) return hand.TransformPoint(point);
+        Vector3 skinned = Vector3.zero;
+        foreach (var influence in influences)
+            skinned += influence.bone.TransformPoint(influence.fromWrist.MultiplyPoint3x4(point)) * influence.weight;
+        return skinned;
+    }
+
+    private struct ContactInfluence
+    {
+        internal Transform bone;
+        internal Matrix4x4 fromWrist;
+        internal float weight;
+    }
+
+    // On one scanned character the knuckles also follow a forearm twist bone.
+    // Keep the contact on that visible surface even as the wrist turns.
+    private static ContactInfluence[] ContactBones(int wrist, BoneWeight weights, Transform[] bones, Matrix4x4[] bind)
+    {
+        if (weights.boneIndex0 == wrist && weights.weight0 > .9999f) return null;
+        var influences = new List<ContactInfluence>(4);
+        Matrix4x4 toMesh = bind[wrist].inverse;
+        void Add(int index, float weight)
+        {
+            if (weight <= 0f) return;
+            influences.Add(new ContactInfluence { bone = bones[index], fromWrist = bind[index] * toMesh, weight = weight });
+        }
+        Add(weights.boneIndex0, weights.weight0);
+        Add(weights.boneIndex1, weights.weight1);
+        Add(weights.boneIndex2, weights.weight2);
+        Add(weights.boneIndex3, weights.weight3);
+        return influences.ToArray();
+    }
+
+    private void SetGrip(bool enabledGrip)
+    {
+        if (!gripSkin || !hookedMesh || gripSkin.sharedMesh != hookedMesh) return;
+        float weight = enabledGrip ? 100f : 0f;
+        gripSkin.SetBlendShapeWeight(leftHook, weight);
+        gripSkin.SetBlendShapeWeight(rightHook, weight);
     }
 
     private void SolveTwoBoneArm(
@@ -693,7 +828,7 @@ public class Chapter1CircleDancer : MonoBehaviour
         Transform hand,
         Vector3 requestedTarget,
         Vector3 requestedPole,
-        float weight)
+        float weight, bool toKnuckle, float allowedReach = 0f)
     {
         if (weight <= 0f)
         {
@@ -702,7 +837,9 @@ public class Chapter1CircleDancer : MonoBehaviour
 
         Vector3 shoulder = upperArm.position;
         float upperLength = Vector3.Distance(shoulder, lowerArm.position);
-        float lowerLength = Vector3.Distance(lowerArm.position, hand.position);
+        bool left = hand == leftHandBone;
+        Vector3 tip = toKnuckle ? GetJoinedContactPoint(left) : hand.position;
+        float lowerLength = Vector3.Distance(lowerArm.position, tip);
         if (upperLength <= 0.001f || lowerLength <= 0.001f)
         {
             return;
@@ -718,10 +855,8 @@ public class Chapter1CircleDancer : MonoBehaviour
         targetDirection /= targetDistance;
         float minimumReach = Mathf.Max(Mathf.Abs(upperLength - lowerLength) + .002f,
             (upperLength + lowerLength) * .54f);
-        float maximumReach = Mathf.Max(
-            minimumReach,
-            (upperLength + lowerLength)
-                * Mathf.Clamp(maximumProceduralArmExtensionRatio, 0.82f, 0.98f));
+        float maximumReach = Mathf.Max(minimumReach, allowedReach > 0f ? allowedReach :
+            (upperLength + lowerLength) * Mathf.Clamp(maximumProceduralArmExtensionRatio, 0.82f, 0.98f));
         targetDistance = Mathf.Clamp(targetDistance, minimumReach, maximumReach);
         Vector3 target = shoulder + targetDirection * targetDistance;
 
@@ -756,7 +891,7 @@ public class Chapter1CircleDancer : MonoBehaviour
             weight);
 
         Quaternion originalLowerRotation = lowerArm.rotation;
-        Vector3 currentForearm = hand.position - lowerArm.position;
+        Vector3 currentForearm = (toKnuckle ? GetJoinedContactPoint(left) : hand.position) - lowerArm.position;
         Vector3 desiredForearm = target - lowerArm.position;
         if (currentForearm.sqrMagnitude > 0.0001f
             && desiredForearm.sqrMagnitude > 0.0001f)
@@ -1609,13 +1744,40 @@ public class Chapter1CircleDancer : MonoBehaviour
     {
         calibratedLeftHand = leftHandBone;
         calibratedRightHand = rightHandBone;
+        gripSkin = null;
+        hookedMesh = null;
+        leftContactBones = rightContactBones = null;
         // Several wedding models have wrists but no finger bones. Their skin
         // bind poses give the direction of a straight hand before any dance clip.
         foreach (var skin in animator.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
-            if (!skin.sharedMesh || !skin.sharedMesh.isReadable) continue;
+            if (!skin.sharedMesh) continue;
             Transform[] bones = skin.bones;
             int l = System.Array.IndexOf(bones, leftHandBone), r = System.Array.IndexOf(bones, rightHandBone);
+            if (Chapter1DanceHandShape.TryGet(skin.sharedMesh.name, l, out leftGrip) &&
+                Chapter1DanceHandShape.TryGet(skin.sharedMesh.name, r, out rightGrip))
+            {
+                gripSkin = skin;
+                hookedMesh = skin.sharedMesh.GetBlendShapeIndex("Wedding hand " + l) >= 0 ? skin.sharedMesh :
+                    Resources.Load<Mesh>("WeddingCrowdMeshes/" + skin.sharedMesh.name);
+                if (hookedMesh)
+                {
+                    leftHook = hookedMesh.GetBlendShapeIndex("Wedding hand " + l);
+                    rightHook = hookedMesh.GetBlendShapeIndex("Wedding hand " + r);
+                    if (leftHook < 0 || rightHook < 0) hookedMesh = null;
+                    else if (hookedMesh.isReadable)
+                    {
+                        var weights = hookedMesh.boneWeights;
+                        var bindPoses = hookedMesh.bindposes;
+                        leftContactBones = ContactBones(l, weights[leftGrip.vertex], bones, bindPoses);
+                        rightContactBones = ContactBones(r, weights[rightGrip.vertex], bones, bindPoses);
+                    }
+                }
+                leftPalmFrame = leftGrip.frame;
+                rightPalmFrame = rightGrip.frame;
+                return;
+            }
+            if (!skin.sharedMesh.isReadable) continue;
             int le = System.Array.IndexOf(bones, leftLowerArmBone), re = System.Array.IndexOf(bones, rightLowerArmBone);
             int la = System.Array.IndexOf(bones, leftUpperArmBone), ra = System.Array.IndexOf(bones, rightUpperArmBone);
             int h = System.Array.IndexOf(bones, headBone), p = System.Array.IndexOf(bones, hipsBone);
@@ -2459,6 +2621,7 @@ public class Chapter1CircleDancer : MonoBehaviour
         bool wasDancing = dancing;
         dancing = shouldDance;
 
+        SetGrip(dancing);
         if (dancing && !wasDancing)
         {
             RecalculateCirclePlacement();
@@ -2473,6 +2636,7 @@ public class Chapter1CircleDancer : MonoBehaviour
     public void StopDancing()
     {
         dancing = false;
+        SetGrip(false);
         RestoreVisualRoot();
 
         if (!canCircleDance)
@@ -2488,6 +2652,7 @@ public class Chapter1CircleDancer : MonoBehaviour
         if (!allowed)
         {
             dancing = false;
+            SetGrip(false);
             RestoreVisualRoot();
             ForceIdle();
         }
@@ -2918,4 +3083,12 @@ public class Chapter1FaceFire : MonoBehaviour
 
         return builder.ToString();
     }
+}
+
+// The dancer's step moves its pelvis at order 3200 and its feet are grounded at 3400.
+// Resolve all neighboring shoulders only after those two passes have finished for the entire ring.
+[DefaultExecutionOrder(3500)]
+internal sealed class Chapter1DanceHandPass : MonoBehaviour
+{
+    void LateUpdate() => Chapter1CircleDancer.JoinHandsAfterGrounding(transform);
 }

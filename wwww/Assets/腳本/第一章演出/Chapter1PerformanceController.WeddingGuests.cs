@@ -135,7 +135,7 @@ public partial class Chapter1PerformanceController
             bool host = actor == groomActor || actor == weddingBride;
             Vector3 inward = Vector3.ProjectOnPlane(center - actor.position, Vector3.up).normalized;
             Vector3 direction;
-            if (host) direction = (actor == groomActor ? -right : right) - ahead * .22f;
+            if (host) direction = -ahead + (actor == groomActor ? -right : right) * .32f;
             else if (actor == weddingElder) direction = Quaternion.AngleAxis(-50f, Vector3.up) * inward;
             else
             {
@@ -157,9 +157,9 @@ public partial class Chapter1PerformanceController
             if (!pose) pose = actor.gameObject.AddComponent<Chapter1WeddingGuestPose>();
             Chapter1WeddingCrowdDetail.Stage(actor, actor.GetComponentInChildren<Animator>());
             Vector3 facing = host || actor == weddingElder ? pose.Forward : GetReceiverVisualForward(actor);
-            float range = host ? .31f : actor == weddingElder ? .22f : .44f;
+            float range = host ? .64f : actor == weddingElder ? .22f : .44f;
             Vector3 offset = direction.normalized * guest.Value * range;
-            pose.BeginWeddingWalk(this, offset, facing, host ? facing : inward, slot++, host);
+            pose.BeginWeddingWalk(this, offset, facing, host ? facing : inward, slot++);
             var look = actor.GetComponent<NPCNaturalLookAt>();
             if (look) look.enabled = false;
         }
@@ -167,6 +167,8 @@ public partial class Chapter1PerformanceController
 
     internal bool HoldWeddingWalk(Transform actor)
     {
+        if ((actor == groomActor || actor == weddingBride) && (!IsFreeExplorationActive() || Time.time < greetingUntil))
+            return true;
         if (danceRoutineRunning) return true;
         if (physicalDeliveryAnimating || interactionAnimationRunning)
             return !walkingConversationGuest || actor == walkingConversationGuest;

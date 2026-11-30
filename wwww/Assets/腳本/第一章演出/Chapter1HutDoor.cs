@@ -4,10 +4,21 @@ using UnityEngine;
 public sealed class Chapter1HutDoor : MonoBehaviour
 {
     public Transform hinge;
+    public GameObject wallCollision;
     [HideInInspector] public Mesh originalFacadeMesh;
     public float openAngle = -96f;
     public float OpenAmount { get; private set; }
     public Vector3 Threshold => transform.TransformPoint(new Vector3(0f, 0.7f, -0.8f));
+
+    void OnEnable()
+    {
+        if (wallCollision) wallCollision.SetActive(true);
+    }
+
+    void OnDisable()
+    {
+        if (wallCollision) wallCollision.SetActive(false);
+    }
 
     public void SetOpen(float amount)
     {

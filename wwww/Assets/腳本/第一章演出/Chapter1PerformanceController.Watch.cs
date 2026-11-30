@@ -40,9 +40,6 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.pointTarget = doorwayVictim.pointTarget = null;
         doorwayOfficer.gripPartner = doorwayVictim.transform;
         doorwayVictim.gripPartner = doorwayOfficer.transform;
-        doorwayOfficer.gripWithLeft = true;
-        doorwayVictim.gripWithLeft = false;
-        doorwayOfficer.batonInLeftHand = false;
         doorwayVictim.resisting = true;
         Vector3 threshold = incidentHutDoor.Threshold;
         Vector3 insideOfficer = threshold - doorwayOut * doorwayHeight * 0.50f + doorwayRight * doorwayHeight * 0.18f;
@@ -166,7 +163,8 @@ public partial class Chapter1PerformanceController
     {
         Vector3 officerStart = doorwayOfficer.transform.position, victimStart = doorwayVictim.transform.position;
         Quaternion officerFrom = doorwayOfficer.transform.rotation, victimFrom = doorwayVictim.transform.rotation;
-        doorwayOfficer.Face(facing);
+        Vector3 towardBride = Vector3.ProjectOnPlane(doorwayVictim.transform.position - doorwayOfficer.transform.position, Vector3.up).normalized;
+        doorwayOfficer.Face(facing * .55f + towardBride);
         doorwayVictim.Face((doorwayOut * .84f + doorwayRight * .45f).normalized);
         Quaternion officerTo = doorwayOfficer.transform.rotation, victimTo = doorwayVictim.transform.rotation;
         for (float elapsed = 0f; elapsed < 0.55f; elapsed += Time.deltaTime)
@@ -178,7 +176,8 @@ public partial class Chapter1PerformanceController
         }
         doorwayOfficer.transform.rotation = officerTo; doorwayVictim.transform.rotation = victimTo;
         doorwayOfficer.walking = doorwayVictim.walking = true;
-        doorwayVictim.dragDirection = facing.normalized;
+        doorwayOfficer.dragDirection = Vector3.ProjectOnPlane(officerEnd - officerStart, Vector3.up).normalized;
+        doorwayVictim.dragDirection = Vector3.ProjectOnPlane(victimEnd - victimStart, Vector3.up).normalized;
         for (float elapsed = 0f; elapsed < seconds; elapsed += Time.deltaTime)
         {
             float t = DoorwayPullProgress(elapsed / seconds, out doorwayVictim.braceWeight);
@@ -188,7 +187,7 @@ public partial class Chapter1PerformanceController
         }
         PlaceWatchActor(doorwayOfficer, officerEnd); PlaceWatchActor(doorwayVictim, victimEnd);
         doorwayOfficer.walking = doorwayVictim.walking = false;
-        doorwayVictim.dragDirection = Vector3.zero;
+        doorwayOfficer.dragDirection = doorwayVictim.dragDirection = Vector3.zero;
         doorwayVictim.braceWeight = 0f;
     }
 

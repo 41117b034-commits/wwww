@@ -20,7 +20,7 @@
       "chinese": "你來啦！今天是我們的婚禮，能幫我給客人送酒、分烤魚嗎？",
       "source": "Chapter1:Chapter1PerformanceController.WeddingGuests.cs",
       "resource": "ChineseVoice/Audio/wedding_groom_request",
-      "provider": "Windows offline zh-TW Zhiwei, rate -1"
+      "provider": "Offline ZipVoice-Distill, referenced to the groom's zh-TW YunJhe wedding invitation (a121cb435fd77fa3ed5f_m)"
     },
     {
       "chinese": "謝謝你。這裡給你留個位子，等一下來跟我們跳。",

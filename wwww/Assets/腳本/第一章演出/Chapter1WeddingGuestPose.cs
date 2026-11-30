@@ -28,8 +28,8 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private Chapter1PerformanceController wedding;
     private FootStep leftPace, rightPace;
     private Vector3 home, visit, paceStart, paceDelta, watchDirection;
-    private bool returning, pacing, leadRight, host;
-    private float wait, paceTime, pauseLength;
+    private bool returning, pacing, leadRight;
+    private float wait, paceTime, paceDuration, pauseLength;
     public bool HasWeddingWalk => wedding;
 
     private void Awake()
@@ -54,14 +54,13 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     }
 
     public void BeginWeddingWalk(Chapter1PerformanceController owner, Vector3 offset, Vector3 facing,
-        Vector3 watching, int slot, bool welcoming)
+        Vector3 watching, int slot)
     {
         wedding = owner;
         home = transform.position;
         visit = home + offset;
         watchDirection = watching.normalized;
         Face(facing);
-        host = welcoming;
         wait = .23f + (slot * .53f) % 1.8f;
         pauseLength = 1.6f + (slot * .41f) % 1.7f;
         var animator = GetComponentInChildren<Animator>();
@@ -88,23 +87,25 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         if (!pacing)
         {
             wait -= dt;
-            Vector3 look = host ? watchDirection : wait > .8f ? watchDirection : remaining.normalized;
+            Vector3 look = wait > .8f ? watchDirection : remaining.normalized;
+            float turn = Vector3.SignedAngle(Forward, look, Vector3.up);
             if (look.sqrMagnitude > .1f)
             {
-                float turn = Vector3.SignedAngle(Forward, look, Vector3.up);
-                transform.Rotate(Vector3.up, Mathf.Clamp(turn, -118f * dt, 118f * dt), Space.World);
+                float pivot = Mathf.Clamp(turn, -168f * dt, 168f * dt);
+                transform.Rotate(Vector3.up, pivot, Space.World);
+                turn -= pivot;
             }
-            if (wait > 0f || remaining.sqrMagnitude < .001f) return;
+            if (wait > 0f || Mathf.Abs(turn) > 3f || remaining.sqrMagnitude < .001f) return;
             paceStart = transform.position;
-            paceDelta = Vector3.ClampMagnitude(remaining, Height * .22f);
-            leadRight = Vector3.Dot(paceDelta, Right) >= 0f;
-            if (Mathf.Abs(Vector3.Dot(paceDelta.normalized, Right)) < .4f) leadRight = returning;
+            paceDelta = Vector3.ClampMagnitude(remaining, Height * .64f);
+            paceDuration = Mathf.Max(.48f, paceDelta.magnitude / (Height * .72f));
+            leadRight = !leadRight;
             leftPace.Capture();
             rightPace.Capture();
             paceTime = 0f;
             pacing = true;
         }
-        paceTime = Mathf.Min(1f, paceTime + dt / .97f);
+        paceTime = Mathf.Min(1f, paceTime + dt / paceDuration);
         Vector3 next = paceStart + paceDelta * Mathf.SmoothStep(0f, 1f, paceTime);
         next.y = transform.position.y;
         if (wedding.GuestWouldApproachPlayer(transform.position, next, Height))
@@ -175,11 +176,11 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             if (foot) { start = foot.position; footRotation = foot.rotation; }
         }
 
-        public void Place(Vector3 delta, float phase, Vector3 forward)
+        public void Place(Vector3 delta, float phase, Vector3 forward, float liftRatio = .27f)
         {
             if (!foot) return;
             float t = Mathf.Clamp01(phase);
-            Vector3 point = start + delta * Mathf.SmoothStep(0f, 1f, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * delta.magnitude * .27f);
+            Vector3 point = start + delta * Mathf.SmoothStep(0f, 1f, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * delta.magnitude * liftRatio);
             Chapter1IncidentRig.Solve(thigh, shin, foot, point, forward);
             foot.rotation = footRotation;
         }
@@ -216,8 +217,8 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     {
         if (pacing)
         {
-            leftPace.Place(paceDelta, (paceTime - (leadRight ? .45f : 0f)) / .55f, Forward);
-            rightPace.Place(paceDelta, (paceTime - (leadRight ? 0f : .45f)) / .55f, Forward);
+            leftPace.Place(paceDelta, (paceTime - (leadRight ? .45f : 0f)) / .55f, Forward, .115f);
+            rightPace.Place(paceDelta, (paceTime - (leadRight ? 0f : .45f)) / .55f, Forward, .115f);
             float swing = Mathf.Sin(2f * Mathf.PI * paceTime) * (leadRight ? 1f : -1f);
             float weight = Mathf.Sin(Mathf.PI * paceTime);
             SwingWalkingArm(leftArm, leftElbow, leftHand, -Right, swing, weight);

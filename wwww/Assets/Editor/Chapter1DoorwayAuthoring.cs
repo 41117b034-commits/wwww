@@ -74,6 +74,7 @@ public static class Chapter1DoorwayAuthoring
         controller.incidentHutDoor=Chapter1HutDoor.UpgradeExisting(root,wood);
         Chapter1HutOpeningAuthoring.EnsureOpening(controller.incidentHutDoor);
         root.SetActive(false);
+        if (controller.incidentHutDoor.wallCollision) controller.incidentHutDoor.wallCollision.SetActive(false);
         controller.hutInteriorHoldSeconds=5f;
         EditorUtility.SetDirty(controller);
         EditorSceneManager.MarkSceneDirty(controller.gameObject.scene);

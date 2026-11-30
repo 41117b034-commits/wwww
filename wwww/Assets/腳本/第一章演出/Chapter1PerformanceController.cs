@@ -87,8 +87,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     [Range(0, 2)] public int weddingReservedPlayerSlots = 1;
     public bool autoFitWeddingCircleToArmReach = false;
     [Range(1.5f, 1.9f)] public float weddingNeighborSpacingArmMultiplier = 1.7f;
-    [Range(3.5f, 30f)] public float minimumWeddingCircleRadius = 12.5f;
-    [Range(1f, 8f)] public float minimumWeddingNeighborSpacing = 6.35f;
+    [Range(3.5f, 30f)] public float minimumWeddingCircleRadius = 11.9f;
+    [Range(1f, 8f)] public float minimumWeddingNeighborSpacing = 6.05f;
     public float weddingCircleRadius = 18.5f;
     public float weddingCircleTempoBpm = 88f;
     public float weddingCircleDegreesPerBeat = 1.65f;
@@ -7994,7 +7994,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             dancer.degreesPerBeat = weddingCircleDegreesPerBeat;
             dancer.enableHandHolding = true;
             dancer.enableProceduralHandHolding = true;
-            dancer.proceduralHandHoldWeight = .93f;
+            dancer.proceduralHandHoldWeight = 1f;
             dancer.maximumProceduralArmExtensionRatio = 0.94f;
             dancer.maximumHandBehindShoulderRatio = 0.04f;
             dancer.autoCreateHandHoldIKDriver = false;
@@ -15776,10 +15776,10 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 1.07f);
             minimumWeddingCircleRadius = Mathf.Max(
                 minimumWeddingCircleRadius,
-                12.5f);
+                11.9f);
             minimumWeddingNeighborSpacing = Mathf.Max(
                 minimumWeddingNeighborSpacing,
-                6.35f);
+                6.05f);
             maximumWeddingNpcScaleCorrection = Mathf.Max(
                 maximumWeddingNpcScaleCorrection,
                 16f);

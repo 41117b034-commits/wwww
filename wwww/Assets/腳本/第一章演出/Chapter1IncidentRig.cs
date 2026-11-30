@@ -79,6 +79,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     public bool batonVisible;
     public bool batonInLeftHand;
     public Transform gripPartner;
+    int posedFrame = -1;
     public Vector3? StationaryGrip { get; set; }
     public float pointProgress;
     public Transform pointTarget;
@@ -266,17 +267,31 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     {
         var partner = gripPartner != null ? gripPartner.GetComponent<Chapter1IncidentRig>() : null;
         if (partner == null) return;
-        // Both hands share a reachable, fixed wrist position while the woman
-        // pulls away with her body. Head movement must not move the grip target.
-        StationaryGrip = partner.StationaryGrip = PartnerGripPoint(partner);
+        // Hold the centre of the action during the choice and the player's
+        // approach. Both hands still follow the bride's pull around this point.
+        StationaryGrip = partner.StationaryGrip = RestingGripPoint(partner);
+    }
+    Vector3 RestingGripPoint(Chapter1IncidentRig partner)
+    {
+        Vector3 shoulder = transform.TransformPoint(gripWithLeft ? leftShoulderRest : rightShoulderRest);
+        Vector3 other = partner.transform.TransformPoint(partner.gripWithLeft ? partner.leftShoulderRest : partner.rightShoulderRest);
+        Chapter1IncidentRig bride = police ? partner : this;
+        return (shoulder + other) * .5f + (bride.Forward * .09f - Vector3.up * .175f) * Mathf.Min(Height, partner.Height);
     }
     Vector3 PartnerGripPoint(Chapter1IncidentRig partner)
     {
-        // Read the neutral shoulders, not the partner's last rendered pose.
-        // This keeps the wrist stable regardless of LateUpdate ordering.
-        Vector3 shoulder = transform.TransformPoint(gripWithLeft ? leftShoulderRest : rightShoulderRest);
-        Vector3 other = partner.transform.TransformPoint(partner.gripWithLeft ? partner.leftShoulderRest : partner.rightShoulderRest);
-        return (shoulder + other) * 0.5f - Vector3.up * Mathf.Min(Height, partner.Height) * 0.13f;
+        Vector3 centre = StationaryGrip ?? RestingGripPoint(partner);
+        Chapter1IncidentRig bride = police ? partner : this;
+        if (!bride.resisting) return centre;
+        // Use the same scene clock and root frames on both rigs. Reading the
+        // other wrist here would put one hand a rendered frame behind the other.
+        float pull = bride.WristPull;
+        float pressure = Mathf.Lerp(.75f, 1f, bride.braceWeight);
+        Transform officer = police ? transform : partner.transform;
+        Vector3 inward = Vector3.ProjectOnPlane(bride.transform.position - officer.position, Vector3.up).normalized;
+        return centre + (inward * (.077f * pull - .032f)
+            + Vector3.up * (.058f - .107f * pull)
+            + bride.Forward * (.027f * Mathf.Sin(bride.StrugglePhase + .7f))) * (bride.Height * pressure);
     }
     Quaternion PalmBasis(bool left)
     {
@@ -595,6 +610,10 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         // During the 60% stance phase the foot travels exactly opposite to the
         // actor's displacement. Match phase advance to the authored stride.
         if (walking && !frozen) phase += Mathf.Min(distance, Height * 0.2f) / Mathf.Max(0.1f, Height * 0.23f * strideScale / 0.6f) * Mathf.PI * 2f;
+        // Root travel stops twice on the path and for the entire choice. Keep
+        // time for recovery steps in those intervals, including at zero speed.
+        if (resisting && !frozen)
+            phase += Time.deltaTime * (5.9f + .65f * Mathf.Sin(Time.time * 1.31f)) * RecoveryStepWeight;
         if (running && locomotionWeight > 0f)
         {
             float effort = locomotionWeight;
@@ -621,9 +640,10 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         if (resisting && !frozen)
         {
-            float brace = strugglingInPlace ? .4f + .24f * Mathf.Sin(StrugglePhase) : braceWeight;
+            float brace = .42f * WristPull + .58f * braceWeight;
             Vector3 away = gripPartner ? Vector3.ProjectOnPlane(transform.position - gripPartner.position, Vector3.up).normalized : -Forward;
-            hips.position += (away * (.012f + .034f * brace) - Vector3.up * (.026f + .047f * brace)) * Height;
+            hips.position += (away * (.014f + .035f * brace) - Vector3.up * (.048f + .034f * brace)
+                - right * .018f * Mathf.Sin(phase)) * Height;
         }
         ApplyLeg(leftThigh, leftCalf, leftFoot, leftAnkle, leftFootRotation, phase);
         ApplyLeg(rightThigh, rightCalf, rightFoot, rightAnkle, rightFootRotation, phase + Mathf.PI);
@@ -638,8 +658,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         if (resisting)
         {
-            float effort = frozen ? .5f : .5f + .5f * Mathf.Sin(StrugglePhase);
-            float brace = Mathf.Max(braceWeight, strugglingInPlace ? .55f * effort : 0f);
+            float effort = WristPull;
+            float brace = .55f * effort + .45f * braceWeight;
             var spine = B(HumanBodyBones.Spine);
             float heldSide = gripWithLeft ? -1f : 1f;
             if (spine != null) spine.rotation = Quaternion.AngleAxis(-heldSide * (6f + 11f * brace), Vector3.up)
@@ -649,17 +669,15 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 * Quaternion.AngleAxis(5f + 10f * brace, right) * head.rotation;
             Transform freeArm = gripWithLeft ? rightArm : leftArm, freeElbow = gripWithLeft ? rightElbow : leftElbow, freeHand = gripWithLeft ? rightHand : leftHand;
             Vector3 freeSide = gripWithLeft ? right : -right;
-            Vector3 wrist = StationaryGrip ?? (gripWithLeft ? leftHand.position : rightHand.position);
-            var partner = gripPartner != null ? gripPartner.GetComponent<Chapter1IncidentRig>() : null;
-            if (partner != null && !StationaryGrip.HasValue) wrist = PartnerGripPoint(partner);
-            Vector3 reach = wrist + (Forward * .042f + freeSide * .018f - Vector3.up * .024f) * Height;
-            Vector3 recoil = freeArm.position + (Forward * .16f + freeSide * .07f - Vector3.up * .16f) * Height;
-            reach = Vector3.Lerp(reach, recoil, Mathf.Clamp01(.62f * brace + .28f * effort));
-            float armLength = Vector3.Distance(freeArm.position, freeElbow.position) + Vector3.Distance(freeElbow.position, freeHand.position);
-            reach = freeArm.position + Vector3.ClampMagnitude(reach - freeArm.position, armLength * 0.90f);
-            Vector3 elbowPole = Vector3.down + freeSide * .65f;
-            Solve(freeArm, freeElbow, freeHand, reach, elbowPole);
-            OrientHand(!gripWithLeft, freeHand.position - freeElbow.position, -Forward + Vector3.down * 0.4f);
+            // Open the free hand in front of its own shoulder and draw it back
+            // below the shawl. The opposite wrist stays in the officer's palm.
+            float push = Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(StrugglePhase + 1.1f));
+            Vector3 reach = freeArm.position + (Forward * Mathf.Lerp(.135f, .26f, push)
+                + freeSide * Mathf.Lerp(.08f, .025f, push) - Vector3.up * Mathf.Lerp(.19f, .027f, push)) * Height;
+            Solve(freeArm, freeElbow, freeHand, reach, Vector3.down + freeSide * .9f);
+            Vector3 forearm = (freeHand.position - freeElbow.position).normalized;
+            Vector3 fingers = Vector3.RotateTowards(forearm, Vector3.up, 22f * push * Mathf.Deg2Rad, 0f);
+            OrientHand(!gripWithLeft, fingers, Forward - freeSide * .55f);
         }
         if (gripTarget != null)
         {
@@ -669,18 +687,6 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 ? Vector3.down * 1.5f + (left ? -right : right) * .85f
                 : -Forward + Vector3.down * .4f;
             Solve(arm, elbow, hand, gripTarget.position, pole);
-        }
-        if (gripPartner != null)
-        {
-            var partnerRig = gripPartner.GetComponent<Chapter1IncidentRig>();
-            Vector3 grip = partnerRig != null ? PartnerGripPoint(partnerRig) : gripPartner.position + Vector3.up * Height * 0.6f;
-            if (StationaryGrip.HasValue) grip = StationaryGrip.Value;
-            Transform arm = gripWithLeft ? leftArm : rightArm, elbow = gripWithLeft ? leftElbow : rightElbow, hand = gripWithLeft ? leftHand : rightHand;
-            Quaternion restRotation = hand.rotation;
-            Solve(arm, elbow, hand, Vector3.Lerp(hand.position, grip, partnerGripWeight), Vector3.down);
-            OrientHand(gripWithLeft, hand.position - elbow.position, Vector3.down);
-            if (partnerGripWeight < 1f) hand.rotation = Quaternion.Slerp(restRotation, hand.rotation, partnerGripWeight);
-            if (police) CurlHand(gripWithLeft, 0.7f * partnerGripWeight);
         }
         if (pointTarget != null)
         {
@@ -798,6 +804,69 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             mesh.renderer.SetBlendShapeWeight(mesh.left, batonVisible && batonInLeftHand ? 100f : gripPartner != null && gripWithLeft ? 75f * partnerGripWeight : 0f);
             mesh.renderer.SetBlendShapeWeight(mesh.right, batonVisible && !batonInLeftHand ? 100f : gripPartner != null && !gripWithLeft ? 75f * partnerGripWeight : 0f);
         }
+        CompletePartnerGrip();
+    }
+
+    void CompletePartnerGrip()
+    {
+        posedFrame = Time.frameCount;
+        if (!gripPartner) return;
+        if (!gripPartner.TryGetComponent(out Chapter1IncidentRig partner) || partner.gripPartner != transform)
+        {
+            PoseGripHand(gripPartner.position + Vector3.up * Height * .6f);
+            return;
+        }
+        // Wait for the second LateUpdate so the two shoulders already include
+        // this frame's lean and recoil, whichever actor Unity updated first.
+        if (partner.posedFrame != posedFrame) return;
+        Chapter1IncidentRig bride = police ? partner : this;
+        Chapter1IncidentRig officer = police ? this : partner;
+        Vector3 joint = bride.PartnerGripPoint(officer);
+        Vector3 shoulder = (bride.gripWithLeft ? bride.leftArm : bride.rightArm).position;
+        Vector3 officerShoulder = (officer.gripWithLeft ? officer.leftArm : officer.rightArm).position;
+        Vector3 span = officerShoulder - shoulder;
+        float shoulderGap = span.magnitude;
+        if (shoulderGap > .001f)
+        {
+            // Intersect both arm-reach spheres. Leave elbow flexion for the
+            // pull and for the offset from the officer's wrist into his palm.
+            Vector3 axis = span / shoulderGap;
+            float near = bride.GripArmLength() * .966f, far = officer.GripArmLength() * .945f;
+            float minAlong = Mathf.Min(near, Mathf.Max(-near, shoulderGap - far));
+            float maxAlong = Mathf.Min(near, shoulderGap + far);
+            float along = Mathf.Clamp(Vector3.Dot(joint - shoulder, axis), minAlong, maxAlong);
+            float radial = Mathf.Sqrt(Mathf.Max(0f, Mathf.Min(near * near - along * along,
+                far * far - (shoulderGap - along) * (shoulderGap - along))));
+            joint = shoulder + axis * along + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(joint - shoulder, axis), radial);
+        }
+        bride.PoseGripHand(joint);
+        officer.PoseGripHand(joint);
+    }
+
+    float GripArmLength()
+    {
+        Transform arm = gripWithLeft ? leftArm : rightArm, elbow = gripWithLeft ? leftElbow : rightElbow;
+        return Vector3.Distance(arm.position, elbow.position) + Vector3.Distance(elbow.position, (gripWithLeft ? leftHand : rightHand).position);
+    }
+
+    void PoseGripHand(Vector3 grip)
+    {
+        Transform arm = gripWithLeft ? leftArm : rightArm, elbow = gripWithLeft ? leftElbow : rightElbow, hand = gripWithLeft ? leftHand : rightHand;
+        Quaternion restRotation = hand.rotation;
+        Vector3 rest = hand.position;
+        Vector3 side = Vector3.Cross(Vector3.up, Forward) * (gripWithLeft ? -1f : 1f);
+        Vector3 pole = Vector3.down + side * .65f - Forward * .12f;
+        Solve(arm, elbow, hand, Vector3.Lerp(rest, grip, partnerGripWeight), pole);
+        OrientHand(gripWithLeft, hand.position - elbow.position, Vector3.down - side * .45f);
+        if (police)
+        {
+            Quaternion palm = hand.rotation;
+            Vector3 wrist = grip - hand.TransformVector(ClosedPalmCenter(gripWithLeft));
+            Solve(arm, elbow, hand, Vector3.Lerp(rest, wrist, partnerGripWeight), pole);
+            hand.rotation = palm;
+            CurlHand(gripWithLeft, .7f * partnerGripWeight);
+        }
+        if (partnerGripWeight < 1f) hand.rotation = Quaternion.Slerp(restRotation, hand.rotation, partnerGripWeight);
     }
     public void BeginGuardingWeddingCloth()
     {
@@ -890,18 +959,31 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             else target += Forward * Height * 0.10f * pushWeight
                 + Vector3.up * Height * 0.025f * Mathf.Sin(pushWeight * Mathf.PI);
         }
-        if (locomotionWeight > 0f)
+        if (resisting && !frozen)
+        {
+            float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
+            float swing = Mathf.Clamp01((cycle - .58f) / .42f);
+            float lift = Mathf.Pow(Mathf.Sin(swing * Mathf.PI), 2f);
+            float recovery = RecoveryStepWeight;
+            Vector3 travel = dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
+            Vector3 side = Vector3.Cross(Vector3.up, Forward) * (foot == leftFoot ? -1f : 1f);
+            // Only the swing leg lifts or recoils. At a full stop the other
+            // foot holds its planted position while the pelvis shifts over it.
+            target += (travel * (WalkFootOffset(p) * .115f * strideScale * (1f - recovery))
+                + side * (.023f + .021f * recovery)
+                + ((-Forward * .080f + side * .026f) * recovery + Vector3.up * Mathf.Lerp(.066f, .09f, recovery)) * lift) * Height;
+            footRotation = Quaternion.AngleAxis(-10f * lift, Vector3.Cross(Vector3.up, Forward)) * footRotation;
+        }
+        else if (locomotionWeight > 0f)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
             float stride = Height * 0.115f * strideScale;
             float offset = WalkFootOffset(p) * stride;
             float liftHeight = running ? 0.085f : relaxedPoliceWalk ? 0.026f : 0.035f;
             float lift = cycle < 0.6f ? 0f : Mathf.Pow(Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI), 2f) * Height * liftHeight;
-            Vector3 travel = resisting && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
+            Vector3 travel = gripPartner && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
             target += (travel * offset + Vector3.up * lift) * locomotionWeight;
         }
-        if (resisting && braceWeight > 0f)
-            target += Vector3.Cross(Vector3.up, Forward) * (foot == rightFoot ? 1f : -1f) * Height * .028f * braceWeight;
         if (kicking && foot == rightFoot)
         {
             Vector3 rest = target;
@@ -917,14 +999,6 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             else if (kickProgress < 0.46f) target = Vector3.Lerp(windup, contact, Mathf.SmoothStep(0, 1, (kickProgress - 0.32f) / 0.14f));
             else if (kickProgress < 0.62f) target = contact;
             else target = Vector3.Lerp(contact, rest, Mathf.SmoothStep(0, 1, (kickProgress - 0.62f) / 0.38f));
-        }
-        if (strugglingInPlace && !frozen)
-        {
-            // Small recovery steps while the opposite foot stays planted;
-            // resistance comes from pulling back, not crouching and high knees.
-            float effort = StrugglePhase + (foot == rightFoot ? Mathf.PI : 0f);
-            float lift = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(effort)), 2f);
-            target += (-Forward * Height * 0.025f + Vector3.up * Height * 0.015f) * lift;
         }
         if (stumbleWeight > 0f)
         {
@@ -946,7 +1020,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             foot.rotation = Quaternion.AngleAxis(-6f * swing * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
         }
     }
-    float StrugglePhase => Time.time * 3.1f + 0.22f * Mathf.Sin(Time.time * 1.2f);
+    float RecoveryStepWeight => strugglingInPlace || !walking ? 1f : braceWeight;
+    float StrugglePhase => Time.time * 4.15f + .46f * Mathf.Sin(Time.time * 1.6f);
+    float WristPull => frozen ? .5f : Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(StrugglePhase));
 
     static float WalkFootOffset(float p)
     {
