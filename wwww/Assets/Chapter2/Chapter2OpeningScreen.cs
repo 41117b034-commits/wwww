@@ -1,6 +1,6 @@
-using System;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
 // Created and disposed by Chapter2Controller; do not attach manually.
 public sealed class Chapter2OpeningScreen : MonoBehaviour
@@ -10,23 +10,20 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
     public Image Cover { get; private set; }
     public Text Status { get; private set; }
     Canvas screen;
-    RectTransform filmArea;
-    AspectRatioFitter fit;
-    Button skipButton;
-    Text skipLabel;
+    VideoPlayer video;
+    Chapter2OpeningFraming framing;
+    float clipAspect;
     bool placedInVR;
-    public static Chapter2OpeningScreen Build(Chapter2Presentation ui, Action skip, string title, string subtitle)
+    public static Chapter2OpeningScreen Build(Chapter2Presentation ui, string title, string subtitle)
     {
-        var go = new GameObject("Chapter2 Opening Screen", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var go = new GameObject("Chapter2 Opening Screen", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         go.layer = 5; // Unity built-in UI layer, also for every child.
         var s = go.AddComponent<Chapter2OpeningScreen>();
         s.screen = go.GetComponent<Canvas>(); s.screen.renderMode = RenderMode.ScreenSpaceOverlay; s.screen.sortingOrder = 500;
         var scaler = go.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(1600, 900);
         s.MakeImage(go.transform, "Black background", Vector2.zero, Vector2.one, Color.black);
-        s.filmArea = s.Rect(go.transform, "Film area", new Vector2(0, .06f), new Vector2(1, .94f));
-        var film = s.Rect(s.filmArea, "Film", Vector2.zero, Vector2.one);
+        var film = s.Rect(go.transform, "Film", Vector2.zero, Vector2.one);
         s.Film = film.gameObject.AddComponent<RawImage>(); s.Film.raycastTarget = false; s.Film.color = Color.white;
-        s.fit = film.gameObject.AddComponent<AspectRatioFitter>(); s.fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent; s.fit.aspectRatio = 16f / 9;
         s.Film.gameObject.SetActive(false);
         var titleRoot = s.Rect(go.transform, "Chapter title", Vector2.zero, Vector2.one);
         s.Title = titleRoot.gameObject.AddComponent<CanvasGroup>(); s.Title.alpha = 0; s.Title.blocksRaycasts = false;
@@ -36,9 +33,6 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
         s.Label(titleRoot, ui.font, title, 54, new Vector2(.08f, .44f), new Vector2(.92f, .55f), new Color(.94f, .91f, .84f));
         s.Label(titleRoot, ui.font, subtitle, 24, new Vector2(.08f, .35f), new Vector2(.92f, .42f), new Color(.65f, .67f, .62f));
         s.Status = s.Label(go.transform, ui.font, "", 22, new Vector2(.1f, .1f), new Vector2(.9f, .16f), new Color(.7f, .7f, .66f));
-        var button = s.MakeImage(go.transform, "Skip", new Vector2(.65f, .012f), new Vector2(.97f, .055f), new Color(.06f, .07f, .06f, .8f));
-        button.raycastTarget = true; s.skipButton = button.gameObject.AddComponent<Button>(); s.skipButton.onClick.AddListener(() => skip());
-        s.skipLabel = s.Label(button.transform, ui.font, "略過片頭  E／空白鍵", 22, Vector2.zero, Vector2.one, new Color(.85f, .83f, .76f));
         s.Cover = s.MakeImage(go.transform, "Transition black", Vector2.zero, Vector2.one, new Color(0, 0, 0, 0));
         return s;
     }
@@ -51,9 +45,49 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
         if (forward.sqrMagnitude < .01f) forward = Vector3.forward;
         r.position = view.transform.position + forward * 2.7f; r.rotation = Quaternion.LookRotation(forward, Vector3.up);
         // Fixed in the world once at entry. Head movement does not move the screen.
-        skipLabel.text = "右手扳機：略過片頭"; skipButton.interactable = false;
     }
-    public void SetAspect(float aspect) { fit.aspectRatio = Mathf.Max(.1f, aspect); }
+
+    public void SetFilm(VideoPlayer player, Chapter2OpeningFraming layout)
+    {
+        video = player;
+        var clip = video.clip;
+        framing = layout && layout.clip == clip ? layout : null;
+        float pixelAspect = clip.pixelAspectRatioDenominator > 0
+            ? (float)clip.pixelAspectRatioNumerator / clip.pixelAspectRatioDenominator : 1f;
+        clipAspect = clip.width * pixelAspect / clip.height;
+        Film.texture = video.targetTexture;
+    }
+
+    void OnEnable() => Canvas.preWillRenderCanvases += FrameFilm;
+    void OnDisable() => Canvas.preWillRenderCanvases -= FrameFilm;
+
+    void FrameFilm()
+    {
+        if (!video || !Film.gameObject.activeSelf) return;
+        var canvasSize = ((RectTransform)transform).rect.size;
+        if (canvasSize.x <= 0 || canvasSize.y <= 0) return;
+
+        var shot = framing ? framing.ShotAt(video.frame) : default;
+        var inset = new Vector2((float)shot.insetPixels.x / video.clip.width,
+                                (float)shot.insetPixels.y / video.clip.height);
+        Vector2 sourceSize = Vector2.one - 2f * inset;
+        float pictureAspect = clipAspect * sourceSize.x / sourceSize.y;
+        float canvasAspect = canvasSize.x / canvasSize.y;
+        if (shot.showWholeCard)
+        {
+            // The card edges are solid. Clamp extends that same color around the full text.
+            sourceSize.x *= Mathf.Max(1f, canvasAspect / pictureAspect);
+            sourceSize.y *= Mathf.Max(1f, pictureAspect / canvasAspect);
+        }
+        else
+        {
+            sourceSize.x *= Mathf.Min(1f, canvasAspect / pictureAspect);
+            sourceSize.y *= Mathf.Min(1f, pictureAspect / canvasAspect);
+        }
+        Vector2 origin = (Vector2.one - sourceSize) * .5f;
+        if (shot.keepBottomCaption) origin.y = inset.y;
+        Film.uvRect = new Rect(origin, sourceSize);
+    }
     RectTransform Rect(Transform parent, string name, Vector2 min, Vector2 max)
     {
         var g = new GameObject(name, typeof(RectTransform)); g.layer = gameObject.layer;

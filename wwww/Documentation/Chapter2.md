@@ -6,7 +6,7 @@
 
 開啟 `Assets/Scenes/第二章.unity`，按 Play。原第二章婚禮布景已備份到 `_CodexBackups/chapter2_20261004/第二章.before.unity`；場景 GUID 保留，章節選單原有連結繼續指向同一場景。
 
-- 章名之後播放 `Assets/Chapter2/Media/Chapter2_Opening_Final.mp4`。最後一幕從約 37.9 秒開始淡出，原聲在最後一秒收尾，第 40 秒全黑，隨後進入森林。E、空白鍵或右手扳機可略過。若解碼失敗，會改播背景劇情字幕。
+- 章名之後播放 `Assets/Chapter2/Media/Chapter2_Opening_Final.mp4`。實景鏡頭依視窗比例滿版顯示，黑底字卡保留整行文字。片頭的略過快捷鍵是 E、空白鍵或右手扳機，畫面上沒有操作按鈕。最後一幕從約 37.9 秒開始淡出，原聲在最後一秒收尾，第 40 秒全黑，隨後進入森林。若解碼失敗，會改播背景劇情字幕。
 - 快速預覽：Play 後先點一下 Game 視窗，按 P 可從片頭或任何白天階段直接跳到「夜晚的秘密會議」營火全景，接續原本的三秒全景、發言及支持／拒絕選項。已進入會議後再按 P 不會重開。這次快捷預覽不覆寫正式章節通關紀錄；空白鍵仍只略過片頭。
 - 移動：WASD；按住滑鼠右鍵環顧。VR 使用左搖桿移動、右搖桿分段轉向，保留頭部追蹤。
 - 引路族人先介紹聖地，再開放180秒探索。探索結束後，他會走到玩家當時視線前方，面對玩家邀請跟隨，再獨自帶路到巨木。黃色菱形、地面路徑箭頭和公尺標示保留，玩家落後超過5.5公尺時等待；原本窄走廊限制取消，實體碰撞仍保留。另兩位原隊員改在巨木左右小範圍巡走；進入巨木對話前停下，仍參與護樹後查看同伴及砍樹受驚演出。
@@ -37,7 +37,7 @@
 - 素材推薦：<https://polyhaven.com/collections/pine_forest>，可挑選需要的森林素材；本次未整包匯入。另有 Unity Asset Store 的 Environment Pack: Free Forest Sample，<https://assetstore.unity.com/packages/3d/vegetation/environment-pack-free-forest-sample-168396>，本次未下載或購買。
 - 既有素材：Hipernt Pine Pack、綠樹、Rock_pack、人物與步槍。第二章轉用 URP 的材質副本保存在 `Assets/Chapter2/Materials`，不修改第一章原材質。
 - 巨木樹幹、盆地、斧頭、營火與節奏 UI 為本次建立。場景是劇情美術，並非西仔希克的測繪或史實復原。
-- 開場影片綁定在 `Chapter2_NewRulesAndSecretCouncil` 的 Opening Film 欄位。
+- 開場影片綁定在 `Chapter2_NewRulesAndSecretCouncil` 的 Opening Film 欄位。同物件的 Opening Framing 引用 `Assets/Chapter2/Media/OpeningFraming.asset`，記錄這部影片各鏡頭的起始幀、黑邊和字卡位置。
 - 莫那魯道及領袖暫用既有族人模型，並非其外貌復原；人物動作為可玩流程用的程序姿勢。
 - 林地鳥鳴／夜間蟲鳴、砍木聲與槍聲是本次合成的替代音效；營火沿用專案既有聲音。
 

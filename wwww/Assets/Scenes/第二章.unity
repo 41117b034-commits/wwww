@@ -16579,6 +16579,7 @@ MonoBehaviour:
   forestEscort: {fileID: 206475611}
   trunkSurface: {fileID: 2052909205}
   openingFilm: {fileID: 32900000, guid: 8fd30dc812896964c940f6e87e50b7b8, type: 3}
+  openingFraming: {fileID: 11400000, guid: 61af5215564a43c59277cfec8b4e3b6e, type: 2}
   videoPrepareTimeout: 12
   openingTitle: "\u65B0\u898F\u5B9A\u8207\u79D8\u5BC6\u6703\u8B70"
   openingSubtitle: "\u9727\u793E\u4E8B\u4EF6 \xB7 \u7B2C\u4E8C\u7AE0"

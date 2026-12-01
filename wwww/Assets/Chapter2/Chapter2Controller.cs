@@ -29,6 +29,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     public Collider trunkSurface;
     [Header("Replace this clip with the final opening film")]
     public VideoClip openingFilm;
+    public Chapter2OpeningFraming openingFraming;
     [Min(1)] public float videoPrepareTimeout = 12;
     [Header("片頭播放呈現")]
     public string openingTitle = "新規定與秘密會議";
@@ -201,7 +202,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     IEnumerator Run()
     {
-        SetStage(Stage.Intro); ui.objective.text = "新規定"; ui.hint.text = "E／空白鍵／右手扳機  略過片頭  |  P  直達夜晚會議";
+        SetStage(Stage.Intro); ui.objective.text = "新規定"; ui.hint.text = "";
         yield return Intro();
         ui.videoImage.gameObject.SetActive(false); ui.fade.color = Color.black;
         player.Warp(new Vector3(0, .08f, -17), sacredTree.position);
@@ -276,7 +277,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (openingPausedAmbience) ambience.Pause();
         // SetStage(Intro) already starts Intro Music; keep it playing with the film.
         if (chapterAudio) chapterAudio.StopVoice();
-        openingScreen = Chapter2OpeningScreen.Build(ui, SkipIntro, openingTitle, openingSubtitle);
+        openingScreen = Chapter2OpeningScreen.Build(ui, openingTitle, openingSubtitle);
         openingScreen.Configure(player.IsVR, player.view);
         BeginOpeningPerformanceMode();
         // Decoder preparation overlaps the title card, avoiding an empty loading screen.
@@ -298,12 +299,10 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             else video.audioOutputMode = VideoAudioOutputMode.None;
             int width = Mathf.Clamp((int)clip.width, 16, 1920);
             int height = Mathf.Clamp(Mathf.RoundToInt(width * (float)clip.height / Mathf.Max(1, (float)clip.width)), 16, 1920);
-            videoTexture = new RenderTexture(width, height, 0); videoTexture.Create();
+            videoTexture = new RenderTexture(width, height, 0) { wrapMode = TextureWrapMode.Clamp }; videoTexture.Create();
             var previous = RenderTexture.active; RenderTexture.active = videoTexture; GL.Clear(true, true, Color.black); RenderTexture.active = previous;
             video.renderMode = VideoRenderMode.RenderTexture; video.targetTexture = videoTexture;
-            openingScreen.Film.texture = videoTexture;
-            float pixelAspect = clip.pixelAspectRatioDenominator > 0 ? (float)clip.pixelAspectRatioNumerator / clip.pixelAspectRatioDenominator : 1;
-            openingScreen.SetAspect((float)clip.width / Mathf.Max(1, (float)clip.height) * pixelAspect);
+            openingScreen.SetFilm(video, openingFraming);
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd; video.Prepare();
         }
         yield return OpeningTitleFade(0, 1);
@@ -335,7 +334,6 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         // Existing narrated captions remain available, including the decoder fallback.
         if ((narrateAfterOpeningFilm || !VideoPlayed || videoError || !videoEnded) && !skip)
         {
-            ui.hint.text = "E／空白鍵／右手扳機  略過片頭";
             yield return Fade(0, .7f);
             for (int i = 0; i < introLines.Length && !skip; i++)
             {

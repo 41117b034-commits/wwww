@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6809c979c6b4e808cb7991c61e2c74f, type: 3}
+  m_Name: OpeningFraming
+  m_EditorClassIdentifier:
+  clip: {fileID: 32900000, guid: 8fd30dc812896964c940f6e87e50b7b8, type: 3}
+  shots:
+  - firstFrame: 0
+    insetPixels: {x: 0, y: 85}
+  - firstFrame: 35
+    insetPixels: {x: 122, y: 0}
+  - firstFrame: 80
+    insetPixels: {x: 129, y: 0}
+  - firstFrame: 121
+    insetPixels: {x: 0, y: 0}
+    showWholeCard: 1
+  - firstFrame: 274
+    insetPixels: {x: 0, y: 12}
+  - firstFrame: 358
+    insetPixels: {x: 0, y: 0}
+  - firstFrame: 459
+    insetPixels: {x: 0, y: 0}
+    keepBottomCaption: 1
+  - firstFrame: 512
+    insetPixels: {x: 0, y: 0}
+    showWholeCard: 1
+  - firstFrame: 878
+    insetPixels: {x: 0, y: 0}
+  - firstFrame: 885
+    insetPixels: {x: 0, y: 12}
