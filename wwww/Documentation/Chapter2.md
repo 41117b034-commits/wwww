@@ -6,7 +6,7 @@
 
 開啟 `Assets/Scenes/第二章.unity`，按 Play。原第二章婚禮布景已備份到 `_CodexBackups/chapter2_20261004/第二章.before.unity`；場景 GUID 保留，章節選單原有連結繼續指向同一場景。
 
-- 片頭：VideoPlayer 播放 `Assets/Chapter2/Media/Chapter2_Opening.mp4`；E、空白鍵或右手扳機可略過。缺片或解碼失敗時顯示背景劇情字幕，不會卡死。
+- 章名之後播放 `Assets/Chapter2/Media/Chapter2_Opening_Final.mp4`。最後一幕從約 37.9 秒開始淡出，原聲在最後一秒收尾，第 40 秒全黑，隨後進入森林。E、空白鍵或右手扳機可略過。若解碼失敗，會改播背景劇情字幕。
 - 快速預覽：Play 後先點一下 Game 視窗，按 P 可從片頭或任何白天階段直接跳到「夜晚的秘密會議」營火全景，接續原本的三秒全景、發言及支持／拒絕選項。已進入會議後再按 P 不會重開。這次快捷預覽不覆寫正式章節通關紀錄；空白鍵仍只略過片頭。
 - 移動：WASD；按住滑鼠右鍵環顧。VR 使用左搖桿移動、右搖桿分段轉向，保留頭部追蹤。
 - 引路族人先介紹聖地，再開放180秒探索。探索結束後，他會走到玩家當時視線前方，面對玩家邀請跟隨，再獨自帶路到巨木。黃色菱形、地面路徑箭頭和公尺標示保留，玩家落後超過5.5公尺時等待；原本窄走廊限制取消，實體碰撞仍保留。另兩位原隊員改在巨木左右小範圍巡走；進入巨木對話前停下，仍參與護樹後查看同伴及砍樹受驚演出。
@@ -20,7 +20,7 @@
 
 | PDF 要求 | 本次實作 |
 | --- | --- |
-| 新的搬運規定與聖地伐木背景 | 六段森林鏡頭與字幕的 48 秒可替換導入影片 |
+| 新的搬運規定與聖地伐木背景 | 播放《第二章最終版》的前 40 秒後轉入聖地森林 |
 | 早晨森林、巨木、地標、自由環顧 | 獨立森林谷地、巨木與樹根、石塊地標、林地地面、晨光與霧 |
 | 跟隨族人前往聖地 | 探索後由一名族人走到玩家面前再引路，玩家落後時等待；兩位同伴留在巨木旁 |
 | 保護巨樹的後果 | 同框呈現警察舉槍、開槍與一名族人倒地，之後才淡出；保留巨木 |
@@ -37,7 +37,7 @@
 - 素材推薦：<https://polyhaven.com/collections/pine_forest>，可挑選需要的森林素材；本次未整包匯入。另有 Unity Asset Store 的 Environment Pack: Free Forest Sample，<https://assetstore.unity.com/packages/3d/vegetation/environment-pack-free-forest-sample-168396>，本次未下載或購買。
 - 既有素材：Hipernt Pine Pack、綠樹、Rock_pack、人物與步槍。第二章轉用 URP 的材質副本保存在 `Assets/Chapter2/Materials`，不修改第一章原材質。
 - 巨木樹幹、盆地、斧頭、營火與節奏 UI 為本次建立。場景是劇情美術，並非西仔希克的測繪或史實復原。
-- 開場影片是 Unity 場景鏡頭搭配字幕的初版，不是歷史紀錄片；目前沒有正式人物配音或完整搬木表演。可在 `Chapter2_NewRulesAndSecretCouncil` 的 Opening Film 欄位更換成正式影片。
+- 開場影片綁定在 `Chapter2_NewRulesAndSecretCouncil` 的 Opening Film 欄位。
 - 莫那魯道及領袖暫用既有族人模型，並非其外貌復原；人物動作為可玩流程用的程序姿勢。
 - 林地鳥鳴／夜間蟲鳴、砍木聲與槍聲是本次合成的替代音效；營火沿用專案既有聲音。
 
@@ -71,7 +71,7 @@
 
 完成結果寫入獨立的 `WusheEvent.Chapter2.Result` PlayerPrefs JSON，包含兩次選擇、有效與錯誤砍伐次數、木材完整度、一名傷亡的保護分支結果與完成旗標。第三章尚未接入此紀錄。
 
-編輯器工具 `Tools > Chapter 2 > Build Forest Chapter` 會重建第二章，請先保存自己的場景調整並另存副本；不是日常播放需要的步驟。`Render Opening Film` 會重新輸出 48 秒片頭。正式遊戲不需要這些編輯器工具或網路連線。
+編輯器工具 `Tools > Chapter 2 > Build Forest Chapter` 會重建第二章並綁定正式片頭，請先保存自己的場景調整並另存副本。`Render Sample Opening Film` 可另外輸出舊版 48 秒示範影片。
 
 本次驗證紀錄與未完成事項見根目錄 `PROJECT_CONTEXT.md` 的第二章段落；不要將 Editor 流程測試當成實體 VR 驗證。
 

@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using UnityEditor;
 using UnityEditor.Media;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Video;
 
@@ -27,7 +26,7 @@ public static class Chapter2FilmAuthoring
     static int frame;
     const int FPS=15, Seconds=48;
     const string Path="Assets/Chapter2/Media/Chapter2_Opening.mp4";
-    [MenuItem("Tools/Chapter 2/Render Opening Film")]
+    [MenuItem("Tools/Chapter 2/Render Sample Opening Film")]
     public static void Record()
     {
         if(EditorApplication.isPlaying||encoder!=null)return;
@@ -65,8 +64,7 @@ public static class Chapter2FilmAuthoring
         UnityEngine.Object.DestroyImmediate(target);UnityEngine.Object.DestroyImmediate(pixels);
         controller.ui.Line("","");controller.ui.hint.text="";controller.ui.fade.color=Color.clear;
         AssetDatabase.ImportAsset(Path,ImportAssetOptions.ForceSynchronousImport);
-        controller.openingFilm=AssetDatabase.LoadAssetAtPath<VideoClip>(Path);
-        EditorSceneManager.MarkSceneDirty(controller.gameObject.scene);EditorSceneManager.SaveScene(controller.gameObject.scene);
-        File.WriteAllText("_CodexBackups/chapter2_20261004/film-result.txt","frames="+frame+" clip="+(controller.openingFilm!=null));
+        var sampleClip=AssetDatabase.LoadAssetAtPath<VideoClip>(Path);
+        File.WriteAllText("_CodexBackups/chapter2_20261004/film-result.txt","frames="+frame+" clip="+(sampleClip!=null));
     }
 }
