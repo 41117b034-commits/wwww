@@ -2231,8 +2231,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         physicalDeliveryAnimating = true;
         if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver));
-        if (receiver.TryGetComponent(out Chapter1WeddingGuestPose host))
-            while (host.HandlingTableware) yield return null;
         bool firstCup = isWine && receiver == weddingElder && FirstCupPending && elderPose && elderPose.CanHoldCup;
         if (firstCup) elderPose.Face(GetReceiverVisualForward(receiver));
 
@@ -7672,8 +7670,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         danceFinished = true;
 
         PrepareDeliveryTaskNPCs();
-        SetWeddingCrowdDancing(false);
-        SetWeddingNpcGrounding(true);
         cinematicStoryPlaying = true;
         SetPlayerControl(false);
         SetWorldInteractionPromptVisible(false);
@@ -7713,10 +7709,12 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         policeStartQueued = false;
         RestoreDancePlayerHandsScale();
         RestoreDancePlayerViewHeight();
-        SetWeddingCrowdDancing(false);
-        // Dancers stop changing their horizontal slots here, but every bystander
-        // must keep feet-ground correction during the whole police sequence.
-        SetWeddingNpcGrounding(true);
+        weddingEntranceDance = IsNewPoliceScene() && primaryPoliceActor && secondaryPoliceActor;
+        if (!weddingEntranceDance)
+        {
+            SetWeddingCrowdDancing(false);
+            SetWeddingNpcGrounding(true);
+        }
         policeSequenceStarted = true;
         EndWeddingGuestMovement();
         incidentOcclusionRenderers = Object.FindObjectsByType<Renderer>(
@@ -7726,7 +7724,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         explorationTimerRunning = false;
         explorationTimerFinished = true;
         Debug.Log("[Chapter1] StartPoliceSequence called.");
-        StartCoroutine(StabilizeNpcGroundingAfterPoliceStart());
+        if (!weddingEntranceDance) StartCoroutine(StabilizeNpcGroundingAfterPoliceStart());
         StartCoroutine(PoliceSequenceRoutine());
     }
 
@@ -10024,43 +10022,19 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         EnsureCinematicActorGrounding(femaleVillagerActor, true);
         SetMission("");
 
-        if (hardCutWeddingAudioOnPolice)
-        {
-            // 婚禮最歡樂的聲音全部切掉，留一拍安靜。
-            if (weddingAmbience != null)
-            {
-                weddingAmbience.Stop();
-            }
-
-            if (weddingVocals != null)
-            {
-                weddingVocals.Stop();
-            }
-
-            if (cinematicStoryPlaying)
-            {
-
-                yield return new WaitForSeconds(
-                    Mathf.Max(0f, cinematicSilenceBeatSeconds));
-            }
-
-            StartTensionAudioAndStopDrums();
-        }
-        else if (useStoryMusicCrossfade)
-        {
-            StartTensionAudioAndStopDrums();
-        }
-        else
-        {
-            StartTensionAudioAndStopDrums();
-        }
-
         if (IsNewPoliceScene())
         {
             yield return StableWeddingPoliceEntrance();
         }
         else
         {
+            if (hardCutWeddingAudioOnPolice)
+            {
+                if (weddingAmbience) weddingAmbience.Stop();
+                if (weddingVocals) weddingVocals.Stop();
+                if (cinematicStoryPlaying) yield return new WaitForSeconds(Mathf.Max(0f, cinematicSilenceBeatSeconds));
+            }
+            StartTensionAudioAndStopDrums();
             yield return MovePlayerToWitnessPoint();
             CapturePoliceWitnessViewPose();
             yield return new WaitForSeconds(0.35f);
@@ -16578,7 +16552,7 @@ public sealed class Chapter1WeddingLimbDance : MonoBehaviour
         if ((!humanoid && !HasSafeGenericRig())
             || faceFire == null
             || !faceFire.enabled
-            || (owner != null && owner.IsPoliceSequenceStarted))
+            || (owner != null && owner.WeddingDanceHasStopped))
         {
             if (!humanoid)
             {
@@ -16899,7 +16873,7 @@ public sealed class Chapter1WeddingFaceCenter : MonoBehaviour
         if (target == null
             || faceFire == null
             || !faceFire.enabled
-            || (owner != null && owner.IsPoliceSequenceStarted))
+            || (owner != null && owner.WeddingDanceHasStopped))
         {
             return;
         }

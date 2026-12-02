@@ -210,27 +210,49 @@ public partial class Chapter1PerformanceController
         yield return new WaitForSeconds(0.25f);
 
         SetWeddingDramaBeat("doorway-drag");
-        Vector3 route = Vector3.ProjectOnPlane(doorwayPoliceRest - officerAtBride, Vector3.up);
+        Vector3 halfWidth = Vector3.ProjectOnPlane(officerAtBride - brideStart, Vector3.up) * .5f;
+        Vector3 arrival = (doorwayPoliceRest + doorwayVictimRest) * .5f;
+        // Enclose the wood rack, roast and stones, plus both bodies at their held-wrist spacing.
+        Transform roast = FindTransformByName("烤豬");
+        Vector3 fire = WatchFireObstacleCenter();
+        float fireRadius = 1.2f * doorwayHeight;
+        if (roast && TryGetVisibleBounds(roast, out Bounds fireBounds))
+        {
+            foreach (var collider in roast.GetComponentsInChildren<Collider>())
+                if (collider.enabled && !collider.isTrigger) fireBounds.Encapsulate(collider.bounds);
+            fire = fireBounds.center;
+            fireRadius = new Vector2(fireBounds.extents.x, fireBounds.extents.z).magnitude;
+        }
+        var escort = BuildWeddingRetreatPath(pickup, arrival, fire,
+            fireRadius + halfWidth.magnitude + .30f * doorwayHeight);
+        float escortLength = WatchPathLength(escort);
         Vector3 cameraEnd = door + doorwayOut * doorwayHeight * 2.1f - doorwayRight * doorwayHeight * 1.25f
             + Vector3.up * doorwayHeight * 0.87f;
         Vector3 finalFocus = door - doorwayRight * doorwayHeight * 0.66f + Vector3.up * doorwayHeight * 0.50f;
-        float dragSeconds = Mathf.Max(incidentDoorDragSeconds, route.magnitude / (doorwayHeight * 0.49f));
+        float dragSeconds = Mathf.Max(incidentDoorDragSeconds, escortLength / (doorwayHeight * 0.49f));
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayVictim.strideScale = 0.78f;
-        doorwayOfficer.dragDirection = doorwayVictim.dragDirection = route.normalized;
         for (float elapsed = 0f; elapsed < dragSeconds; elapsed += Time.deltaTime)
         {
             float t = DoorwayPullProgress(elapsed / dragSeconds, out doorwayVictim.braceWeight);
-            PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerAtBride, doorwayPoliceRest, t));
-            PlaceWatchActor(doorwayVictim, Vector3.Lerp(brideStart, doorwayVictimRest, t));
+            Vector3 pair = WatchPathPoint(escort, escortLength * t, out var tangent);
+            PlaceWatchActor(doorwayOfficer, pair + halfWidth);
+            PlaceWatchActor(doorwayVictim, pair - halfWidth);
+            doorwayOfficer.dragDirection = doorwayVictim.dragDirection = tangent;
             Vector3 towardBride = Vector3.ProjectOnPlane(femaleVillagerActor.position - officer.position, Vector3.up).normalized;
-            TurnDoorwayActor(doorwayOfficer, route.normalized * .55f + towardBride, 140f);
+            TurnDoorwayActor(doorwayOfficer, tangent * .55f + towardBride, 140f);
             // She turns back toward the witnesses and sets her feet against the pull.
             TurnDoorwayActor(doorwayVictim, doorwayOut * .95f + doorwayRight * .60f, 115f);
             Vector3 subject = (WeddingActorFloor(officer) + WeddingActorFloor(femaleVillagerActor)) * 0.5f;
             float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, t));
-            SetDoorwayCamera(Vector3.Lerp(DoorwayTrackingPosition(subject), cameraEnd, settle),
-                Vector3.Lerp(subject + Vector3.up * doorwayHeight * 0.61f, finalFocus, settle), 49f);
+            Vector3 outside = Vector3.ProjectOnPlane(subject - fire, Vector3.up).normalized;
+            float showFire = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.06f, .31f, t))
+                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, .91f, t)));
+            Vector3 sideEye = subject + (outside * 1.83f + Vector3.up * 1.08f) * doorwayHeight;
+            Vector3 trackingEye = Vector3.Lerp(DoorwayTrackingPosition(subject), sideEye, showFire);
+            Vector3 trackingFocus = subject + (Vector3.up * .61f - outside * (.15f * showFire)) * doorwayHeight;
+            SetDoorwayCamera(Vector3.Lerp(trackingEye, cameraEnd, settle),
+                Vector3.Lerp(trackingFocus, finalFocus, settle), 49f);
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, doorwayPoliceRest);

@@ -4,11 +4,18 @@
   "female": "zh-TW-HsiaoChenNeural",
   "entries": [
     {
+      "chinese": "停止！立刻停止婚禮！",
+      "source": "Chapter1:Chapter1PerformanceController.PoliceEntrance.cs",
+      "resource": "ChineseVoice/Audio/wedding_police_stop",
+      "provider": "Offline ZipVoice-Distill using the original wedding officer's order (a933159c6cd0eb3c9d13_m)"
+    },
+    {
       "chinese": "這杯我想和新郎一起喝。謝謝你跑這一趟！",
       "source": "Chapter1:Chapter1PerformanceController.WeddingGuests.cs",
       "resource": "ChineseVoice/Audio/wedding_bride_toast",
       "femaleResource": "ChineseVoice/Audio/wedding_bride_toast",
-      "provider": "Windows offline zh-TW Yating"
+      "provider": "Microsoft zh-TW-HsiaoYuNeural, rate +2%, pitch +0Hz",
+      "recordingProfile": { "voice": "zh-TW-HsiaoYuNeural", "rate": 2, "pitch": 0 }
     },
     {
       "chinese": "好香！我把烤魚分一半給妹妹。",
@@ -2114,6 +2121,7 @@
       "source": "Chapter1:Chapter1PerformanceController.cs",
       "resource": "ChineseVoice/Audio/5a6c2f3aed235c804507_m",
       "femaleResource": "ChineseVoice/Audio/5a6c2f3aed235c804507_f",
+      "femaleRecordingProfile": { "voice": "zh-TW-HsiaoYuNeural", "rate": 5, "pitch": 2 },
       "provider": "Neural Mandarin; mature four-character delivery v1",
       "variants": []
     },

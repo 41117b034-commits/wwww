@@ -89,6 +89,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     [Range(0f, 1f)] public float pushWeight;
     public float shoveLookDown;
     public float weddingQuestionProgress = -1f;
+    public float weddingStepProgress = -1f;
+    Vector3 questionLeftAnkle, questionRightAnkle, questionStep;
+    float questionStartY;
     public float shoveFallProgress;
     public Vector3 ShoveChest => Vector3.Lerp(hips.position, head.position, .66f)
         + (Forward * .078f - Vector3.Cross(Vector3.up, Forward) * .064f) * Height;
@@ -572,7 +575,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         speakingWeight = pushWeight = stumbleWeight = shoveLookDown = 0f;
         weddingAlarm = 0f;
         weddingStepDirection = Vector3.zero;
-        weddingQuestionProgress = -1f;
+        weddingQuestionProgress = weddingStepProgress = -1f;
         shoveFallProgress = 0f;
         fallSettled = false;
         pushTarget = null;
@@ -641,6 +644,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             var spine = B(HumanBodyBones.Spine);
             if (spine != null) spine.rotation = Quaternion.AngleAxis(-3f * Mathf.Sin(phase) * locomotionWeight, Vector3.up) * spine.rotation;
         }
+        if (weddingStepProgress >= 0f)
+            hips.position -= Vector3.up * (Height * .035f * weddingStepProgress);
         if (kicking)
         {
             float effort = Mathf.Sin(Mathf.PI * kickProgress);
@@ -701,9 +706,12 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         if (pointTarget != null)
         {
             Vector3 dir = Vector3.ProjectOnPlane(pointTarget.position - transform.position, Vector3.up).normalized;
-            // Keep the elbow below the chest and the wrist near its neutral
-            // angle while presenting the baton toward the crowd.
-            Solve(rightArm, rightElbow, rightHand, Vector3.Lerp(rightHand.position, rightArm.position + dir * Height * 0.16f - Vector3.up * Height * 0.24f, pointProgress), Vector3.down);
+            bool pointingBaton = police && batonVisible;
+            Vector3 reach = pointingBaton ? dir * .30f - Vector3.up * .055f + right * .025f
+                : dir * .16f - Vector3.up * .24f;
+            Vector3 pole = pointingBaton ? Vector3.down + right * .4f : Vector3.down;
+            Solve(rightArm, rightElbow, rightHand,
+                Vector3.Lerp(rightHand.position, rightArm.position + reach * Height, pointProgress), pole);
         }
         if (police && batonVisible && !strike && pointTarget == null)
         {
@@ -918,9 +926,19 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                     releasedArmRotations[i], releasedArmBones[i].localRotation, settle);
     }
 
+    public void BeginQuestionStep(Vector3 displacement)
+    {
+        questionLeftAnkle = leftFoot.position;
+        questionRightAnkle = rightFoot.position;
+        questionStartY = transform.position.y;
+        questionStep = displacement;
+        weddingStepProgress = 0f;
+    }
+
     public void BeginWeddingFall(Terrain terrain, float groundY)
     {
         if (!ready) return;
+        weddingStepProgress = -1f;
         fallTerrain = terrain;
         fallFloorY = groundY;
         fallLeftAnkle = leftFoot.position;
@@ -961,7 +979,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
 
     void SetFallingFoot(Transform thigh, Transform calf, Transform foot, Vector3 planted, Vector3 end, float t, Quaternion rotation)
     {
-        end.y = WeddingFallGround(end) + ankleClearance;
+        // The folded right shin rests on its side on the sloping courtyard.
+        float shinClearance = foot == rightFoot ? .026f * Height : 0f;
+        end.y = WeddingFallGround(end) + ankleClearance + shinClearance;
         Vector3 ankle = Vector3.Lerp(planted, end, t);
         Solve(thigh, calf, foot, ankle, Forward + Vector3.up * t);
         foot.rotation = transform.rotation * rotation;
@@ -1002,6 +1022,14 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 travel = gripPartner && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
             if (weddingStepDirection.sqrMagnitude > .01f) travel = weddingStepDirection;
             target += (travel * offset + Vector3.up * lift) * locomotionWeight;
+        }
+        if (weddingStepProgress >= 0f)
+        {
+            // One step out of the front row. His right sole stays planted while he speaks.
+            target = foot == rightFoot ? questionRightAnkle
+                : questionLeftAnkle + questionStep * (1.6f * weddingStepProgress)
+                    + Vector3.up * (transform.position.y - questionStartY
+                        + Height * .052f * Mathf.Sin(Mathf.PI * weddingStepProgress));
         }
         if (kicking && foot == rightFoot)
         {
@@ -1106,7 +1134,11 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         Vector3 direction = strike ? Vector3.Slerp(Vector3.up, Forward, Mathf.SmoothStep(0, 1, (strikeProgress - 0.42f) / 0.30f)) : (Vector3.down + Forward * 0.25f + side * 0.55f).normalized;
         if (relaxedPoliceWalk && !strike)
             direction = (Vector3.down + side * 0.18f + Forward * (0.08f - WalkFootOffset(phase + (batonInLeftHand ? 0f : Mathf.PI)) * 0.16f * locomotionWeight)).normalized;
-        if (pointTarget != null) direction = Vector3.Slerp(Vector3.down, (Vector3.ProjectOnPlane(pointTarget.position - transform.position, Vector3.up).normalized + Vector3.up * 0.5f).normalized, pointProgress);
+        if (pointTarget != null)
+        {
+            Vector3 chest = pointTarget.position + Vector3.up * (.71f * Height);
+            direction = Vector3.Slerp(direction, (chest - rightHand.position).normalized, pointProgress);
+        }
         Transform batonHand = batonInLeftHand ? leftHand : rightHand;
         // The wrist pivot is behind the palm. Put the handle through the palm,
         // orient the knuckles to it, then close the fingers around the wood.
@@ -1119,7 +1151,10 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         // with the baton in the left hand. Limit wrist deviation and let the
         // baton angle follow the resulting grip.
         fingers = Vector3.RotateTowards(forearm, fingers, (pointTarget != null ? 35f : 50f) * Mathf.Deg2Rad, 0f).normalized;
-        direction = Vector3.ProjectOnPlane(direction, fingers).normalized;
+        if (pointTarget)
+            fingers = Vector3.ProjectOnPlane(Vector3.Lerp(fingers, side - Vector3.up * .55f, pointProgress), direction).normalized;
+        else
+            direction = Vector3.ProjectOnPlane(direction, fingers).normalized;
         OrientHand(batonInLeftHand, fingers, Vector3.Cross(fingers, direction) * (batonInLeftHand ? -1f : 1f));
         CurlHand(batonInLeftHand, 1f);
         Vector3 palm = batonHand.TransformPoint(ClosedPalmCenter(batonInLeftHand));

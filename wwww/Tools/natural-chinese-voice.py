@@ -42,7 +42,11 @@ async def main():
         jobs.append((entry['chinese'],'default',entry['resource']))
         if entry.get('recordingProfile'):
             fixed_profiles[entry['resource']] = {'roles': {'default': entry['recordingProfile']}, 'delivery': []}
-        if entry.get('femaleResource'):jobs.append((entry['chinese'],'female',entry['femaleResource']))
+        female_resource = entry.get('femaleResource')
+        if female_resource and female_resource != entry['resource']:
+            jobs.append((entry['chinese'], 'female', female_resource))
+            if entry.get('femaleRecordingProfile'):
+                fixed_profiles[female_resource] = {'roles': {'default': entry['femaleRecordingProfile']}, 'delivery': []}
         authored_roles = [v['role'] for v in entry.get('variants', [])]
         scene_roles = roles if entry['chinese'] in third_lines else sorted(second_roles.get(entry['chinese'], ()))
         needed_roles = dict.fromkeys([*authored_roles, *scene_roles])

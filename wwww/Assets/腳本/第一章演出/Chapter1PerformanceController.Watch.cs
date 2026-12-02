@@ -406,23 +406,27 @@ public partial class Chapter1PerformanceController
         return length;
     }
 
-    void SampleWatchPath(Chapter1IncidentRig rig, List<Vector3> path, float distance)
+    static Vector3 WatchPathPoint(List<Vector3> path, float distance, out Vector3 tangent)
     {
+        tangent = Vector3.zero;
         for (int i = 1; i < path.Count; i++)
         {
             Vector3 segment = Vector3.ProjectOnPlane(path[i] - path[i - 1], Vector3.up);
             float length = segment.magnitude;
-            if (distance <= length || i == path.Count - 1)
-            {
-                Vector3 position = Vector3.Lerp(path[i - 1], path[i], length > 0.001f ? Mathf.Clamp01(distance / length) : 1f);
-                rig.transform.rotation = Quaternion.RotateTowards(rig.transform.rotation,
-                    EntranceFacingRotation(rig.transform, rig.transform.position + segment), 130f * Time.deltaTime);
-                rig.walking = true;
-                PlaceWatchActor(rig, position);
-                return;
-            }
+            if (length < .001f) continue;
+            tangent = segment / length;
+            if (distance <= length) return path[i - 1] + tangent * Mathf.Max(0f, distance);
             distance -= length;
         }
+        return path[path.Count - 1];
+    }
+
+    void SampleWatchPath(Chapter1IncidentRig rig, List<Vector3> path, float distance)
+    {
+        Vector3 point = WatchPathPoint(path, distance, out var tangent);
+        TurnDoorwayActor(rig, tangent, 130f);
+        rig.walking = true;
+        PlaceWatchActor(rig, point);
     }
 
     void CleanupDoorwayWatch()

@@ -8531,7 +8531,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a4f1f9f47bae09941a8b3764c648de30, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  leaderApproachSeconds: 4.4
+  leaderApproachSeconds: 0.72
   leaderQuestionSeconds: 2.8
   weddingSpeakerCameraSeconds: 0.8
   incidentGroundWineProps:
@@ -11538,8 +11538,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   immediateMovementInput: 1
-  walkSpeed: 11
-  runSpeed: 14
+  walkSpeed: 18
+  runSpeed: 23
   gravity: -9.81
   cameraTransform: {fileID: 24367169}
   mouseSensitivity: 2

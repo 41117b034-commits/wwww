@@ -5,7 +5,7 @@ using UnityEngine;
 public partial class Chapter1PerformanceController
 {
     [Header("Wedding Confrontation")]
-    [Min(1f)] public float leaderApproachSeconds = 4.4f;
+    [Min(.2f)] public float leaderApproachSeconds = .72f;
     [Min(1f)] public float leaderQuestionSeconds = 2.8f;
     [Min(0.1f)] public float weddingSpeakerCameraSeconds = 0.8f;
     private Vector3 weddingDramaCenter;
@@ -102,103 +102,69 @@ public partial class Chapter1PerformanceController
         yield return WeddingLeaderConfrontation();
     }
 
-    private IEnumerator WeddingKickGroundWine()
+    // Both the entrance and the kick use the same standing mark at the near side of the jar.
+    private bool TryGetWeddingKickMark(float height, out Transform struck, out Bounds jar,
+        out Vector3 approach, out Vector3 contact, out Vector3 mark)
     {
-        if (!primaryPoliceActor || incidentGroundWineProps == null) yield break;
-        var props = new List<Transform>();
-        Transform struck = null;
-        Bounds jar = default;
-        Vector3 propsCenter = Vector3.zero;
+        struck = null;
+        jar = default;
+        approach = new Vector3(.30f, 0f, 1f).normalized;
+        contact = mark = Vector3.zero;
+        if (incidentGroundWineProps == null) return false;
         foreach (Transform prop in incidentGroundWineProps)
         {
             if (!prop || !prop.gameObject.activeInHierarchy || !TryGetVisibleBounds(prop, out Bounds bounds)) continue;
-            props.Add(prop);
-            propsCenter += bounds.center;
-            if (!struck || bounds.size.sqrMagnitude > jar.size.sqrMagnitude)
-            {
-                struck = prop;
-                jar = bounds;
-            }
+            if (struck && bounds.size.sqrMagnitude <= jar.size.sqrMagnitude) continue;
+            struck = prop;
+            jar = bounds;
         }
-        if (!struck) yield break;
+        if (!struck) return false;
+        contact = WineBootContact(struck, jar, approach, height);
+        mark = contact - approach * (.48f * height) - Vector3.Cross(Vector3.up, approach) * (.075f * height);
+        return true;
+    }
 
+    private IEnumerator WeddingKickGroundWine()
+    {
+        if (!primaryPoliceActor) yield break;
         var rig = PrepareDoorwayRig(primaryPoliceActor, true);
+        float height = rig.Height;
+        if (!TryGetWeddingKickMark(height, out var struck, out var jar, out var approach,
+            out var contact, out _)) yield break;
         rig.ClearInteractionPose();
+        rig.walking = false;
         rig.batonVisible = true;
         rig.batonInLeftHand = false;
-        rig.smoothLocomotion = true;
-        float height = rig.Height;
-        Vector3 start = primaryPoliceActor.position;
-        Vector3 away = Vector3.ProjectOnPlane(jar.center - GetFireCenterPosition(), Vector3.up).normalized;
-        Vector3 intoCluster = Vector3.ProjectOnPlane(propsCenter / props.Count - jar.center, Vector3.up);
-        Vector3 approach = intoCluster.sqrMagnitude > .01f ? (intoCluster.normalized + away * .22f).normalized : away;
         Vector3 right = Vector3.Cross(Vector3.up, approach);
-        Vector3 contact = WineBootContact(struck, jar, approach, height);
-        Vector3 destination = contact - approach * height * .48f - right * height * .075f;
-        destination.y = start.y;
-
-        // Stay on the open side of the jars. Track both the approaching officer and
-        // the low target, then let the camera settle before the boot touches clay.
-        Vector3 cameraSide = Vector3.Dot(right, away) >= 0f ? right : -right;
-        Vector3 shotAxis = (cameraSide - approach * .12f).normalized;
+        // The guests stand east of the jars. Film from the open southwest side
+        // so the front row cannot obscure either the officer's boot or the pottery.
+        Vector3 shotAxis = (-right - approach * .82f).normalized;
+        Vector3 standing = WeddingActorFloor(primaryPoliceActor);
+        Vector3 propFloor = new Vector3(jar.center.x, contact.y - height * .12f, jar.center.z);
+        Vector3 middle = Vector3.Lerp(standing, propFloor, .54f);
+        const float fov = 46f;
         Camera camera = incidentCameraView ? incidentCameraView.GetComponent<Camera>() : null;
         float aspect = camera ? camera.aspect : 1.6f;
-        (Vector3 eye, Vector3 focus, float fov) Frame(float close)
+        float span = Mathf.Abs(Vector3.Dot(propFloor - standing, approach)) + height * .96f;
+        float distance = Mathf.Max(height * 1.85f,
+            span / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad) * Mathf.Max(.5f, aspect) * .82f));
+        Vector3 eye = middle + shotAxis * distance + Vector3.up * (.70f * height);
+        Vector3 focus = middle + Vector3.up * (.55f * height);
+        SetWeddingDramaBeat("police-wine-ready");
+        SetDoorwayCamera(eye, focus, fov);
+        Quaternion from = primaryPoliceActor.rotation;
+        Quaternion to = EntranceFacingRotation(primaryPoliceActor, primaryPoliceActor.position + approach);
+        for (float elapsed = 0f; elapsed < .35f; elapsed += Time.deltaTime)
         {
-            Vector3 floor = WeddingActorFloor(primaryPoliceActor);
-            Vector3 propFloor = new Vector3(jar.center.x, contact.y - height * .12f, jar.center.z);
-            Vector3 center = Vector3.Lerp(floor, propFloor, Mathf.Lerp(.46f, .54f, close));
-            float fov = Mathf.Lerp(47f, 43f, close);
-            float span = Mathf.Abs(Vector3.Dot(propFloor - floor, approach)) + height * .96f;
-            float distance = Mathf.Max(height * Mathf.Lerp(2.0f, 1.76f, close),
-                span / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad) * Mathf.Max(.5f, aspect) * .82f));
-            return (center + shotAxis * distance + Vector3.up * height * Mathf.Lerp(.75f, .53f, close),
-                center + Vector3.up * height * Mathf.Lerp(.52f, .58f, close), fov);
-        }
-        void Track(float close)
-        {
-            var shot = Frame(close);
-            SetDoorwayCamera(shot.eye, shot.focus, shot.fov);
-        }
-
-        SetWeddingDramaBeat("police-wine-approach");
-        var firstShot = Frame(0f);
-        yield return WeddingCameraTo(firstShot.eye, firstShot.focus, firstShot.fov, .85f);
-        // The direct segment from the entrance crosses the two bamboo cups.
-        // Round the outside of the cluster and come back toward the jar.
-        Vector3 c1 = start + (cameraSide * .66f - approach * .22f) * height;
-        Vector3 c2 = destination + (cameraSide * .38f - approach * .60f) * height;
-        float polygonLength = Vector3.Distance(start, c1) + Vector3.Distance(c1, c2) + Vector3.Distance(c2, destination);
-        float duration = Mathf.Max(.85f, (polygonLength + Vector3.Distance(start, destination)) * .5f / (height * .46f));
-        rig.walking = true;
-        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
-        {
-            float t = WatchWalkProgress(Mathf.Clamp01(elapsed / duration));
-            float u = 1f - t;
-            Vector3 position = u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * destination;
-            Vector3 tangent = u * u * (c1 - start) + 2f * u * t * (c2 - c1) + t * t * (destination - c2);
-            Vector3 facing = Vector3.Slerp(tangent.normalized, approach, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.82f, 1f, t)));
-            TurnDoorwayActor(rig, facing, 195f);
-            PlaceDoorwayActor(rig, position);
-            Track(Mathf.SmoothStep(0f, .94f, t));
+            primaryPoliceActor.rotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0f, 1f, elapsed / .35f));
             yield return null;
         }
-        PlaceDoorwayActor(rig, destination);
-        rig.walking = false;
-        for (float elapsed = 0f; elapsed < .32f; elapsed += Time.deltaTime)
-        {
-            TurnDoorwayActor(rig, approach, 240f);
-            Track(Mathf.SmoothStep(.94f, 1f, elapsed / .32f));
-            yield return null;
-        }
-        rig.Face(approach);
-        Track(1f);
-
+        primaryPoliceActor.rotation = to;
         SetWeddingDramaBeat("police-wine-kick");
         rig.kickContact = contact;
         rig.kicking = true;
         bool hit = false;
-        var falls = new List<Coroutine>(props.Count);
+        var falls = new List<Coroutine>(incidentGroundWineProps.Length);
         const float kickSeconds = 1.06f;
         var endOfFrame = new WaitForEndOfFrame();
         for (float elapsed = 0f; elapsed < kickSeconds; elapsed += Time.deltaTime)
@@ -212,9 +178,9 @@ public partial class Chapter1PerformanceController
             hit = true;
             SetWeddingDramaBeat("police-wine-contact");
             PlayPoliceEventClip(cupCrashClip);
-            foreach (Transform prop in props)
+            foreach (Transform prop in incidentGroundWineProps)
             {
-                if (!TryGetVisibleBounds(prop, out Bounds bounds)) continue;
+                if (!prop || !prop.gameObject.activeInHierarchy || !TryGetVisibleBounds(prop, out Bounds bounds)) continue;
                 Vector3 offset = Vector3.ProjectOnPlane(bounds.center - jar.center, Vector3.up);
                 bool primary = prop == struck;
                 // The large jar moves first; the smaller vessels respond as its
@@ -223,7 +189,7 @@ public partial class Chapter1PerformanceController
                 float delay = primary ? 0f : Mathf.Clamp(offset.magnitude / height * .45f, .10f, .32f);
                 falls.Add(StartCoroutine(ToppleGroundWine(prop, bounds, direction, delay, primary)));
             }
-            Debug.Log("[Wedding Wine Kick] Single impact: " + props.Count + " props; toe distance=" + gap.ToString("F3"));
+            Debug.Log("[Wedding Wine Kick] Single impact: " + falls.Count + " props; toe distance=" + gap.ToString("F3"));
         }
         rig.kicking = false;
         rig.kickProgress = 0f;
@@ -446,11 +412,8 @@ public partial class Chapter1PerformanceController
         officerRig.pointTarget = null;
         officerRig.batonInLeftHand = true; // Right hand is free for the shove.
         Vector3 start = leader.position;
-        // Face across the open south lane. Falling along this line leaves the
-        // groom in front of the feast canopy, clear of its posts and the guests.
-        Vector3 axis = new Vector3(.85f, 0f, -.53f).normalized;
-        Vector3 destination = officer.position + axis * (.64f * height);
-        destination.y = start.y;
+        Vector3 axis = Vector3.ProjectOnPlane(start - officer.position, Vector3.up).normalized;
+        Vector3 destination = start - axis * (.20f * height);
         var approachShot = WeddingConfrontationShot(officer, leader, axis, height, 0f, 0f);
         yield return WeddingCameraTo(approachShot.eye, approachShot.focus, approachShot.fov, .75f);
         void Frame(float close, float fall)
@@ -458,43 +421,23 @@ public partial class Chapter1PerformanceController
             var shot = WeddingConfrontationShot(officer, leader, axis, height, close, fall);
             SetDoorwayCamera(shot.eye, shot.focus, shot.fov);
         }
-        // Curve around the near edge of the roasting pit, never through it.
-        Vector3 control1 = start + new Vector3(-.32f, 0f, -.82f) * height;
-        Vector3 control2 = destination + axis * (.48f * height);
-        Quaternion startRotation = leader.rotation;
-        leaderRig.Face(control1 - start);
-        Quaternion walkingRotation = leader.rotation;
-        leader.rotation = startRotation;
         SetWeddingDramaBeat("leader-approach");
-        for (float t = 0f; t < 0.4f; t += Time.deltaTime)
-        {
-            leader.rotation = Quaternion.Slerp(startRotation, walkingRotation, Mathf.SmoothStep(0, 1, t / 0.4f));
-            yield return null;
-        }
-        leaderRig.walking = true;
-        float duration = Mathf.Max(1f, leaderApproachSeconds);
+        leaderRig.Face(-axis);
+        leaderRig.walking = false;
+        leaderRig.BeginQuestionStep(destination - start);
+        float duration = Mathf.Max(.2f, leaderApproachSeconds);
         for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
         {
-            float t = Mathf.Clamp01(elapsed / duration);
-            // Gentle acceleration and deceleration without stopping at waypoints.
-            t = t * t * (3f - 2f * t);
-            float u = 1f - t;
-            Vector3 position = u*u*u*start + 3f*u*u*t*control1 + 3f*u*t*t*control2 + t*t*t*destination;
-            Vector3 tangent = 3f*u*u*(control1-start) + 6f*u*t*(control2-control1) + 3f*t*t*(destination-control2);
-            Quaternion from = leader.rotation;
-            leaderRig.Face(tangent);
-            leader.rotation = Quaternion.Slerp(from, leader.rotation, 1f - Mathf.Exp(-8f * Time.deltaTime));
-            PlaceDoorwayActor(leaderRig, position);
-            Quaternion officerFrom = officer.rotation;
-            officerRig.Face(leader.position - officer.position);
-            officer.rotation = Quaternion.Slerp(officerFrom, officer.rotation, 1f - Mathf.Exp(-4f * Time.deltaTime));
-            Frame(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.30f, 1f, t)), 0f);
+            float step = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+            leaderRig.weddingStepProgress = step;
+            PlaceDoorwayActor(leaderRig, Vector3.Lerp(start, destination, step));
+            TurnDoorwayActor(officerRig, axis, 180f);
+            Frame(step, 0f);
             yield return null;
         }
         PlaceDoorwayActor(leaderRig, destination);
-        leaderRig.walking = false;
-        leaderRig.Face(officer.position - leader.position);
-        officerRig.Face(leader.position - officer.position);
+        leaderRig.weddingStepProgress = 1f;
+        officerRig.Face(axis);
         leaderRig.conversationTarget = officer;
         SetWeddingDramaBeat("leader-question");
         Frame(1f, 0f);

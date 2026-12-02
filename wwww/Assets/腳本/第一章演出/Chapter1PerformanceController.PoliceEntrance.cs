@@ -14,190 +14,174 @@ public partial class Chapter1PerformanceController
         }
     }
 
-    // The cut from the wedding to the entrance establishes the guests together
-    // in the courtyard. Every visible reaction then plays in one continuous shot.
+    private bool weddingEntranceDance;
+    public bool WeddingDanceHasStopped => policeSequenceStarted && !weddingEntranceDance;
+
     private IEnumerator StableWeddingPoliceEntrance()
     {
-        Transform first = primaryPoliceActor;
-        Transform second = secondaryPoliceActor;
-        if (first == null || second == null)
+        Transform first = primaryPoliceActor, second = secondaryPoliceActor;
+        if (!first || !second)
         {
-            if (incidentHutDoor != null) incidentHutDoor.gameObject.SetActive(true);
+            weddingEntranceDance = false;
+            SetWeddingCrowdDancing(false);
+            StartTensionAudioAndStopDrums();
+            if (incidentHutDoor) incidentHutDoor.gameObject.SetActive(true);
             yield return AnimatePoliceEntranceFallback();
             yield break;
         }
-
         SetActiveIncludingParents(first);
         SetActiveIncludingParents(second);
         PreparePoliceProportions();
-        Chapter1IncidentRig firstRig = first.GetComponent<Chapter1IncidentRig>();
-        Chapter1IncidentRig secondRig = second.GetComponent<Chapter1IncidentRig>();
-        PlayAnimatorStateIfAvailable(first, policeIdleStateName);
-        PlayAnimatorStateIfAvailable(second, policeIdleStateName);
-        Animator firstAnimator = first.GetComponentInChildren<Animator>(true);
-        Animator secondAnimator = second.GetComponentInChildren<Animator>(true);
-        if (firstAnimator != null) { firstAnimator.applyRootMotion = false; firstAnimator.Update(0f); }
-        if (secondAnimator != null) { secondAnimator.applyRootMotion = false; secondAnimator.Update(0f); }
-
-        // Let the shared dance-to-idle grounding pass finish before blocking actors.
-        yield return new WaitForEndOfFrame();
-        yield return null;
-        if (elderPose && elderPose.Cup)
+        var firstRig = first.GetComponent<Chapter1IncidentRig>();
+        var secondRig = second.GetComponent<Chapter1IncidentRig>();
+        weddingDramaCenter = danceCenter ? danceCenter.position : GetFireCenterPosition();
+        if (TryGetIncidentSurfaceY(weddingDramaCenter, out float floor)) weddingDramaCenter.y = floor;
+        float height = weddingDramaHeight = Mathf.Max(firstRig.Height, secondRig.Height);
+        if (groomActor) shovedVillagerActor = groomActor;
+        Vector3 ring = WatchFireObstacleCenter();
+        if (TryGetIncidentSurfaceY(ring, out floor)) ring.y = floor;
+        if (!TryGetWeddingKickMark(firstRig.Height, out _, out _, out var heading, out _, out var firstEnd))
         {
-            // A skip can interrupt the side step while the guest still faces the player.
-            // Finish it before the retreat records its starting positions.
-            var facingLock = weddingElder.GetComponent<Chapter1ReceiverFacingLock>();
-            if (facingLock) facingLock.enabled = false;
-            yield return StepBesideCupStand();
+            firstEnd = weddingDramaCenter + new Vector3(-1.5f, 0f, -1.65f) * height;
+            heading = Vector3.ProjectOnPlane(ring - firstEnd, Vector3.up).normalized;
         }
-        Vector3 center = danceCenter != null ? danceCenter.position : GetFireCenterPosition();
-        float height = Mathf.Max(GetActorStandingHeight(groomActor),
-            Mathf.Max(GetActorStandingHeight(first), GetActorStandingHeight(second)));
-        height = Mathf.Max(1.7f, height);
-        if (TryGetIncidentSurfaceY(center, out float floor)) center.y = floor;
-
-        Vector3 firstEnd = center + new Vector3(-1.5f, 0f, -1.65f) * height;
-        Vector3 secondEnd = center + new Vector3(-2.65f, 0f, -0.15f) * height;
-        Vector3 firstStart = firstEnd + new Vector3(-1.2f, 0f, -0.5f) * height;
-        Vector3 secondStart = secondEnd + new Vector3(-1.3f, 0f, -0.5f) * height;
-        weddingDramaCenter = center;
-        weddingDramaHeight = height;
-        // The visible central leader is the same actor who answers and steps up.
-        if (groomActor != null) shovedVillagerActor = groomActor;
-
-        first.position = firstStart;
-        second.position = secondStart;
-        first.rotation = EntranceFacingRotation(first, firstEnd);
-        second.rotation = EntranceFacingRotation(second, secondEnd);
-        EnsureCinematicActorGrounding(first, true);
-        EnsureCinematicActorGrounding(second, true);
-        Chapter1NpcGrounding firstGrounding = first.GetComponent<Chapter1NpcGrounding>();
-        Chapter1NpcGrounding secondGrounding = second.GetComponent<Chapter1NpcGrounding>();
-        // Ground the incident rig against its calibrated soles throughout the walk.
-        if (firstGrounding != null) firstGrounding.enabled = false;
-        if (secondGrounding != null) secondGrounding.enabled = false;
-        firstStart = first.position;
-        secondStart = second.position;
+        Vector3 side = Vector3.Cross(Vector3.up, heading);
+        Vector3 secondEnd = firstEnd + (-side * 1.34f + heading * .74f) * height;
+        Vector3 firstStart = firstEnd - heading * (1.55f * height);
+        Vector3 secondStart = secondEnd - heading * (1.76f * height);
+        PlaceDoorwayActor(firstRig, firstStart);
+        PlaceDoorwayActor(secondRig, secondStart);
+        firstRig.Face(heading);
+        secondRig.Face(heading);
+        firstRig.smoothLocomotion = secondRig.smoothLocomotion = true;
+        firstRig.batonVisible = secondRig.batonVisible = true;
+        if (incidentHutDoor) incidentHutDoor.gameObject.SetActive(true);
+        if (weddingPlayerSlotActive) SetWeddingPlayerSlotActive(false);
+        LeaveElderCupAtStand();
 
         incidentCameraView = GetPlayerViewTransform();
-        if (incidentCameraView != null)
+        if (incidentCameraView)
         {
             incidentCameraTrackedPoseDrivers = DisableCameraTrackedPoseDrivers(incidentCameraView);
             incidentCameraPoseLock = BeginCinematicCameraPoseLock(incidentCameraView);
             incidentHiddenHandRenderers = HidePlayerHandRenderers(out incidentHiddenHandRendererStates);
-            Camera camera = incidentCameraView.GetComponent<Camera>();
-            if (camera != null)
+            witnessZoomCamera = incidentCameraView.GetComponent<Camera>();
+            if (witnessZoomCamera)
             {
-                witnessZoomCamera = camera;
-                witnessOriginalFieldOfView = camera.fieldOfView;
+                witnessOriginalFieldOfView = witnessZoomCamera.fieldOfView;
                 witnessZoomApplied = true;
-                camera.rect = new Rect(0f, 0f, 1f, 1f);
             }
         }
-
-        if (elderPose && elderPose.Cup)
+        (Vector3 eye, Vector3 focus) BehindOfficers()
         {
-            PrepareDoorwayRig(weddingElder, false);
-            yield return ElderSetsDownCup();
+            Vector3 pair = (WeddingActorFloor(first) + WeddingActorFloor(second)) * .5f;
+            Vector3 eye = pair + (-heading * 1.48f - side * .36f + Vector3.up * 1.40f) * height;
+            Vector3 focus = Vector3.Lerp(pair, ring, .66f) + Vector3.up * (.57f * height);
+            return (eye, focus);
         }
-        yield return Fade(0f, 1f, .22f);
-        if (incidentHutDoor != null) incidentHutDoor.gameObject.SetActive(true);
-        var crowd = new List<WeddingRetreatActor>();
-        yield return PrepareWeddingCrowdRetreat(crowd, center, height, firstStart);
-        var (widePosition, wideFocus) = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
-        Vector3 entranceFocus = Vector3.Lerp((firstStart + secondStart) * .5f, wideFocus, .52f);
-        entranceFocus.y = center.y + height * .57f;
-        Vector3 entrancePosition = entranceFocus + new Vector3(.60f, 1.05f, -4.50f) * height;
-        SetDoorwayCamera(entrancePosition, entranceFocus, 48f);
-        yield return Fade(1f, 0f, .32f);
+        var rear = BehindOfficers();
+        SetDoorwayCamera(rear.eye, rear.focus, 57f);
         SetWeddingDramaBeat("police-entrance-short");
-        firstRig.walking = secondRig.walking = true;
-        firstRig.smoothLocomotion = secondRig.smoothLocomotion = true;
-        float elapsed = 0f;
-        const float walkSeconds = 4.6f;
-        float retreatSeconds = walkSeconds + 0.35f;
-        foreach (WeddingRetreatActor member in crowd)
-            retreatSeconds = Mathf.Max(retreatSeconds, member.delay + member.duration + .45f);
-        bool reacted = false;
-        bool wideShot = false;
-        while (elapsed < retreatSeconds)
+        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring);
+        const float walkSeconds = 3.1f;
+        for (float elapsed = 0f; elapsed < walkSeconds + .25f; elapsed += Time.deltaTime)
         {
-            elapsed += Time.deltaTime;
-            PlaceDoorwayActor(firstRig, Vector3.Lerp(firstStart, firstEnd,
-                WatchWalkProgress(Mathf.Clamp01(elapsed / walkSeconds))));
-            PlaceDoorwayActor(secondRig, Vector3.Lerp(secondStart, secondEnd,
-                WatchWalkProgress(Mathf.Clamp01((elapsed - .35f) / walkSeconds))));
             firstRig.walking = elapsed < walkSeconds;
-            secondRig.walking = elapsed > .35f && elapsed < walkSeconds + .35f;
-            if (!reacted && elapsed >= .45f) { reacted = true; SetWeddingDramaBeat("crowd-reaction"); }
-            if (!wideShot && elapsed >= 1.35f) { wideShot = true; SetWeddingDramaBeat("crowd-retreat-wide"); }
-            UpdateWeddingAlarm(crowd, elapsed, first.position);
-            float reveal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.30f, 3.55f, elapsed));
-            SetDoorwayCamera(Vector3.Lerp(entrancePosition, widePosition, reveal),
-                Vector3.Lerp(entranceFocus, wideFocus, reveal), Mathf.Lerp(48f, 50f, reveal));
+            secondRig.walking = elapsed > .25f;
+            PlaceDoorwayActor(firstRig, Vector3.Lerp(firstStart, firstEnd, WatchWalkProgress(Mathf.Clamp01(elapsed / walkSeconds))));
+            PlaceDoorwayActor(secondRig, Vector3.Lerp(secondStart, secondEnd, WatchWalkProgress(Mathf.Clamp01((elapsed - .25f) / walkSeconds))));
+            rear = BehindOfficers();
+            SetDoorwayCamera(rear.eye, rear.focus, 57f);
             yield return null;
         }
-        foreach (WeddingRetreatActor member in crowd)
+        PlaceDoorwayActor(firstRig, firstEnd);
+        PlaceDoorwayActor(secondRig, secondEnd);
+        firstRig.walking = secondRig.walking = false;
+        Transform audience = null;
+        Vector3 nearEdge = ring + side * weddingCircleRadius;
+        float nearest = float.PositiveInfinity;
+        foreach (var dancer in weddingCrowdDancers)
         {
-            member.rig.walking = false;
-            member.rig.weddingStepDirection = Vector3.zero;
-            member.rig.weddingAlarm = 0f;
+            if (!dancer || !dancer.IsActivelyDancing) continue;
+            float distance = GetFlatDistance(dancer.transform.position, nearEdge);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            audience = dancer.transform;
+        }
+        if (!audience) audience = groomActor ? groomActor : danceCenter;
+        firstRig.pointTarget = secondRig.pointTarget = audience;
+        SetWeddingDramaBeat("police-points");
+        Vector3 pairAtRest = (WeddingActorFloor(first) + WeddingActorFloor(second)) * .5f;
+        Vector3 orderEye = pairAtRest + (side * 1.58f - heading * 1.62f + Vector3.up * 1.34f) * height;
+        Vector3 orderFocus = Vector3.Lerp(pairAtRest, ring, .54f) + Vector3.up * (.59f * height);
+        for (float elapsed = 0f; elapsed < .82f; elapsed += Time.deltaTime)
+        {
+            firstRig.pointProgress = Mathf.SmoothStep(0f, 1f, elapsed / .50f);
+            secondRig.pointProgress = Mathf.SmoothStep(0f, 1f, (elapsed - .10f) / .46f);
+            TurnDoorwayActor(firstRig, ring - first.position, 120f);
+            TurnDoorwayActor(secondRig, ring - second.position, 120f);
+            float reveal = Mathf.SmoothStep(0f, 1f, elapsed / .82f);
+            SetDoorwayCamera(Vector3.Lerp(rear.eye, orderEye, reveal), Vector3.Lerp(rear.focus, orderFocus, reveal), 57f);
+            yield return null;
+        }
+        firstRig.pointProgress = secondRig.pointProgress = 1f;
+        rear = (orderEye, orderFocus);
+        SetDoorwayCamera(orderEye, orderFocus, 57f);
+        StartTensionAudioAndStopDrums();
+        SetWeddingDramaBeat("police-order");
+        yield return PlayPoliceVoicedLine("日警", "停止！立刻停止婚禮！", null, 2.6f, holdForCaption: true, speakerActor: first);
+
+        SetWeddingDramaBeat("crowd-reaction");
+        weddingEntranceDance = false;
+        SetWeddingCrowdDancing(false);
+        float retreatSeconds = 0f;
+        for (int i = 0; i < crowd.Count; i++)
+        {
+            var guest = crowd[i];
+            PrepareRetreatRig(guest);
+            guest.recoilStart = guest.actor.position;
+            float clearance = height * (1.12f + .095f * (i % 4));
+            guest.path = BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance);
+            guest.length = WatchPathLength(guest.path);
+            guest.duration = Mathf.Max(1.15f, guest.length / (height * .74f));
+            retreatSeconds = Mathf.Max(retreatSeconds, guest.delay + guest.duration);
+            if ((i % 3) == 2) yield return null;
+        }
+        var wide = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
+        SetWeddingDramaBeat("crowd-retreat-wide");
+        for (float elapsed = 0f; elapsed < retreatSeconds + .28f; elapsed += Time.deltaTime)
+        {
+            UpdateWeddingAlarm(crowd, elapsed, first.position);
+            float blend = Mathf.SmoothStep(0f, 1f, elapsed / 1.55f);
+            SetDoorwayCamera(Vector3.Lerp(rear.eye, wide.eye, blend), Vector3.Lerp(rear.focus, wide.focus, blend),
+                Mathf.Lerp(57f, 50f, blend));
+            yield return null;
+        }
+        foreach (var guest in crowd)
+        {
+            PlaceDoorwayActor(guest.rig, guest.gathered);
+            guest.rig.walking = false;
+            guest.rig.weddingStepDirection = Vector3.zero;
+            guest.rig.weddingAlarm = 0f;
+            guest.rig.Face(first.position - guest.actor.position);
         }
         CapturePoliceWitnessViewPose();
         SetWeddingDramaBeat("crowd-retreat-complete");
-        firstRig.walking = secondRig.walking = false;
-        ResetPoliceAnimatorSpeed(first);
-        ResetPoliceAnimatorSpeed(second);
-        PlayAnimatorStateIfAvailable(first, policeIdleStateName);
-        PlayAnimatorStateIfAvailable(second, policeIdleStateName);
-        if (firstAnimator != null) firstAnimator.Update(0f);
-        if (secondAnimator != null) secondAnimator.Update(0f);
-        EnsureCinematicActorGrounding(first, true);
-        EnsureCinematicActorGrounding(second, true);
-
-        Transform firstTarget = groomActor != null ? groomActor : (danceCenter != null ? danceCenter : transform);
-        Transform secondTarget = femaleVillagerActor != null ? femaleVillagerActor : firstTarget;
-        Quaternion firstFrom = first.rotation;
-        Quaternion secondFrom = second.rotation;
-        Quaternion firstTo = EntranceFacingRotation(first, firstTarget.position);
-        Quaternion secondTo = EntranceFacingRotation(second, secondTarget.position);
-        elapsed = 0f;
-        while (elapsed < 0.55f)
-        {
-            elapsed += Time.deltaTime;
-            float turn = Mathf.SmoothStep(0f, 1f, elapsed / 0.55f);
-            first.rotation = Quaternion.Slerp(firstFrom, firstTo, turn);
-            second.rotation = Quaternion.Slerp(secondFrom, secondTo, turn);
-            yield return null;
-        }
-
-        firstRig.pointTarget=firstTarget; secondRig.pointTarget=secondTarget;
-        firstRig.batonVisible=secondRig.batonVisible=true;
-        elapsed = 0f;
-        while (elapsed < 1.6f)
-        {
-            elapsed += Time.deltaTime;
-            firstRig.pointProgress=Mathf.Clamp01(elapsed/1.3f);
-            secondRig.pointProgress=Mathf.Clamp01((elapsed-0.2f)/1.4f);
-            yield return null;
-        }
-        firstRig.pointProgress=secondRig.pointProgress=1f;
+        firstRig.pointTarget = groomActor;
+        secondRig.pointTarget = femaleVillagerActor;
+        yield return new WaitForSeconds(.55f);
         yield return WeddingSpeakerShot(first, true);
-        SetWeddingDramaBeat("police-order");
-        yield return PlayPoliceVoicedLine("日警", "停止！婚禮立刻停止！", null, 2.6f, speakerActor: first);
         SetWeddingDramaBeat("police-insult");
         yield return PlayPoliceVoicedLine("日警", "這種野蠻婚禮，竟然還敢辦得這麼熱鬧？",
             policeInsultVoice, 4f, speakerActor: first);
-        firstRig.pointTarget=secondRig.pointTarget=null;
-        Chapter1IncidentRig leaderRig = groomActor != null ? PrepareDoorwayRig(groomActor, false) : null;
-        if (leaderRig != null) { leaderRig.conversationTarget=first; leaderRig.speakingWeight=0.8f; }
+        firstRig.pointTarget = secondRig.pointTarget = null;
+        var leaderRig = groomActor ? PrepareDoorwayRig(groomActor, false) : null;
+        if (leaderRig) { leaderRig.conversationTarget = first; leaderRig.speakingWeight = .8f; }
         yield return WeddingSpeakerShot(groomActor, false);
         SetWeddingDramaBeat("leader-reply");
         yield return PlayPoliceVoicedLine("新郎", "我們只是辦婚禮，沒有冒犯。",
             groomReplyVoice, 3.2f, groomReplyVolumeScale, speakerActor: groomActor);
-        if (leaderRig != null) leaderRig.speakingWeight=0f;
-        firstRig.pointTarget=secondRig.pointTarget=null;
-        // Keep the same pose lock alive for the existing subsequent story shots.
+        if (leaderRig) leaderRig.speakingWeight = 0f;
     }
 
     private float EntranceSoleOffset(Transform actor)
@@ -285,9 +269,9 @@ public partial class Chapter1PerformanceController
         return (eye, focus);
     }
 
-    private IEnumerator PrepareWeddingCrowdRetreat(List<WeddingRetreatActor> crowd,
-        Vector3 center, float height, Vector3 policeStart)
+    private List<WeddingRetreatActor> PlanWeddingCrowdRetreat(Vector3 center, float height, Vector3 officer, Vector3 fire)
     {
+        var crowd = new List<WeddingRetreatActor>();
         var actors = new List<Transform>();
         AddWeddingRetreatActor(actors, groomActor);
         AddWeddingRetreatActor(actors, femaleVillagerActor);
@@ -296,10 +280,11 @@ public partial class Chapter1PerformanceController
         foreach (var dancer in weddingCrowdDancers)
             if (dancer) AddWeddingRetreatActor(actors, dancer.transform);
 
-        // The north guest starts beyond the event hut and several dancers start
-        // inside the rectangular collision of the round fire pit. Establish the
-        // listening party during the cut, then take every visible step on open ground.
-        var routes = new WeddingRetreatRoutes(this, WatchFireObstacleCenter(), height);
+        // The reception guests are at distant tables before this cut. The twelve
+        // dancers keep their actual circle and animation until the order is complete.
+        Vector3 front = new Vector3(.90f, 0f, -.44f).normalized;
+        Vector3 groomMark = officer + front * (.84f * height);
+        var routes = new WeddingRetreatRoutes(this, fire, height);
         var lanes = new List<(Vector3 start, Vector3 end)>();
         int[] rowOrder = { 1, 0, 2 };
         for (int bank = 0; lanes.Count < actors.Count && bank < 3; bank++)
@@ -314,83 +299,104 @@ public partial class Chapter1PerformanceController
             // person. The outside guests edge inward as they back away.
             float distance = .81f - .048f * column + .04f * Mathf.Cos(row * 1.7f + column);
             Vector3 start = end - new Vector3(distance, 0f, (depth - 1) * .14f - .05f) * height;
-            if (routes.OpenLane(start, end)) lanes.Add((start, end));
+            // Keep the front row clear all the way past the groom's shoulders when he falls.
+            float along = Mathf.Clamp(Vector3.Dot(end - groomMark, front), 0f, .90f * height);
+            if (GetFlatDistance(end, groomMark + front * along) >= .51f * height && routes.OpenLane(start, end))
+                lanes.Add((start, end));
             if (lanes.Count == actors.Count) break;
         }
 
         for (int i = 0; i < actors.Count; i++)
         {
             Transform actor = actors[i];
-            if (actor.TryGetComponent(out Chapter1CircleDancer dancer))
+            bool dancing = actor.TryGetComponent(out Chapter1CircleDancer dancer) && dancer.IsActivelyDancing;
+            var member = new WeddingRetreatActor { actor = actor, delay = .07f + (i % 5) * .075f };
+            Vector3 start;
+            if (actor == groomActor)
             {
-                dancer.SetCanCircleDance(false);
-                dancer.enabled = false;
+                member.gathered = groomMark;
+                start = groomMark - front * (.24f * height);
             }
-            foreach (Behaviour component in actor.GetComponentsInChildren<Behaviour>(true))
+            else
             {
-                string type = component.GetType().Name;
-                if (type == "Chapter1HandHoldIK" || type == "Chapter1FaceFire"
-                    || type == "Chapter1WeddingFaceCenter" || type == "Chapter1WeddingLimbDance"
-                    || type == "NPCNaturalLookAt") component.enabled = false;
+                if (lanes.Count == 0) break;
+                int index = 0;
+                if (IsChildCharacter(actor.GetComponentInChildren<Animator>(true)))
+                {
+                    for (int n = 1; n < lanes.Count; n++)
+                        if (lanes[n].end.z < lanes[index].end.z) index = n;
+                }
+                else if (dancing)
+                {
+                    for (int n = 1; n < lanes.Count; n++)
+                        if (GetFlatDistance(actor.position, lanes[n].end) < GetFlatDistance(actor.position, lanes[index].end)) index = n;
+                }
+                member.gathered = lanes[index].end;
+                start = lanes[index].start;
+                if (!dancing)
+                {
+                    // Spectators flank the dance instead of filling the officers' entrance aisle.
+                    Vector3 edge = Vector3.Lerp(officer, member.gathered, .73f);
+                    for (int n = 0; n < 5; n++)
+                    {
+                        Vector3 spot = edge + Vector3.forward * ((1.05f - .22f * n) * height);
+                        if (!routes.CanStand(spot) || crowd.Exists(other => other.rig &&
+                            GetFlatDistance(other.actor.position, spot) < .48f * height)) continue;
+                        start = spot;
+                        break;
+                    }
+                }
+                lanes.RemoveAt(index);
             }
-            DetachActorFromDancePivot(actor);
-            var animator = actor.GetComponentInChildren<Animator>(true);
-            if (animator) { animator.applyRootMotion = false; animator.speed = 1f; }
-            if (!actor.TryGetComponent(out Chapter1IncidentRig rig)) rig = actor.gameObject.AddComponent<Chapter1IncidentRig>();
-            rig.Initialize(animator, false, .45f);
-            rig.smoothLocomotion = true;
-            rig.strideScale = .76f;
-            if (actor.TryGetComponent(out Chapter1NpcGrounding grounding)) grounding.enabled = false;
-
-            if (lanes.Count == 0)
+            if (!dancing)
             {
-                Debug.LogWarning("[Wedding] No remaining clear entrance lane for " + actor.name);
-                continue;
+                PrepareRetreatRig(member);
+                PlaceDoorwayActor(member.rig, start);
+                member.rig.Face((actor == groomActor ? officer : fire) - start);
             }
-            int index = 0;
-            if (IsChildCharacter(animator))
-            {
-                // Stagger the children in the nearest row, in front of adult shoulders.
-                for (int s = 1; s < lanes.Count; s++)
-                    if (lanes[s].end.z < lanes[index].end.z) index = s;
-            }
-            var lane = lanes[index];
-            lanes.RemoveAt(index);
-            PlaceDoorwayActor(rig, lane.start);
-            Vector3 listen = Vector3.ProjectOnPlane(policeStart - lane.start, Vector3.up);
-            rig.Face(Quaternion.AngleAxis(16f + 25f * Mathf.Sin(i * 2.05f), Vector3.up) * listen);
-            crowd.Add(new WeddingRetreatActor {
-                actor = actor, rig = rig, recoilStart = lane.start, gathered = lane.end,
-                delay = .44f + (i % 5) * .062f, duration = 2.45f + .10f * (i % 4)
-            });
-            if ((i % 2) == 1) yield return null;
+            crowd.Add(member);
         }
+        return crowd;
+    }
+
+    private void PrepareRetreatRig(WeddingRetreatActor guest)
+    {
+        if (guest.rig) return;
+        Transform actor = guest.actor;
+        if (actor.TryGetComponent(out Chapter1CircleDancer dancer))
+        {
+            dancer.SetCanCircleDance(false);
+            dancer.enabled = false;
+        }
+        DisableDeliveryNpcBehaviour<Chapter1HandHoldIK>(actor);
+        DisableDeliveryNpcBehaviour<Chapter1FaceFire>(actor);
+        DisableDeliveryNpcBehaviour<Chapter1WeddingFaceCenter>(actor);
+        DisableDeliveryNpcBehaviour<Chapter1WeddingLimbDance>(actor);
+        DisableDeliveryNpcBehaviour<NPCNaturalLookAt>(actor);
+        DetachActorFromDancePivot(actor);
+        var animator = actor.GetComponentInChildren<Animator>(true);
+        if (animator) animator.applyRootMotion = false;
+        if (!actor.TryGetComponent(out guest.rig)) guest.rig = actor.gameObject.AddComponent<Chapter1IncidentRig>();
+        guest.rig.Initialize(animator, false, .35f);
+        guest.rig.walking = false;
+        guest.rig.smoothLocomotion = true;
+        guest.rig.strideScale = .9f;
+        if (actor.TryGetComponent(out Chapter1NpcGrounding grounding)) grounding.enabled = false;
     }
 
     private void UpdateWeddingAlarm(List<WeddingRetreatActor> crowd, float elapsed, Vector3 police)
     {
-        foreach (WeddingRetreatActor guest in crowd)
+        foreach (var guest in crowd)
         {
-            float t = elapsed - guest.delay;
-            if (t < 0f) continue;
-            float travel = Mathf.InverseLerp(.17f, guest.duration, t);
-            // A quick recoil, then a slower settling step, both along the same
-            // clear lane. The derivative stays continuous at the change of pace.
-            float step = .42f * Mathf.SmoothStep(0f, 1f, travel / .44f)
-                + .58f * Mathf.SmoothStep(0f, 1f, travel);
-            Vector3 position = Vector3.Lerp(guest.recoilStart, guest.gathered, step);
-            Vector3 delta = Vector3.ProjectOnPlane(position - guest.actor.position, Vector3.up);
-            guest.rig.walking = delta.sqrMagnitude > .000001f;
-            if (guest.rig.walking)
-            {
-                guest.rig.weddingStepDirection = delta.normalized;
-                PlaceDoorwayActor(guest.rig, position);
-            }
-            guest.actor.rotation = Quaternion.RotateTowards(guest.actor.rotation,
-                EntranceFacingRotation(guest.actor, police), 150f * Time.deltaTime);
-            float flinch = Mathf.SmoothStep(0f, 1f, t / .25f)
-                * Mathf.Lerp(1f, .48f, Mathf.SmoothStep(0f, 1f, (t - .46f) / .85f));
-            guest.rig.weddingAlarm = flinch * (1f - Mathf.SmoothStep(0f, 1f, (travel - .82f) / .18f));
+            float t = Mathf.Clamp01((elapsed - guest.delay) / guest.duration);
+            float travel = WatchWalkProgress(t);
+            Vector3 position = WatchPathPoint(guest.path, travel * guest.length, out var direction);
+            guest.rig.walking = t > 0f && t < 1f;
+            guest.rig.weddingStepDirection = direction;
+            PlaceDoorwayActor(guest.rig, position);
+            TurnDoorwayActor(guest.rig, police - position, 160f);
+            guest.rig.weddingAlarm = Mathf.SmoothStep(0f, 1f, elapsed / .26f)
+                * (1f - Mathf.SmoothStep(.0f, 1f, t));
         }
     }
 
@@ -418,14 +424,25 @@ public partial class Chapter1PerformanceController
         Vector3 segment = end - start;
         float along = segment.sqrMagnitude > 0.001f
             ? Mathf.Clamp01(Vector3.Dot(center - start, segment) / segment.sqrMagnitude) : 0f;
-        if (Vector3.Distance(start + segment * along, center) < clearance)
+        // Tangents meet the protective arc without taking the actors back out to
+        // their starting radius. The small margin covers the chords between waypoints.
+        const float arcStep = 9f;
+        float radius = clearance / Mathf.Cos(arcStep * .5f * Mathf.Deg2Rad);
+        if (Vector3.Distance(start + segment * along, center) < radius)
         {
             Vector3 from = start - center, to = end - center;
+            if (from.sqrMagnitude < .001f) from = -to.normalized * .01f;
             float angle = Vector3.SignedAngle(from, to, Vector3.up);
-            float radius = Mathf.Max(clearance * 1.08f, Mathf.Min(from.magnitude, to.magnitude));
-            int steps = Mathf.Max(2, Mathf.CeilToInt(Mathf.Abs(angle) / 12f));
-            for (int step = 0; step <= steps; step++)
-                path.Add(center + Quaternion.AngleAxis(angle * step / steps, Vector3.up) * from.normalized * radius);
+            float sign = Mathf.Sign(angle);
+            float tangentFrom = Mathf.Acos(Mathf.Clamp01(radius / Mathf.Max(.01f, from.magnitude))) * Mathf.Rad2Deg;
+            float tangentTo = Mathf.Acos(Mathf.Clamp01(radius / Mathf.Max(.01f, to.magnitude))) * Mathf.Rad2Deg;
+            float sweep = Mathf.Max(0f, Mathf.Abs(angle) - tangentFrom - tangentTo);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(sweep / arcStep));
+            for (int i = 0; i <= steps; i++)
+            {
+                float bearing = sign * (tangentFrom + sweep * i / steps);
+                path.Add(center + Quaternion.AngleAxis(bearing, Vector3.up) * from.normalized * radius);
+            }
         }
         path.Add(end);
         return path;

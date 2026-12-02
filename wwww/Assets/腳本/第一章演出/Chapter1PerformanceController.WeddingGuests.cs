@@ -119,8 +119,8 @@ public partial class Chapter1PerformanceController
             bool groomTakesBowl = Vector3.Dot(groomActor.position - weddingBride.position,
                 feastBowl.position - feastCup.position) > 0f;
             Vector3 facing = Quaternion.AngleAxis(-16f, Vector3.up) * ahead;
-            groomPose.VisitFeast(groomTakesBowl ? feastBowl : feastCup, facing, groomTakesBowl);
-            bridePose.VisitFeast(groomTakesBowl ? feastCup : feastBowl, facing, !groomTakesBowl);
+            groomPose.StandByFeast(groomTakesBowl ? feastBowl : feastCup, facing);
+            bridePose.StandByFeast(groomTakesBowl ? feastCup : feastBowl, facing);
         }
         RememberWeddingPlace(weddingElder);
         if (!cupStandModel) return;
@@ -173,6 +173,11 @@ public partial class Chapter1PerformanceController
             var look = actor.GetComponent<NPCNaturalLookAt>();
             if (look) look.enabled = false;
         }
+    }
+
+    internal void GroundWeddingHost(Chapter1IncidentRig rig)
+    {
+        if (TryGetIncidentSurfaceY(rig.transform.position, out float floor)) rig.Ground(floor);
     }
 
     internal bool HoldWeddingWalk(Transform actor)
@@ -343,26 +348,11 @@ public partial class Chapter1PerformanceController
         }
     }
 
-    private IEnumerator ElderSetsDownCup()
+    private void LeaveElderCupAtStand()
     {
-        if (!elderPose || !elderPose.Cup || !cupStandModel) yield break;
-        SetWeddingDramaBeat("elder-sets-down-cup");
-        float height = elderPose.Height;
-        Vector3 towardStand = Vector3.ProjectOnPlane(cupRestPoint - weddingElder.position, Vector3.up).normalized;
-        Vector3 facing = Quaternion.AngleAxis(-35f, Vector3.up) * towardStand;
-        Vector3 focus = Vector3.Lerp(elderPose.Head.position, cupRestPoint, .47f);
-        Vector3 camera = focus + (facing * 1.30f + Vector3.Cross(Vector3.up, facing) * .38f + Vector3.up * .12f) * height;
-        SetDoorwayCamera(camera, focus, 43f);
-        Quaternion from = weddingElder.rotation;
-        Quaternion to = GetReceiverRotationFacingPosition(weddingElder, weddingElder.position + facing);
-        for (float t = 0f; t < .42f; t += Time.deltaTime)
-        {
-            weddingElder.rotation = Quaternion.Slerp(from, to, Mathf.SmoothStep(0f, 1f, t / .42f));
-            yield return null;
-        }
-        weddingElder.rotation = to;
-        elderPose.Face(facing);
-        yield return elderPose.RestCupOn(cupRestPoint);
-        yield return new WaitForSeconds(.28f);
+        if (!elderPose || !elderPose.Cup || !cupStandModel) return;
+        elderPose.Cup.position = cupRestPoint;
+        elderPose.AcceptCup(null);
     }
+
 }

@@ -2891,7 +2891,7 @@ public class Chapter1FaceFire : MonoBehaviour
     private void LateUpdate()
     {
         if (target == null
-            || (owner != null && owner.IsPoliceSequenceStarted))
+            || (owner != null && owner.WeddingDanceHasStopped))
         {
             return;
         }
