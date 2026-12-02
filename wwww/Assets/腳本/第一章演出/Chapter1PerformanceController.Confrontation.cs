@@ -11,9 +11,20 @@ public partial class Chapter1PerformanceController
     private Vector3 weddingDramaCenter;
     private float weddingDramaHeight;
     private string weddingDramaBeat;
-    [Tooltip("放在火堆旁、由警察踢倒的酒甕與竹杯。場景預先擺放，劇情不會搬移道具。")]
+    [Tooltip("火堆旁的酒甕與竹杯，從婚宴開場就依器物底部貼地。")]
     public Transform[] incidentGroundWineProps;
+    [SerializeField] private GameObject[] courtyardGroundCups;
     private readonly Dictionary<Transform, Vector3[]> wineSupportVertices = new Dictionary<Transform, Vector3[]>();
+
+    private void GroundWeddingWineProps()
+    {
+        if (courtyardGroundCups != null)
+            foreach (var cup in courtyardGroundCups)
+                if (cup) SetWineOnGround(cup.transform);
+        if (incidentGroundWineProps != null)
+            foreach (var prop in incidentGroundWineProps)
+                if (prop) SetWineOnGround(prop);
+    }
 
     private void SetWeddingDramaBeat(string beat)
     {
@@ -93,203 +104,292 @@ public partial class Chapter1PerformanceController
 
     private IEnumerator WeddingKickGroundWine()
     {
-        if(primaryPoliceActor==null||incidentGroundWineProps==null||incidentGroundWineProps.Length==0)
+        if (!primaryPoliceActor || incidentGroundWineProps == null) yield break;
+        var props = new List<Transform>();
+        Transform struck = null;
+        Bounds jar = default;
+        Vector3 propsCenter = Vector3.zero;
+        foreach (Transform prop in incidentGroundWineProps)
         {
-            Debug.LogError("[Wedding Confrontation] Ground wine props are missing.");
-            yield break;
+            if (!prop || !prop.gameObject.activeInHierarchy || !TryGetVisibleBounds(prop, out Bounds bounds)) continue;
+            props.Add(prop);
+            propsCenter += bounds.center;
+            if (!struck || bounds.size.sqrMagnitude > jar.size.sqrMagnitude)
+            {
+                struck = prop;
+                jar = bounds;
+            }
         }
-        Chapter1IncidentRig rig=PrepareDoorwayRig(primaryPoliceActor,true);
+        if (!struck) yield break;
+
+        var rig = PrepareDoorwayRig(primaryPoliceActor, true);
         rig.ClearInteractionPose();
-        rig.batonVisible=true;
-        rig.batonInLeftHand=false;
-        rig.smoothLocomotion=true;
-        float height=rig.Height;
-        var props=new List<Transform>();
-        foreach(var prop in incidentGroundWineProps)if(prop!=null&&prop.gameObject.activeInHierarchy)props.Add(prop);
-        if(props.Count==0)yield break;
-        // Aim along the outside of the pit, with a slight outward component.
-        // Kicking toward the wedding centre used to roll the jars into the fire.
-        Vector3 wineCenter=Vector3.zero;
-        foreach(var prop in props){SetWineOnGround(prop);wineCenter+=prop.position;}
-        wineCenter/=props.Count;
-        Vector3 away=Vector3.ProjectOnPlane(wineCenter-GetFireCenterPosition(),Vector3.up).normalized;
-        Vector3 tangent=Vector3.Cross(Vector3.up,away);
-        if(Vector3.Dot(tangent,wineCenter-primaryPoliceActor.position)<0f)tangent=-tangent;
-        Vector3 approach=(tangent+away*0.35f).normalized;
-        Vector3 side=Vector3.Cross(Vector3.up,approach);
-        // Strike the large jar once. All four nearby props react to the same
-        // impact frame, rather than making the officer kick each cup in turn.
-        Transform impactProp=null;
-        Bounds impactBounds=default;
-        float largest=0f;
-        foreach(var prop in props)
+        rig.batonVisible = true;
+        rig.batonInLeftHand = false;
+        rig.smoothLocomotion = true;
+        float height = rig.Height;
+        Vector3 start = primaryPoliceActor.position;
+        Vector3 away = Vector3.ProjectOnPlane(jar.center - GetFireCenterPosition(), Vector3.up).normalized;
+        Vector3 intoCluster = Vector3.ProjectOnPlane(propsCenter / props.Count - jar.center, Vector3.up);
+        Vector3 approach = intoCluster.sqrMagnitude > .01f ? (intoCluster.normalized + away * .22f).normalized : away;
+        Vector3 right = Vector3.Cross(Vector3.up, approach);
+        Vector3 contact = WineBootContact(struck, jar, approach, height);
+        Vector3 destination = contact - approach * height * .48f - right * height * .075f;
+        destination.y = start.y;
+
+        // Stay on the open side of the jars. Track both the approaching officer and
+        // the low target, then let the camera settle before the boot touches clay.
+        Vector3 cameraSide = Vector3.Dot(right, away) >= 0f ? right : -right;
+        Vector3 shotAxis = (cameraSide - approach * .12f).normalized;
+        Camera camera = incidentCameraView ? incidentCameraView.GetComponent<Camera>() : null;
+        float aspect = camera ? camera.aspect : 1.6f;
+        (Vector3 eye, Vector3 focus, float fov) Frame(float close)
         {
-            if(!TryGetVisibleBounds(prop,out Bounds candidate))continue;
-            float volume=candidate.size.x*candidate.size.y*candidate.size.z;
-            if(volume<=largest)continue;
-            largest=volume;impactProp=prop;impactBounds=candidate;
+            Vector3 floor = WeddingActorFloor(primaryPoliceActor);
+            Vector3 propFloor = new Vector3(jar.center.x, contact.y - height * .12f, jar.center.z);
+            Vector3 center = Vector3.Lerp(floor, propFloor, Mathf.Lerp(.46f, .54f, close));
+            float fov = Mathf.Lerp(47f, 43f, close);
+            float span = Mathf.Abs(Vector3.Dot(propFloor - floor, approach)) + height * .96f;
+            float distance = Mathf.Max(height * Mathf.Lerp(2.0f, 1.76f, close),
+                span / (2f * Mathf.Tan(fov * .5f * Mathf.Deg2Rad) * Mathf.Max(.5f, aspect) * .82f));
+            return (center + shotAxis * distance + Vector3.up * height * Mathf.Lerp(.75f, .53f, close),
+                center + Vector3.up * height * Mathf.Lerp(.52f, .58f, close), fov);
         }
-        if(impactProp==null)yield break;
+        void Track(float close)
+        {
+            var shot = Frame(close);
+            SetDoorwayCamera(shot.eye, shot.focus, shot.fov);
+        }
+
         SetWeddingDramaBeat("police-wine-approach");
-        Vector3 focus=wineCenter-approach*height*0.30f;
-        if(TryGetIncidentSurfaceY(focus,out float floor))focus.y=floor;
-        // The full figure and the grounded props stay in the same frame, so
-        // the approach and the boot making contact are both visible.
-        yield return WeddingCameraTo(focus-approach*height*0.75f+side*height*2.05f+Vector3.up*height*0.85f,
-            focus+Vector3.up*height*0.46f,50f,0.65f);
-        var falls=new List<Coroutine>();
-        float radius=Mathf.Abs(approach.x)*impactBounds.extents.x+Mathf.Abs(approach.z)*impactBounds.extents.z;
-        Vector3 contact=impactBounds.center-approach*radius;
-        contact.y=impactBounds.min.y+height*0.12f;
-        // A diagonal ray reaches the curved jar itself; the bounding box can
-        // put the boot visibly outside the surface even at zero toe error.
-        Physics.SyncTransforms();
-        Vector3 rayOrigin=impactBounds.center-approach*(radius+height);
-        rayOrigin.y=contact.y;
-        Ray contactRay=new Ray(rayOrigin,approach);
-        float nearest=height+radius*2f;
-        foreach(var collider in impactProp.GetComponentsInChildren<Collider>())
+        var firstShot = Frame(0f);
+        yield return WeddingCameraTo(firstShot.eye, firstShot.focus, firstShot.fov, .85f);
+        // The direct segment from the entrance crosses the two bamboo cups.
+        // Round the outside of the cluster and come back toward the jar.
+        Vector3 c1 = start + (cameraSide * .66f - approach * .22f) * height;
+        Vector3 c2 = destination + (cameraSide * .38f - approach * .60f) * height;
+        float polygonLength = Vector3.Distance(start, c1) + Vector3.Distance(c1, c2) + Vector3.Distance(c2, destination);
+        float duration = Mathf.Max(.85f, (polygonLength + Vector3.Distance(start, destination)) * .5f / (height * .46f));
+        rig.walking = true;
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
         {
-            if(collider.enabled && collider.Raycast(contactRay,out RaycastHit hitInfo,nearest))
-            {
-                nearest=hitInfo.distance;
-                contact=hitInfo.point;
-            }
-        }
-        // Leave room for the shin to extend ahead of the knee at contact.
-        Vector3 destination=contact-approach*height*0.48f-side*height*0.075f;
-        destination.y=primaryPoliceActor.position.y;
-        Vector3 start=primaryPoliceActor.position;
-        Quaternion from=primaryPoliceActor.rotation;
-        rig.Face(destination-start);
-        Quaternion facing=primaryPoliceActor.rotation;
-        primaryPoliceActor.rotation=from;
-        for(float elapsed=0f;elapsed<0.35f;elapsed+=Time.deltaTime)
-        {
-            primaryPoliceActor.rotation=Quaternion.Slerp(from,facing,Mathf.SmoothStep(0,1,elapsed/0.35f));
+            float t = WatchWalkProgress(Mathf.Clamp01(elapsed / duration));
+            float u = 1f - t;
+            Vector3 position = u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * destination;
+            Vector3 tangent = u * u * (c1 - start) + 2f * u * t * (c2 - c1) + t * t * (destination - c2);
+            Vector3 facing = Vector3.Slerp(tangent.normalized, approach, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.82f, 1f, t)));
+            TurnDoorwayActor(rig, facing, 195f);
+            PlaceDoorwayActor(rig, position);
+            Track(Mathf.SmoothStep(0f, .94f, t));
             yield return null;
         }
-        float duration=Mathf.Max(0.5f,Vector3.ProjectOnPlane(destination-start,Vector3.up).magnitude/(height*0.32f));
-        rig.walking=true;
-        for(float elapsed=0f;elapsed<duration;elapsed+=Time.deltaTime)
+        PlaceDoorwayActor(rig, destination);
+        rig.walking = false;
+        for (float elapsed = 0f; elapsed < .32f; elapsed += Time.deltaTime)
         {
-            PlaceDoorwayActor(rig,Vector3.Lerp(start,destination,WatchWalkProgress(Mathf.Clamp01(elapsed/duration))));
+            TurnDoorwayActor(rig, approach, 240f);
+            Track(Mathf.SmoothStep(.94f, 1f, elapsed / .32f));
             yield return null;
         }
-        PlaceDoorwayActor(rig,destination);
-        rig.walking=false;
-        from=primaryPoliceActor.rotation;
         rig.Face(approach);
-        facing=primaryPoliceActor.rotation;
-        primaryPoliceActor.rotation=from;
-        for(float elapsed=0f;elapsed<0.30f;elapsed+=Time.deltaTime)
-        {
-            primaryPoliceActor.rotation=Quaternion.Slerp(from,facing,Mathf.SmoothStep(0,1,elapsed/0.30f));
-            yield return null;
-        }
-        primaryPoliceActor.rotation=facing;
-        yield return new WaitForSeconds(0.18f);
+        Track(1f);
+
         SetWeddingDramaBeat("police-wine-kick");
-        rig.kickContact=contact;
-        rig.kicking=true;
-        bool hit=false;
-        const float kickSeconds=1.05f;
-        for(float elapsed=0f;elapsed<kickSeconds;elapsed+=Time.deltaTime)
+        rig.kickContact = contact;
+        rig.kicking = true;
+        bool hit = false;
+        var falls = new List<Coroutine>(props.Count);
+        const float kickSeconds = 1.06f;
+        var endOfFrame = new WaitForEndOfFrame();
+        for (float elapsed = 0f; elapsed < kickSeconds; elapsed += Time.deltaTime)
         {
-            float progress=Mathf.Clamp01(elapsed/kickSeconds);
-            rig.kickProgress=!hit&&progress>=0.46f?0.52f:progress;
-            // Let this frame's IK reach the impact pose before reading the
-            // toe; preserve that pose even if a slow frame skips its time.
-            yield return new WaitForEndOfFrame();
-            if(!hit&&rig.kickProgress>=0.46f&&Vector3.Distance(rig.KickToePosition,contact)<height*0.012f)
+            float progress = Mathf.Clamp01(elapsed / kickSeconds);
+            rig.kickProgress = hit ? progress : Mathf.Min(progress, .46f);
+            yield return endOfFrame;
+            if (hit || rig.kickProgress < .46f) continue;
+            float gap = Vector3.Distance(rig.KickToePosition, contact);
+            if (gap > height * .012f) continue;
+            hit = true;
+            SetWeddingDramaBeat("police-wine-contact");
+            PlayPoliceEventClip(cupCrashClip);
+            foreach (Transform prop in props)
             {
-                hit=true;
-                PlayPoliceEventClip(cupCrashClip);
-                foreach(var prop in props)
-                {
-                    float spread=Vector3.Dot(prop.position-impactBounds.center,side)/height;
-                    Vector3 fallDirection=(approach+side*Mathf.Clamp(spread*0.4f,-0.16f,0.16f)).normalized;
-                    falls.Add(StartCoroutine(ToppleGroundWine(prop,fallDirection,height)));
-                }
-                Debug.Log("[Wedding Wine Kick] Single impact: "+props.Count+" props; toe distance="+Vector3.Distance(rig.KickToePosition,contact).ToString("F3"));
-                SetWeddingDramaBeat("police-wine-contact");
+                if (!TryGetVisibleBounds(prop, out Bounds bounds)) continue;
+                Vector3 offset = Vector3.ProjectOnPlane(bounds.center - jar.center, Vector3.up);
+                bool primary = prop == struck;
+                // The large jar moves first; the smaller vessels respond as its
+                // body tips through the cluster, according to their distance.
+                Vector3 direction = primary ? approach : (offset.normalized + approach * .25f).normalized;
+                float delay = primary ? 0f : Mathf.Clamp(offset.magnitude / height * .45f, .10f, .32f);
+                falls.Add(StartCoroutine(ToppleGroundWine(prop, bounds, direction, delay, primary)));
             }
+            Debug.Log("[Wedding Wine Kick] Single impact: " + props.Count + " props; toe distance=" + gap.ToString("F3"));
         }
-        rig.kicking=false;
-        rig.kickProgress=0f;
-        if(!hit)Debug.LogError("[Wedding Wine Kick] Boot did not reach "+impactProp.name);
-        yield return new WaitForSeconds(0.25f);
-        foreach(var fall in falls)yield return fall;
+        rig.kicking = false;
+        rig.kickProgress = 0f;
+        if (!hit) Debug.LogError("[Wedding Wine Kick] Boot did not reach " + struck.name);
+        foreach (var fall in falls) yield return fall;
         SetWeddingDramaBeat("police-wine-toppled");
-        yield return new WaitForSeconds(0.7f);
+        yield return new WaitForSeconds(.45f);
     }
 
-    private IEnumerator ToppleGroundWine(Transform prop,Vector3 direction,float height)
+    private static Vector3 WineBootContact(Transform prop, Bounds bounds, Vector3 approach, float height)
     {
-        if(!TryGetVisibleBounds(prop,out Bounds bounds))yield break;
-        // Kinematic choreography also supports the original concave jar
-        // colliders, without replacing or duplicating the imported meshes.
-        Rigidbody body=prop.GetComponent<Rigidbody>();
-        if(body!=null){body.isKinematic=true;body.useGravity=false;}
-        Vector3 start=prop.position;
-        Quaternion rotation=prop.rotation;
-        float radius=Mathf.Abs(direction.x)*bounds.extents.x+Mathf.Abs(direction.z)*bounds.extents.z;
-        Vector3 pivot=bounds.center+direction*radius;
-        pivot.y=bounds.min.y;
-        Vector3 axis=Vector3.Cross(Vector3.up,direction);
-        const float seconds=0.62f;
-        for(float elapsed=0f;elapsed<seconds;elapsed+=Time.deltaTime)
+        float radius = Mathf.Abs(approach.x) * bounds.extents.x + Mathf.Abs(approach.z) * bounds.extents.z;
+        Vector3 contact = bounds.center - approach * radius;
+        contact.y = bounds.min.y + height * .12f;
+        Ray ray = new Ray(contact - approach * height, approach);
+        float nearest = height + 2f * radius;
+        bool foundSurface = false;
+        // The grab collider is a box. Intersect the visible triangles so a boot
+        // approaching a curved shoulder cannot stop in the box's empty corner.
+        foreach (MeshFilter filter in prop.GetComponentsInChildren<MeshFilter>())
         {
-            float t=Mathf.Clamp01(elapsed/seconds);
-            float angle=t<0.8f?Mathf.Lerp(0f,96f,Mathf.Pow(t/0.8f,0.75f))
-                :Mathf.Lerp(96f,90f,Mathf.SmoothStep(0,1,(t-0.8f)/0.2f));
-            Quaternion turn=Quaternion.AngleAxis(angle,axis);
-            prop.SetPositionAndRotation(pivot+turn*(start-pivot)+direction*height*0.20f*t,turn*rotation);
-            SetWineOnGround(prop);
+            Mesh mesh = filter.sharedMesh;
+            if (!mesh || !mesh.isReadable) continue;
+            Vector3 origin = filter.transform.InverseTransformPoint(ray.origin);
+            Vector3 direction = filter.transform.InverseTransformVector(approach);
+            Vector3[] vertices = mesh.vertices;
+            int[] triangles = mesh.triangles;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                Vector3 a = vertices[triangles[i]];
+                Vector3 ab = vertices[triangles[i + 1]] - a;
+                Vector3 ac = vertices[triangles[i + 2]] - a;
+                Vector3 cross = Vector3.Cross(direction, ac);
+                float determinant = Vector3.Dot(ab, cross);
+                if (Mathf.Abs(determinant) < 1e-11f) continue;
+                Vector3 relative = origin - a;
+                float u = Vector3.Dot(relative, cross) / determinant;
+                if (u < 0f || u > 1f) continue;
+                Vector3 other = Vector3.Cross(relative, ab);
+                float v = Vector3.Dot(direction, other) / determinant;
+                if (v < 0f || u + v > 1f) continue;
+                float distance = Vector3.Dot(ac, other) / determinant;
+                if (distance < 0f || distance >= nearest) continue;
+                nearest = distance;
+                foundSurface = true;
+            }
+        }
+        if (foundSurface) return ray.GetPoint(nearest);
+        Physics.SyncTransforms();
+        foreach (Collider collider in prop.GetComponentsInChildren<Collider>())
+        {
+            if (collider.enabled && collider.Raycast(ray, out RaycastHit hit, nearest))
+            {
+                nearest = hit.distance;
+                contact = hit.point;
+            }
+        }
+        return contact;
+    }
+
+    private IEnumerator ToppleGroundWine(Transform prop, Bounds bounds, Vector3 direction, float delay, bool primary)
+    {
+        if (delay > 0f) yield return new WaitForSeconds(delay);
+        if (prop.TryGetComponent(out Rigidbody body))
+        {
+            body.isKinematic = true;
+            body.useGravity = false;
+        }
+        var jar = prop.GetComponent<Chapter1BreakableWineJar>();
+        if (jar) jar.enabled = false; // This take owns the instant of ground impact.
+        Vector3 start = prop.position;
+        Quaternion rotation = prop.rotation;
+        float radius = Mathf.Abs(direction.x) * bounds.extents.x + Mathf.Abs(direction.z) * bounds.extents.z;
+        Vector3 pivot = bounds.center + direction * radius * .58f;
+        pivot.y = bounds.min.y;
+        Vector3 axis = Vector3.Cross(Vector3.up, direction);
+        float duration = primary ? .63f : .74f;
+        bool rocks = jar && !primary;
+        void Tilt(float t)
+        {
+            float angle;
+            if (rocks)
+            {
+                // The neighbouring heavy jar catches its base and rocks back upright.
+                angle = Mathf.Sin(t * Mathf.PI * 2f) * (1f - t) * 27f;
+            }
+            else if (jar)
+                angle = Mathf.Lerp(0f, 81f, .24f * t + .76f * t * t);
+            else
+                angle = t < .72f ? Mathf.Lerp(0f, 98f, Mathf.Pow(t / .72f, 1.36f))
+                    : Mathf.Lerp(98f, 90f, Mathf.SmoothStep(0f, 1f, (t - .72f) / .28f));
+            Quaternion turn = Quaternion.AngleAxis(angle, axis);
+            float slide = rocks ? 0f : bounds.size.y * .23f * Mathf.SmoothStep(0f, 1f, t);
+            prop.SetPositionAndRotation(pivot + turn * (start - pivot) + direction * slide, turn * rotation);
+            SetWineOnGround(prop, t >= 1f);
+        }
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
+        {
+            Tilt(elapsed / duration);
             yield return null;
         }
-        Quaternion final=Quaternion.AngleAxis(90f,axis);
-        prop.SetPositionAndRotation(pivot+final*(start-pivot)+direction*height*0.20f,final*rotation);
-        SetWineOnGround(prop);
+        Tilt(1f);
+        if (jar)
+        {
+            jar.enabled = true;
+            if (primary) yield return jar.BreakAtLanding(direction);
+        }
     }
 
-    private void SetWineOnGround(Transform prop)
+    private void SetWineOnGround(Transform prop, bool exact = true)
     {
-        if(!wineSupportVertices.TryGetValue(prop,out Vector3[] points))
+        if (!wineSupportVertices.TryGetValue(prop, out Vector3[] points))
         {
-            var support=new List<Vector3>();
-            foreach(var filter in prop.GetComponentsInChildren<MeshFilter>())
+            var support = new List<Vector3>();
+            foreach (var filter in prop.GetComponentsInChildren<MeshFilter>())
             {
-                var mesh=filter.sharedMesh;
-                if(mesh==null||!mesh.isReadable)continue;
-                foreach(var vertex in BuildWineSupportEnvelope(mesh))
-                    support.Add(prop.InverseTransformPoint(filter.transform.TransformPoint(vertex)));
+                Mesh mesh = filter.sharedMesh;
+                if (!mesh || !mesh.isReadable) continue;
+                Matrix4x4 toProp = prop.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                foreach (Vector3 vertex in BuildWineSupportEnvelope(mesh))
+                    support.Add(toProp.MultiplyPoint3x4(vertex));
             }
-            points=support.ToArray();
-            wineSupportVertices[prop]=points;
+            points = support.ToArray();
+            wineSupportVertices[prop] = points;
         }
-        // Use the actual surface against the terrain. A rotated cylinder's
-        // bounding box has empty corners below its skin, making it hover.
-        Terrain groundTerrain=null;
-        foreach(var terrain in Terrain.activeTerrains)
+
+        Terrain terrain = FindTerrainSurface(prop.position, out _);
+        if (!terrain || points.Length == 0)
         {
-            if(terrain.terrainData==null)continue;
-            Vector3 local=prop.position-terrain.transform.position, size=terrain.terrainData.size;
-            if(local.x>=0f&&local.z>=0f&&local.x<=size.x&&local.z<=size.z){groundTerrain=terrain;break;}
+            if (TryGetVisibleBounds(prop, out Bounds bounds) && TryGetIncidentSurfaceY(bounds.center, out float ground))
+                prop.position += Vector3.up * (ground - bounds.min.y);
+            return;
         }
-        if(points.Length>0&&groundTerrain!=null)
+
+        Matrix4x4 toWorld = prop.localToWorldMatrix;
+        Vector3 origin = terrain.transform.position;
+        float clearance = float.PositiveInfinity;
+        if (exact)
         {
-            float clearance=float.PositiveInfinity;
-            foreach(var local in points)
+            foreach (Vector3 local in points)
             {
-                Vector3 world=prop.TransformPoint(local);
-                float ground=groundTerrain.SampleHeight(world)+groundTerrain.transform.position.y;
-                clearance=Mathf.Min(clearance,world.y-ground);
+                Vector3 world = toWorld.MultiplyPoint3x4(local);
+                clearance = Mathf.Min(clearance, world.y - (terrain.SampleHeight(world) + origin.y));
             }
-            prop.position+=Vector3.up*(0.02f-clearance);
         }
-        else if(TryGetVisibleBounds(prop,out Bounds bounds)&&TryGetIncidentSurfaceY(bounds.center,out float ground))
-            prop.position+=Vector3.up*(ground+0.02f-bounds.min.y);
+        else
+        {
+            // Find the lowest point on the local slope in mesh space, then sample
+            // the terrain there. During motion this needs one height lookup per prop.
+            Vector3 uv = prop.position - origin;
+            TerrainData data = terrain.terrainData;
+            Vector3 normal = data.GetInterpolatedNormal(uv.x / data.size.x, uv.z / data.size.z);
+            Vector3 localNormal = toWorld.transpose.MultiplyVector(normal);
+            Vector3 lowest = points[0];
+            float minimum = Vector3.Dot(lowest, localNormal);
+            for (int i = 1; i < points.Length; i++)
+            {
+                float dot = Vector3.Dot(points[i], localNormal);
+                if (dot >= minimum) continue;
+                minimum = dot;
+                lowest = points[i];
+            }
+            Vector3 contact = toWorld.MultiplyPoint3x4(lowest);
+            clearance = contact.y - (terrain.SampleHeight(contact) + origin.y);
+        }
+        prop.position -= Vector3.up * clearance;
     }
 
     // The imported jars contain over a million vertices each. Keep the outer

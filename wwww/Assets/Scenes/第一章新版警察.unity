@@ -473,7 +473,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6445c95e0130d934380df0e5bae9c38e, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -5814
+      value: -5817.032
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6445c95e0130d934380df0e5bae9c38e, type: 3}
       propertyPath: m_LocalPosition.z
@@ -5981,7 +5981,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 3673.919
+      value: 3767.6
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
       propertyPath: m_LocalPosition.y
@@ -5989,7 +5989,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -150.37474
+      value: -127.6
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
       propertyPath: m_LocalRotation.w
@@ -8539,6 +8539,9 @@ MonoBehaviour:
   - {fileID: 1433957981}
   - {fileID: 948050841}
   - {fileID: 512914406}
+  courtyardGroundCups:
+  - {fileID: 2001050846}
+  - {fileID: 1071105369}
   incidentDoorPosition: {x: 3686, y: -5826.4, z: -63}
   incidentDoorOutward: {x: 0, y: 0, z: -1}
   incidentDoorDragSeconds: 5.5
@@ -16485,7 +16488,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6445c95e0130d934380df0e5bae9c38e, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -5814
+      value: -5816.935
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 6445c95e0130d934380df0e5bae9c38e, type: 3}
       propertyPath: m_LocalPosition.z

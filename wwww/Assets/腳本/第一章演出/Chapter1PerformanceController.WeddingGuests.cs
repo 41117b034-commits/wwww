@@ -38,6 +38,7 @@ public partial class Chapter1PerformanceController
     }
 
     private Chapter1WeddingGuestPose groomPose, elderPose, bridePose;
+    private Transform feastBowl, feastCup;
     private Vector3 cupRestPoint;
     private float greetingUntil;
     private bool weddingPrimaryPressed, weddingReturnPressed;
@@ -112,6 +113,15 @@ public partial class Chapter1PerformanceController
         elderPose.Face(view.position - weddingElder.position);
         PrepareGuestBodyColliders();
         StageWeddingGuestWalks(ahead, right);
+        if (feastBowl && feastCup && bridePose)
+        {
+            // Keep the two paths in the same order as the couple at the entrance.
+            bool groomTakesBowl = Vector3.Dot(groomActor.position - weddingBride.position,
+                feastBowl.position - feastCup.position) > 0f;
+            Vector3 facing = Quaternion.AngleAxis(-16f, Vector3.up) * ahead;
+            groomPose.VisitFeast(groomTakesBowl ? feastBowl : feastCup, facing, groomTakesBowl);
+            bridePose.VisitFeast(groomTakesBowl ? feastCup : feastBowl, facing, !groomTakesBowl);
+        }
         RememberWeddingPlace(weddingElder);
         if (!cupStandModel) return;
         float height = elderPose.Height;
@@ -218,6 +228,8 @@ public partial class Chapter1PerformanceController
             Quaternion.LookRotation(Quaternion.AngleAxis(-16f, Vector3.up) * ahead)
             * weddingFeastModel.transform.localRotation).transform;
         feast.localScale *= height / 1.7f;
+        feastBowl = feast.Find("FeastBowl");
+        feastCup = feast.Find("FeastCup");
     }
 
     private GameObject CreatePlayerCup()

@@ -3,10 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 第一章酒罐破裂。
-/// 修正重點：
-/// 1. 每一個「看得到的碎片」都會被找出來，不只處理有 Rigidbody 的物件。
-/// 2. 全部碎片使用同一個地面高度，不再有部分碎片浮在空中。
-/// 3. 所有 Rigidbody 都固定成 Kinematic，不會再被物理彈飛。
+/// 婚宴演出在甕身撞地時散開碎片，結束後依每片所在地形停穩。
 /// </summary>
 public class Chapter1BreakableWineJar : MonoBehaviour
 {
@@ -126,131 +123,142 @@ public class Chapter1BreakableWineJar : MonoBehaviour
     [ContextMenu("Break Now")]
     public void BreakNow()
     {
-        if (broken)
-            return;
+        PrepareBreak(Vector3.zero);
+    }
 
+    // Run the settling motion on the scene controller; the intact jar is hidden
+    // on the contact frame, which stops coroutines owned by this GameObject.
+    public System.Collections.IEnumerator BreakAtLanding(Vector3 direction) => PrepareBreak(direction);
+
+    private struct ShardLanding
+    {
+        public Transform piece;
+        public Vector3 centerLocal, from, to;
+        public Quaternion fromRotation, toRotation;
+        public float arc, duration;
+    }
+
+    private System.Collections.IEnumerator PrepareBreak(Vector3 direction)
+    {
+        if (broken) return null;
         broken = true;
-
-        if (!TryGetRendererBounds(gameObject, out Bounds intactBounds))
+        if (!TryGetRendererBounds(gameObject, out Bounds jar))
+            jar = new Bounds(transform.position, Vector3.one);
+        PlayBreakSound(jar.center);
+        foreach (var collider in GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+        if (!brokenPrefab)
         {
-            intactBounds = new Bounds(
-                transform.position,
-                Vector3.one);
+            Debug.LogError("[BreakableWineJar] Broken Prefab 沒有指定！", this);
+            gameObject.SetActive(false);
+            return null;
         }
 
-        Vector3 jarCenter = intactBounds.center;
-
-        PlayBreakSound(jarCenter);
-
-        // 先關完整酒罐 Collider，避免後面找地面時打到自己。
-        Collider[] intactColliders =
-            GetComponentsInChildren<Collider>(true);
-
-        foreach (Collider c in intactColliders)
+        bool animate = direction.sqrMagnitude > .001f;
+        float ground = ResolveGroundY(jar);
+        // The shard model is authored as pieces laid out around their shared
+        // model origin. Give it a level frame independent of the toppled jar.
+        var root = Instantiate(brokenPrefab, jar.center, animate ? Quaternion.identity : transform.rotation);
+        FreezeAllRigidbodies(root);
+        DisableAllColliders(root, out var colliders, out var states);
+        ScaleBrokenPiecesToJar(root, jar);
+        var pieces = CollectVisiblePieceRoots(root);
+        if (animate)
         {
-            if (c != null)
-                c.enabled = false;
-        }
-
-        float groundY = ResolveGroundY(intactBounds);
-
-        if (brokenPrefab != null)
-        {
-            GameObject brokenRoot =
-                Instantiate(
-                    brokenPrefab,
-                    transform.position,
-                    transform.rotation);
-
-            FreezeAllRigidbodies(brokenRoot);
-            DisableAllColliders(brokenRoot, out Collider[] brokenCols, out bool[] oldStates);
-
-            ScaleBrokenPiecesToJar(
-                brokenRoot,
-                intactBounds);
-
-            List<Transform> pieces =
-                CollectVisiblePieceRoots(brokenRoot);
-
-            Vector3 prefabCenter =
-                GetAveragePiecePosition(
-                    pieces,
-                    brokenRoot.transform.position);
-
-            foreach (Transform piece in pieces)
+            // The imported model contains a coincident .001 copy of each shard.
+            // Their geometry differs by at most 1.2e-7 model units.
+            for (int i = pieces.Count - 1; i >= 0; i--)
             {
-                if (piece == null)
-                    continue;
-
-                // 保留原 Prefab 的碎片排列，只做少量向外散開。
-                if (preservePrefabLayout)
+                Transform piece = pieces[i];
+                if (piece.name.EndsWith(".001", System.StringComparison.Ordinal) &&
+                    root.transform.Find(piece.name.Substring(0, piece.name.Length - 4)))
                 {
-                    Vector3 dir =
-                        piece.position - prefabCenter;
-
-                    dir.y = 0f;
-
-                    if (dir.sqrMagnitude > 0.0001f)
-                    {
-                        piece.position +=
-                            dir.normalized * extraScatter;
-                    }
+                    piece.gameObject.SetActive(false);
+                    pieces.RemoveAt(i);
                 }
-
-                // 小幅度隨機旋轉，避免全部角度一樣。
-                Vector3 euler = piece.eulerAngles;
-
-                piece.rotation =
-                    Quaternion.Euler(
-                        euler.x + Random.Range(
-                            -randomTiltDegrees,
-                            randomTiltDegrees),
-                        euler.y + Random.Range(
-                            -randomYawDegrees,
-                            randomYawDegrees),
-                        euler.z + Random.Range(
-                            -randomTiltDegrees,
-                            randomTiltDegrees));
-
-                ForcePieceToGroundY(
-                    piece,
-                    groundY + groundYOffset);
-            }
-
-            RestoreAllColliders(
-                brokenCols,
-                oldStates);
-
-            // 最後再清一次速度並鎖死物理。
-            FreezeAllRigidbodies(brokenRoot);
-
-            if (autoRemoveBrokenObject)
-            {
-                Destroy(
-                    brokenRoot,
-                    Mathf.Max(
-                        0.1f,
-                        brokenObjectLifetime));
-            }
-
-            if (debugLog)
-            {
-                Debug.Log(
-                    "[BreakableWineJar] "
-                    + pieces.Count
-                    + " 個可見碎片已全部壓到同一地面高度 Y="
-                    + groundY.ToString("F3"),
-                    brokenRoot);
             }
         }
-        else
+
+        var landings = animate ? new List<ShardLanding>(pieces.Count) : null;
+        float width = Mathf.Max(jar.size.x, jar.size.z);
+        Terrain terrain = null;
+        if (animate)
         {
-            Debug.LogError(
-                "[BreakableWineJar] Broken Prefab 沒有指定！",
-                this);
+            foreach (Terrain candidate in Terrain.activeTerrains)
+            {
+                Vector3 local = jar.center - candidate.GetPosition();
+                Vector3 size = candidate.terrainData.size;
+                if (local.x < 0f || local.z < 0f || local.x > size.x || local.z > size.z) continue;
+                terrain = candidate;
+                break;
+            }
+        }
+        for (int i = 0; i < pieces.Count; i++)
+        {
+            Transform piece = pieces[i];
+            if (!TryGetPieceBounds(piece, out Bounds original)) continue;
+            Vector3 radial = Vector3.ProjectOnPlane(original.center - jar.center, Vector3.up);
+            Vector3 centerLocal = piece.InverseTransformPoint(original.center);
+            if (preservePrefabLayout) piece.position += radial.normalized * extraScatter;
+
+            // Imported shard pivots coincide. Rotate each shard around its own
+            // visible center so an orientation change cannot fling it sideways.
+            Vector3 endCenter = piece.TransformPoint(centerLocal) + direction * width * .14f;
+            Quaternion originalRotation = piece.rotation;
+            float tilt = animate ? Mathf.Min(9f, randomTiltDegrees) : randomTiltDegrees;
+            float yaw = animate ? Mathf.Min(32f, randomYawDegrees) : randomYawDegrees;
+            piece.rotation = Quaternion.Euler(Random.Range(-tilt, tilt), Random.Range(-yaw, yaw),
+                Random.Range(-tilt, tilt)) * originalRotation;
+            piece.position += endCenter - piece.TransformPoint(centerLocal);
+            float floor = terrain ? terrain.SampleHeight(endCenter) + terrain.GetPosition().y : ground;
+            ForcePieceToGroundY(piece, floor + groundYOffset);
+            if (!animate) continue;
+
+            Vector3 to = piece.TransformPoint(centerLocal);
+            Vector3 from = Vector3.Lerp(jar.center, to, .34f);
+            from.y = Mathf.Lerp(floor + width * .07f, jar.center.y, .65f);
+            var landing = new ShardLanding
+            {
+                piece = piece, centerLocal = centerLocal, from = from, to = to,
+                fromRotation = Quaternion.AngleAxis(30f + i % 4 * 10f, Vector3.Cross(Vector3.up, direction)) * originalRotation,
+                toRotation = piece.rotation, arc = width * (.055f + .018f * (i % 4)),
+                duration = .31f + .033f * (i % 5)
+            };
+            piece.rotation = landing.fromRotation;
+            piece.position += from - piece.TransformPoint(centerLocal);
+            landings.Add(landing);
         }
 
+        if (autoRemoveBrokenObject) Destroy(root, Mathf.Max(.5f, brokenObjectLifetime));
         gameObject.SetActive(false);
+        if (debugLog) Debug.Log("[BreakableWineJar] " + pieces.Count + " visible pieces at ground impact.", root);
+        if (animate) return SettleShards(landings, colliders, states);
+        RestoreAllColliders(colliders, states);
+        return null;
+    }
+
+    private System.Collections.IEnumerator SettleShards(List<ShardLanding> landings, Collider[] colliders, bool[] states)
+    {
+        float elapsed = 0f;
+        bool moving;
+        do
+        {
+            moving = false;
+            foreach (var shard in landings)
+            {
+                if (!shard.piece) continue;
+                float t = Mathf.Clamp01(elapsed / shard.duration);
+                float slide = 1f - (1f - t) * (1f - t);
+                Vector3 center = Vector3.Lerp(shard.from, shard.to, slide);
+                center.y = Mathf.Lerp(shard.from.y, shard.to.y, t * t) + 4f * shard.arc * t * (1f - t);
+                shard.piece.rotation = Quaternion.Slerp(shard.fromRotation, shard.toRotation, Mathf.SmoothStep(0f, 1f, t));
+                shard.piece.position += center - shard.piece.TransformPoint(shard.centerLocal);
+                moving |= t < 1f;
+            }
+            if (!moving) break;
+            yield return null;
+            elapsed += Time.deltaTime;
+        } while (moving);
+        RestoreAllColliders(colliders, states);
     }
 
     private float ResolveGroundY(Bounds intactBounds)
@@ -360,30 +368,6 @@ public class Chapter1BreakableWineJar : MonoBehaviour
         }
 
         return result;
-    }
-
-    private Vector3 GetAveragePiecePosition(
-        List<Transform> pieces,
-        Vector3 fallback)
-    {
-        if (pieces == null || pieces.Count == 0)
-            return fallback;
-
-        Vector3 sum = Vector3.zero;
-        int count = 0;
-
-        foreach (Transform t in pieces)
-        {
-            if (t == null)
-                continue;
-
-            sum += t.position;
-            count++;
-        }
-
-        return count > 0
-            ? sum / count
-            : fallback;
     }
 
     private void FreezeAllRigidbodies(

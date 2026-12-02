@@ -99,6 +99,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     [Range(0f, 1f)] public float stumbleWeight;
     [Range(0f, 1f)] public float stumbleProgress;
     public bool smoothLocomotion;
+    public Vector3 weddingStepDirection;
+    public float weddingAlarm;
     float locomotionWeight;
     Vector3 pushRearAnkle;
     bool pushing;
@@ -568,6 +570,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         running = false;
         partnerGripWeight = 1f;
         speakingWeight = pushWeight = stumbleWeight = shoveLookDown = 0f;
+        weddingAlarm = 0f;
+        weddingStepDirection = Vector3.zero;
         weddingQuestionProgress = -1f;
         shoveFallProgress = 0f;
         fallSettled = false;
@@ -599,6 +603,12 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             if (spine != null) spine.rotation = Quaternion.AngleAxis(13f * pushWeight, right) * spine.rotation;
         }
         if (shoveLookDown > 0f) head.rotation = Quaternion.AngleAxis(26f * shoveLookDown, right) * head.rotation;
+        if (weddingAlarm > 0f)
+        {
+            hips.position -= Vector3.up * Height * .036f * weddingAlarm;
+            hips.rotation = Quaternion.AngleAxis(-8f * weddingAlarm, right) * hips.rotation;
+            head.rotation = Quaternion.AngleAxis(5f * weddingAlarm, right) * head.rotation;
+        }
         if (stumbleWeight > 0f)
         {
             hips.position -= Vector3.up * Height * 0.075f * stumbleWeight;
@@ -730,6 +740,14 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 target = strikeProgress < 0.42f ? Vector3.Lerp(hand.position, raised, Mathf.SmoothStep(0, 1, strikeProgress / 0.42f)) :
                 Vector3.Lerp(raised, hit, Mathf.SmoothStep(0, 1, (strikeProgress - 0.42f) / 0.30f));
             Solve(arm, elbow, hand, target, (batonInLeftHand ? -right : right) + Vector3.up * 0.3f);
+        }
+        if (weddingAlarm > 0f)
+        {
+            Vector3 guard = Forward * .17f - Vector3.up * .14f;
+            Solve(leftArm, leftElbow, leftHand, Vector3.Lerp(leftHand.position,
+                leftArm.position + (guard + right * .035f) * Height, weddingAlarm), -right - Vector3.up);
+            Solve(rightArm, rightElbow, rightHand, Vector3.Lerp(rightHand.position,
+                rightArm.position + (guard - right * .04f + Vector3.up * .05f) * Height, weddingAlarm), right - Vector3.up);
         }
         if (conversationTarget != null && speakingWeight > 0f && stumbleWeight <= 0f && gripPartner == null && !resisting && !strike && !kicking)
         {
@@ -982,6 +1000,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             float liftHeight = running ? 0.085f : relaxedPoliceWalk ? 0.026f : 0.035f;
             float lift = cycle < 0.6f ? 0f : Mathf.Pow(Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI), 2f) * Height * liftHeight;
             Vector3 travel = gripPartner && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
+            if (weddingStepDirection.sqrMagnitude > .01f) travel = weddingStepDirection;
             target += (travel * offset + Vector3.up * lift) * locomotionWeight;
         }
         if (kicking && foot == rightFoot)
@@ -997,8 +1016,17 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 contact = kickContact - toeOffset;
             if (kickProgress < 0.32f) target = Vector3.Lerp(rest, windup, Mathf.SmoothStep(0, 1, kickProgress / 0.32f));
             else if (kickProgress < 0.46f) target = Vector3.Lerp(windup, contact, Mathf.SmoothStep(0, 1, (kickProgress - 0.32f) / 0.14f));
-            else if (kickProgress < 0.62f) target = contact;
-            else target = Vector3.Lerp(contact, rest, Mathf.SmoothStep(0, 1, (kickProgress - 0.62f) / 0.38f));
+            else
+            {
+                Vector3 followThrough = contact + (Forward * .035f + Vector3.up * .025f) * Height;
+                if (kickProgress < .59f)
+                    target = Vector3.Lerp(contact, followThrough, Mathf.SmoothStep(0f, 1f, (kickProgress - .46f) / .13f));
+                else
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, (kickProgress - .59f) / .41f);
+                    target = Vector3.Lerp(followThrough, rest, t) + Vector3.up * Height * .035f * Mathf.Sin(Mathf.PI * t);
+                }
+            }
         }
         if (stumbleWeight > 0f)
         {

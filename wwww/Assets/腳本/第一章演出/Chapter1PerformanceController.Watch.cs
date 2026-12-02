@@ -294,7 +294,7 @@ public partial class Chapter1PerformanceController
             var path = BuildWeddingRetreatPath(closest.transform.position, slot, fire, doorwayHeight * 1.3f);
             float seconds = Mathf.Max(3f, WatchPathLength(path) / (doorwayHeight * 0.60f));
             moving.Add(new WeddingRetreatActor { actor = closest.transform, rig = closest,
-                rotation = closest.transform.rotation, path = path, length = WatchPathLength(path),
+                path = path, length = WatchPathLength(path),
                 duration = seconds, delay = moving.Count * 0.2f, soleOffset = EntranceSoleOffset(closest.transform) });
             duration = Mathf.Max(duration, seconds + moving.Count * 0.2f);
         }

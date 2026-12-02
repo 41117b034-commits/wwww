@@ -1460,7 +1460,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if(chineseSpeech)chineseSpeech.Stop();
         if (doorwayWatchActive) StopAllCoroutines();
         CleanupDoorwayWatch();
-        RestoreIncidentSideGuests();
         if (doorwayVignette != null) { Destroy(doorwayVignette); doorwayVignette = null; }
         knockoutDizzyVisible = false;
         ReleaseIncidentCameraLock();
@@ -2232,6 +2231,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         physicalDeliveryAnimating = true;
         if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver));
+        if (receiver.TryGetComponent(out Chapter1WeddingGuestPose host))
+            while (host.HandlingTableware) yield return null;
         bool firstCup = isWine && receiver == weddingElder && FirstCupPending && elderPose && elderPose.CanHoldCup;
         if (firstCup) elderPose.Face(GetReceiverVisualForward(receiver));
 
@@ -6835,6 +6836,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (preserveAuthoredWeddingPropPlacement)
         {
+            GroundWeddingWineProps();
             guidedFoodPickupSource = ResolvePhysicalPickupPoint(false);
             guidedWinePickupSource = ResolvePhysicalPickupPoint(true);
             weddingPickupPropsReady = true;
