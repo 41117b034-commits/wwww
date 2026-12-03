@@ -13,6 +13,8 @@ public partial class Chapter1PerformanceController
     private Text weddingDirection;
     private Text foodDirection;
     private Text brideName, groomName;
+    private Button danceJoinButton;
+    private Text danceJoinLabel;
     private WeddingAction displayedAction;
     private float nextActionCheck;
 
@@ -38,6 +40,27 @@ public partial class Chapter1PerformanceController
             weddingDirection.gameObject.SetActive(false);
             foodDirection = Instantiate(weddingDirection, chapterCanvas.transform, false);
             foodDirection.name = "WeddingFoodDirection";
+            var buttonObject = new GameObject("JoinWeddingDance", typeof(RectTransform), typeof(Image), typeof(Button));
+            RectTransform rect = (RectTransform)buttonObject.transform;
+            rect.SetParent(chapterCanvas.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .22f);
+            rect.sizeDelta = new Vector2(326f, 56f);
+            var background = buttonObject.GetComponent<Image>();
+            background.color = new Color(.14f, .10f, .065f, .95f);
+            danceJoinButton = buttonObject.GetComponent<Button>();
+            danceJoinButton.targetGraphic = background;
+            danceJoinButton.onClick.AddListener(() =>
+            {
+                if (CanUseDanceInteraction()) JoinDance(null, playerRoot);
+            });
+            danceJoinLabel = Instantiate(weddingDirection, rect, false);
+            danceJoinLabel.rectTransform.anchorMin = Vector2.zero;
+            danceJoinLabel.rectTransform.anchorMax = Vector2.one;
+            danceJoinLabel.rectTransform.sizeDelta = Vector2.zero;
+            danceJoinLabel.fontSize = 24;
+            danceJoinLabel.color = new Color(1f, .92f, .74f);
+            danceJoinLabel.gameObject.SetActive(true);
+            buttonObject.SetActive(false);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
         if (fadeCanvas)
@@ -104,6 +127,10 @@ public partial class Chapter1PerformanceController
         }
         if (!weddingDirection) return;
         bool exploring = visible && IsFreeExplorationActive();
+        bool canJoin = exploring && CanUseDanceInteraction();
+        if (danceJoinButton.gameObject.activeSelf != canJoin) danceJoinButton.gameObject.SetActive(canJoin);
+        if (canJoin) danceJoinLabel.text = chapterCanvas.renderMode == RenderMode.WorldSpace
+            ? "加入舞蹈　［A］" : "加入舞蹈　［E／A／左鍵］";
         bool introducing = !policeSequenceStarted && ((openingStoryPlaying && (!fadeCanvas || fadeCanvas.alpha < .15f))
             || (exploring && Time.time < greetingUntil && !WeddingActionPlaying));
         UpdateWeddingName(groomName, groomPose, introducing);
@@ -163,7 +190,7 @@ public partial class Chapter1PerformanceController
                 case WeddingAction.TakeFood: return press + "拿取烤魚";
                 case WeddingAction.GiveWine: return press + "把酒交給" + WeddingReceiverLabel(GetDesignatedPhysicalDeliveryTarget(true), true);
                 case WeddingAction.GiveFood: return press + "把烤魚交給" + WeddingReceiverLabel(GetDesignatedPhysicalDeliveryTarget(false), false);
-                case WeddingAction.JoinDance: return press + "加入舞圈";
+                case WeddingAction.JoinDance: return $"送酒 {wine}/{wine}、分烤魚 {food}/{food}";
             }
             if (carriedWeddingItem != WeddingCarryItem.None)
             {
@@ -185,7 +212,7 @@ public partial class Chapter1PerformanceController
             return $"循標記取酒，送給賓客（{deliveredWineCount}/{wine}）";
         if (sharedFoodCount < food)
             return $"循標記取烤魚，分給族人（{sharedFoodCount}/{food}）";
-        return danceFinished ? "婚禮任務已完成" : "到火堆旁加入舞圈";
+        return danceFinished ? "婚禮任務已完成" : "靠近跳舞的族人，加入舞圈";
     }
 
     private void UpdateWeddingDirection(bool exploring)
@@ -208,7 +235,7 @@ public partial class Chapter1PerformanceController
                     food = foodPickupLocationMarker.transform;
                 label = "酒";
             }
-            else if (AreWineAndFoodTasksComplete() && !danceFinished)
+            else if (!danceFinished && !danceJoinButton.gameObject.activeSelf)
             {
                 target = danceCenter;
                 label = "舞圈";

@@ -279,7 +279,6 @@ public partial class Chapter1PerformanceController
         };
         var moving = new List<WeddingRetreatActor>();
         Vector3 fire = WatchFireObstacleCenter();
-        float duration = 0f;
         foreach (Vector3 slot in slots)
         {
             Chapter1IncidentRig closest = null;
@@ -292,18 +291,13 @@ public partial class Chapter1PerformanceController
             if (closest == null) break;
             available.Remove(closest);
             var path = BuildWeddingRetreatPath(closest.transform.position, slot, fire, doorwayHeight * 1.3f);
-            float seconds = Mathf.Max(3f, WatchPathLength(path) / (doorwayHeight * 0.60f));
+            float length = WatchPathLength(path);
+            float seconds = Mathf.Max(3f, length / (doorwayHeight * 0.60f));
             moving.Add(new WeddingRetreatActor { actor = closest.transform, rig = closest,
-                path = path, length = WatchPathLength(path),
-                duration = seconds, delay = moving.Count * 0.2f, soleOffset = EntranceSoleOffset(closest.transform) });
-            duration = Mathf.Max(duration, seconds + moving.Count * 0.2f);
+                path = path, length = length, duration = seconds, delay = moving.Count * 0.2f });
         }
-        for (float elapsed = 0f; elapsed < duration + 0.5f; elapsed += Time.deltaTime)
-        {
-            UpdateWeddingCrowdRetreat(moving, elapsed, incidentDoorPosition);
+        for (float elapsed = 0f; !UpdateWeddingCrowdRetreat(moving, elapsed, incidentDoorPosition, false); elapsed += Time.deltaTime)
             yield return null;
-        }
-        foreach (var member in moving) member.rig.walking = false;
     }
 
     IEnumerator WatchPoliceDeparture()
@@ -328,26 +322,28 @@ public partial class Chapter1PerformanceController
         Vector3 formation = cameraGround + direction * doorwayHeight * 1.75f;
         var crowd = WatchWitnesses();
         var firstPath = BuildWeddingRetreatPath(first.transform.position,
-            formation - right * doorwayHeight * 0.29f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
+            formation - right * doorwayHeight * .34f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
         var secondPath = BuildWeddingRetreatPath(second.transform.position,
-            formation + right * doorwayHeight * 0.29f - direction * doorwayHeight * 0.35f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
+            formation + right * doorwayHeight * .34f - direction * doorwayHeight * .43f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
         SetWeddingDramaBeat("watch-police-regroup");
+        float departureStarted = Time.time;
         // The released woman stays outside the hut. The officers walk back to
         // the open courtyard; none of the actors are teleported to the ending.
-        yield return WalkWatchPaths(first, firstPath, second, secondPath, crowd, 0.46f);
+        yield return WalkWatchPaths(first, firstPath, second, secondPath, crowd, .60f);
         Vector3 cameraPosition = cameraGround;
         if (TryGetIncidentSurfaceY(cameraPosition, out float floor)) cameraPosition.y = floor;
         cameraPosition += Vector3.up * doorwayHeight * 0.94f;
-        Vector3 focus = exit + Vector3.up * doorwayHeight * 0.65f;
-        if (TryGetIncidentSurfaceY(exit, out float exitFloor)) focus.y = exitFloor + doorwayHeight * 0.65f;
-        SetDoorwayCamera(cameraPosition, focus, 49f);
+        // Frame the nearer boots at the start as well as both backs down the lane.
+        Vector3 focus = Vector3.Lerp((first.transform.position + second.transform.position) * .5f, exit, .27f);
+        if (TryGetIncidentSurfaceY(focus, out float laneFloor)) focus.y = laneFloor;
+        SetDoorwayCamera(cameraPosition, focus + Vector3.up * (.43f * doorwayHeight), 53f);
         if (dialogueUI != null) dialogueUI.HideInstant();
         SetWeddingDramaBeat("watch-police-departure");
-        var leaveFirst = new List<Vector3> { first.transform.position, exit - right * doorwayHeight * 0.29f };
-        var leaveSecond = new List<Vector3> { second.transform.position, exit + right * doorwayHeight * 0.29f - direction * doorwayHeight * 0.35f };
-        yield return WalkWatchPaths(first, leaveFirst, second, leaveSecond, crowd, 0.34f);
+        var leaveFirst = new List<Vector3> { first.transform.position, exit - right * doorwayHeight * .34f };
+        var leaveSecond = new List<Vector3> { second.transform.position, exit + right * doorwayHeight * .34f - direction * doorwayHeight * .43f };
+        yield return WalkWatchPaths(first, leaveFirst, second, leaveSecond, crowd, .52f);
         SetWeddingDramaBeat("watch-departure-tableau");
-        yield return null;
+        yield return new WaitForSeconds(Mathf.Max(.50f, minimumPoliceExitSeconds - (Time.time - departureStarted)));
     }
 
     IEnumerator WalkWatchPaths(Chapter1IncidentRig first, List<Vector3> firstPath,
@@ -371,7 +367,7 @@ public partial class Chapter1PerformanceController
             yield return null;
         }
         first.transform.rotation = firstFacing; second.transform.rotation = secondFacing;
-        float duration = WatchWalkDuration(a, b, speedInHeights);
+        float duration = Mathf.Max(1f, Mathf.Max(a, b) / (doorwayHeight * speedInHeights));
         for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
         {
             float progress = WatchWalkProgress(Mathf.Clamp01(elapsed / duration));
@@ -382,12 +378,6 @@ public partial class Chapter1PerformanceController
         }
         SampleWatchPath(first, firstPath, a); SampleWatchPath(second, secondPath, b);
         first.walking = second.walking = false;
-    }
-
-    float WatchWalkDuration(float firstLength, float secondLength, float speedInHeights)
-    {
-        float minimum = speedInHeights < 0.5f ? Mathf.Max(8f, minimumPoliceExitSeconds) : 1f;
-        return Mathf.Max(minimum, Mathf.Max(firstLength, secondLength) / (doorwayHeight * speedInHeights));
     }
 
     static float WatchWalkProgress(float t)

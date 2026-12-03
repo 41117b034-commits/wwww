@@ -66,7 +66,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     Transform[] releasedArmBones;
     Quaternion[] releasedArmRotations;
     float releasedAt;
-    public bool relaxedPoliceWalk;
+    private bool departureWalk;
     public bool strike;
     public float strikeProgress;
     public bool kicking;
@@ -102,7 +102,6 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     [Range(0f, 1f)] public float stumbleWeight;
     [Range(0f, 1f)] public float stumbleProgress;
     public bool smoothLocomotion;
-    public Vector3 weddingStepDirection;
     public float weddingAlarm;
     float locomotionWeight;
     Vector3 pushRearAnkle;
@@ -574,7 +573,6 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         partnerGripWeight = 1f;
         speakingWeight = pushWeight = stumbleWeight = shoveLookDown = 0f;
         weddingAlarm = 0f;
-        weddingStepDirection = Vector3.zero;
         weddingQuestionProgress = weddingStepProgress = -1f;
         shoveFallProgress = 0f;
         fallSettled = false;
@@ -634,15 +632,19 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Transform spine = B(HumanBodyBones.Spine);
             if (spine != null) spine.rotation = Quaternion.AngleAxis(12f * effort, right) * spine.rotation;
         }
-        if (relaxedPoliceWalk && locomotionWeight > 0f)
+        if (departureWalk)
         {
-            // Leave enough knee flexion for the stride to reach the floor.
-            // Moving a nearly straight leg otherwise clamps IK above the ground.
-            hips.position += (Vector3.down * Height * (0.027f + 0.002f * Mathf.Cos(phase * 2f))
-                + right * Height * 0.0025f * Mathf.Sin(phase)) * locomotionWeight;
-            hips.rotation = Quaternion.AngleAxis(2f * Mathf.Sin(phase) * locomotionWeight, Vector3.up) * hips.rotation;
+            // Longer steps need some knee flexion. Keep the chest open and the gaze
+            // steady while the weight moves from one boot to the other.
+            float shift = Mathf.Sin(phase) * locomotionWeight;
+            hips.position += (Vector3.down * (.036f + .004f * Mathf.Cos(phase * 2f)) * locomotionWeight
+                + right * (.009f * shift)) * Height;
+            hips.rotation = Quaternion.AngleAxis(4f * shift, Vector3.up) * hips.rotation;
             var spine = B(HumanBodyBones.Spine);
-            if (spine != null) spine.rotation = Quaternion.AngleAxis(-3f * Mathf.Sin(phase) * locomotionWeight, Vector3.up) * spine.rotation;
+            if (spine) spine.rotation = Quaternion.AngleAxis(-8f * shift, Vector3.up)
+                * Quaternion.AngleAxis(-5f, right) * spine.rotation;
+            head.rotation = Quaternion.AngleAxis(4f * shift, Vector3.up)
+                * Quaternion.AngleAxis(-4f, right) * head.rotation;
         }
         if (weddingStepProgress >= 0f)
             hips.position -= Vector3.up * (Height * .035f * weddingStepProgress);
@@ -664,7 +666,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         ApplyLeg(rightThigh, rightCalf, rightFoot, rightAnkle, rightFootRotation, phase + Mathf.PI);
         if (locomotionWeight > 0f)
         {
-            float swing = relaxedPoliceWalk
+            float swing = departureWalk
                 ? Mathf.Cos(phase) * 14f * strideScale * locomotionWeight
                 : Mathf.Sin(phase) * 14f * strideScale * locomotionWeight;
             leftArm.rotation = Quaternion.AngleAxis(swing, right) * leftArm.rotation;
@@ -719,15 +721,15 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 side = batonInLeftHand ? -right : right;
             Transform arm = batonInLeftHand ? leftArm : rightArm, elbow = batonInLeftHand ? leftElbow : rightElbow, hand = batonInLeftHand ? leftHand : rightHand;
             Vector3 hold = arm.position - Vector3.up * Height * 0.30f + side * Height * 0.09f + Forward * Height * 0.055f;
-            if (relaxedPoliceWalk)
+            if (departureWalk)
             {
                 float handSwing = Mathf.Cos(phase + (batonInLeftHand ? 0f : Mathf.PI));
-                hold = arm.position - Vector3.up * Height * 0.30f + side * Height * 0.045f
-                    + Forward * Height * (0.025f - handSwing * 0.055f * locomotionWeight);
+                hold = arm.position - Vector3.up * Height * .29f + side * Height * .082f
+                    + Forward * Height * (.017f - handSwing * .066f * locomotionWeight);
             }
             Solve(arm, elbow, hand, hold, -Forward + side * 0.4f);
         }
-        if (police && relaxedPoliceWalk && gripPartner == null && !strike && pointTarget == null)
+        if (police && departureWalk && gripPartner == null && !strike && pointTarget == null)
         {
             // Solve the free arm too: the imported idle pose places its wrist
             // against the hip even when the shoulder is swung for locomotion.
@@ -736,8 +738,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 side = left ? -right : right;
             float length = Vector3.Distance(arm.position, elbow.position) + Vector3.Distance(elbow.position, hand.position);
             float swing = Mathf.Cos(phase + (left ? 0f : Mathf.PI)) * locomotionWeight;
-            Vector3 target = arm.position - Vector3.up * length * 0.91f + side * Height * 0.065f
-                + Forward * Height * (0.025f - swing * 0.065f);
+            Vector3 target = arm.position - Vector3.up * length * .88f + side * Height * .078f
+                + Forward * Height * (.025f - swing * .102f);
             Solve(arm, elbow, hand, target, -Forward + side * 0.65f);
         }
         if (strike)
@@ -1017,10 +1019,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
             float stride = Height * 0.115f * strideScale;
             float offset = WalkFootOffset(p) * stride;
-            float liftHeight = running ? 0.085f : relaxedPoliceWalk ? 0.026f : 0.035f;
+            float liftHeight = running ? 0.085f : departureWalk ? .047f : .035f;
             float lift = cycle < 0.6f ? 0f : Mathf.Pow(Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI), 2f) * Height * liftHeight;
             Vector3 travel = gripPartner && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
-            if (weddingStepDirection.sqrMagnitude > .01f) travel = weddingStepDirection;
             target += (travel * offset + Vector3.up * lift) * locomotionWeight;
         }
         if (weddingStepProgress >= 0f)
@@ -1069,11 +1070,11 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         Solve(thigh, calf, foot, target, Forward);
         foot.rotation = footRotation;
-        if (relaxedPoliceWalk && locomotionWeight > 0f)
+        if (departureWalk && locomotionWeight > 0f)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
             float swing = cycle < 0.6f ? 0f : Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI);
-            foot.rotation = Quaternion.AngleAxis(-6f * swing * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
+            foot.rotation = Quaternion.AngleAxis(-9f * swing * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
         }
     }
     float RecoveryStepWeight => strugglingInPlace || !walking ? 1f : braceWeight;
@@ -1093,9 +1094,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     }
     public void BeginDepartureWalk(float cycleOffset)
     {
-        relaxedPoliceWalk = true;
+        departureWalk = true;
         smoothLocomotion = true;
-        strideScale = 0.95f;
+        strideScale = 1.22f;
         phase = cycleOffset * Mathf.PI * 2f;
         previousPosition = transform.position;
     }
@@ -1132,8 +1133,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         baton.SetActive(batonVisible); baton.GetComponent<Renderer>().enabled = batonVisible; if (!batonVisible) return;
         Vector3 side = Vector3.Cross(Vector3.up, Forward) * (batonInLeftHand ? -1f : 1f);
         Vector3 direction = strike ? Vector3.Slerp(Vector3.up, Forward, Mathf.SmoothStep(0, 1, (strikeProgress - 0.42f) / 0.30f)) : (Vector3.down + Forward * 0.25f + side * 0.55f).normalized;
-        if (relaxedPoliceWalk && !strike)
-            direction = (Vector3.down + side * 0.18f + Forward * (0.08f - WalkFootOffset(phase + (batonInLeftHand ? 0f : Mathf.PI)) * 0.16f * locomotionWeight)).normalized;
+        if (departureWalk && !strike)
+            direction = (Vector3.down + side * .22f + Forward * (-.18f - WalkFootOffset(phase + (batonInLeftHand ? 0f : Mathf.PI)) * .16f * locomotionWeight)).normalized;
         if (pointTarget != null)
         {
             Vector3 chest = pointTarget.position + Vector3.up * (.71f * Height);

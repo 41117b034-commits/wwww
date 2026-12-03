@@ -134,7 +134,6 @@ public partial class Chapter1PerformanceController
         SetWeddingDramaBeat("crowd-reaction");
         weddingEntranceDance = false;
         SetWeddingCrowdDancing(false);
-        float retreatSeconds = 0f;
         for (int i = 0; i < crowd.Count; i++)
         {
             var guest = crowd[i];
@@ -144,26 +143,18 @@ public partial class Chapter1PerformanceController
             guest.path = BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance);
             guest.length = WatchPathLength(guest.path);
             guest.duration = Mathf.Max(1.15f, guest.length / (height * .74f));
-            retreatSeconds = Mathf.Max(retreatSeconds, guest.delay + guest.duration);
             if ((i % 3) == 2) yield return null;
         }
         var wide = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
         SetWeddingDramaBeat("crowd-retreat-wide");
-        for (float elapsed = 0f; elapsed < retreatSeconds + .28f; elapsed += Time.deltaTime)
+        for (float elapsed = 0f; ; elapsed += Time.deltaTime)
         {
-            UpdateWeddingAlarm(crowd, elapsed, first.position);
+            bool gathered = UpdateWeddingCrowdRetreat(crowd, elapsed, first.position, true);
             float blend = Mathf.SmoothStep(0f, 1f, elapsed / 1.55f);
             SetDoorwayCamera(Vector3.Lerp(rear.eye, wide.eye, blend), Vector3.Lerp(rear.focus, wide.focus, blend),
                 Mathf.Lerp(57f, 50f, blend));
+            if (gathered) break;
             yield return null;
-        }
-        foreach (var guest in crowd)
-        {
-            PlaceDoorwayActor(guest.rig, guest.gathered);
-            guest.rig.walking = false;
-            guest.rig.weddingStepDirection = Vector3.zero;
-            guest.rig.weddingAlarm = 0f;
-            guest.rig.Face(first.position - guest.actor.position);
         }
         CapturePoliceWitnessViewPose();
         SetWeddingDramaBeat("crowd-retreat-complete");
@@ -182,11 +173,6 @@ public partial class Chapter1PerformanceController
         yield return PlayPoliceVoicedLine("新郎", "我們只是辦婚禮，沒有冒犯。",
             groomReplyVoice, 3.2f, groomReplyVolumeScale, speakerActor: groomActor);
         if (leaderRig) leaderRig.speakingWeight = 0f;
-    }
-
-    private float EntranceSoleOffset(Transform actor)
-    {
-        return TryGetIncidentSurfaceY(actor.position, out float y) ? actor.position.y - y : 0f;
     }
 
     private Quaternion EntranceFacingRotation(Transform actor, Vector3 targetPosition)
@@ -215,19 +201,13 @@ public partial class Chapter1PerformanceController
             Vector3.up) * actor.rotation;
     }
 
-    private void SetEntranceGroundPosition(Transform actor, Vector3 position, float soleOffset)
-    {
-        if (TryGetIncidentSurfaceY(position, out float y)) position.y = y + soleOffset;
-        actor.position = position;
-    }
-
     private sealed class WeddingRetreatActor
     {
         public Transform actor;
         public Chapter1IncidentRig rig;
         public List<Vector3> path;
         public Vector3 recoilStart, gathered;
-        public float length, delay, duration, soleOffset;
+        public float length, delay, duration, walkTime;
     }
 
     private (Vector3 eye, Vector3 focus) WeddingRetreatWideShot(List<WeddingRetreatActor> crowd,
@@ -384,22 +364,6 @@ public partial class Chapter1PerformanceController
         if (actor.TryGetComponent(out Chapter1NpcGrounding grounding)) grounding.enabled = false;
     }
 
-    private void UpdateWeddingAlarm(List<WeddingRetreatActor> crowd, float elapsed, Vector3 police)
-    {
-        foreach (var guest in crowd)
-        {
-            float t = Mathf.Clamp01((elapsed - guest.delay) / guest.duration);
-            float travel = WatchWalkProgress(t);
-            Vector3 position = WatchPathPoint(guest.path, travel * guest.length, out var direction);
-            guest.rig.walking = t > 0f && t < 1f;
-            guest.rig.weddingStepDirection = direction;
-            PlaceDoorwayActor(guest.rig, position);
-            TurnDoorwayActor(guest.rig, police - position, 160f);
-            guest.rig.weddingAlarm = Mathf.SmoothStep(0f, 1f, elapsed / .26f)
-                * (1f - Mathf.SmoothStep(.0f, 1f, t));
-        }
-    }
-
     private void AddWeddingDeliveryGuests(List<Transform> actors, Transform[] targets)
     {
         if (targets == null) return;
@@ -448,36 +412,40 @@ public partial class Chapter1PerformanceController
         return path;
     }
 
-    private void UpdateWeddingCrowdRetreat(List<WeddingRetreatActor> crowd, float elapsed, Vector3 threat)
+    private bool UpdateWeddingCrowdRetreat(List<WeddingRetreatActor> crowd, float elapsed, Vector3 focus, bool alarmed)
     {
-        foreach (WeddingRetreatActor member in crowd)
+        bool settled = true;
+        foreach (var guest in crowd)
         {
-            float progress = Mathf.Clamp01((elapsed - member.delay) / member.duration);
-            float distance = Mathf.SmoothStep(0f, 1f, progress) * member.length;
-            Vector3 position = member.path[member.path.Count - 1];
-            Vector3 direction = Vector3.zero;
-            for (int point = 1; point < member.path.Count; point++)
+            var rig = guest.rig;
+            rig.walking = false;
+            if (alarmed)
+                rig.weddingAlarm = Mathf.SmoothStep(0f, 1f, elapsed / .26f)
+                    * (1f - Mathf.SmoothStep(0f, 1f, guest.walkTime / guest.duration));
+            if (elapsed < guest.delay)
             {
-                Vector3 segment = member.path[point] - member.path[point - 1];
-                float length = segment.magnitude;
-                if (distance <= length && length > 0.001f)
-                {
-                    position = member.path[point - 1] + segment * (distance / length);
-                    direction = segment;
-                    break;
-                }
-                distance -= length;
+                settled = false;
+                continue;
             }
-            member.rig.walking = progress > 0f && progress < 1f && member.length > 0.05f;
-            if (progress > 0f)
+            if (guest.walkTime >= guest.duration)
             {
-                Vector3 look = progress < 0.94f && direction.sqrMagnitude > 0.001f
-                    ? member.actor.position + direction : threat;
-                member.actor.rotation = Quaternion.RotateTowards(member.actor.rotation,
-                    EntranceFacingRotation(member.actor, look), 160f * Time.deltaTime);
-                SetEntranceGroundPosition(member.actor, position, member.soleOffset);
+                Vector3 look = Vector3.ProjectOnPlane(focus - guest.actor.position, Vector3.up);
+                TurnDoorwayActor(rig, look, 180f);
+                if (Vector3.Angle(rig.Forward, look) > 1f) settled = false;
+                continue;
             }
-            if (TryGetIncidentSurfaceY(member.actor.position, out float floor)) member.rig.Ground(floor);
+            settled = false;
+            float nextTime = Mathf.Min(guest.walkTime + Time.deltaTime, guest.duration);
+            Vector3 next = WatchPathPoint(guest.path, WatchWalkProgress(nextTime / guest.duration) * guest.length, out var tangent);
+            Vector3 step = Vector3.ProjectOnPlane(next - guest.actor.position, Vector3.up);
+            // At the first and last eased frames the root can move less than a world-space float.
+            Vector3 facing = step.sqrMagnitude > .0001f ? step.normalized : tangent;
+            TurnDoorwayActor(rig, facing, 210f);
+            if (Vector3.Angle(rig.Forward, facing) > 6f) continue;
+            guest.walkTime = nextTime;
+            rig.walking = step.sqrMagnitude > .000001f;
+            PlaceDoorwayActor(rig, next);
         }
+        return settled;
     }
 }

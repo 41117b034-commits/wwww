@@ -1898,7 +1898,10 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        if ((weddingPrimaryPressed || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey)) && CanUseDanceInteraction())
+        bool clickToDance = danceJoinButton && danceJoinButton.gameObject.activeInHierarchy
+            && chapterCanvas.renderMode == RenderMode.ScreenSpaceOverlay
+            && Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(0);
+        if ((clickToDance || weddingPrimaryPressed || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey)) && CanUseDanceInteraction())
         {
             JoinDance(null, playerRoot);
             return;
@@ -2232,7 +2235,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         physicalDeliveryAnimating = true;
         if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver));
         bool firstCup = isWine && receiver == weddingElder && FirstCupPending && elderPose && elderPose.CanHoldCup;
-        if (firstCup) elderPose.Face(GetReceiverVisualForward(receiver));
+        if (firstCup)
+        {
+            elderPose.Face(GetReceiverVisualForward(receiver));
+            elderPose.BeginCupReception();
+        }
 
         // 一交付就讓真正收到物品的 NPC 自然轉過來面向玩家，
         // 並在謝謝 / 慶祝 / 對話期間持續保持這個方向。
@@ -2268,8 +2275,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
             if (firstCup)
             {
+                elderPose.ReachForCup(t);
                 end = elderPose.CupGrip;
-                prop.transform.localScale = originalScale * Mathf.Lerp(1f, elderPose.Height * .095f / PlayerCupHeight, t);
+                prop.transform.localScale = originalScale * Mathf.Lerp(1f, elderPose.HeldCupHeight / PlayerCupHeight, t);
             }
             else if (receivingHand) end = receivingHand.position;
             Vector3 p = Vector3.Lerp(start, end, t);
@@ -3549,6 +3557,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private bool IsKeyPressed(KeyCode key)
     {
+        if (key == KeyCode.E && UnityEngine.InputSystem.Keyboard.current?.eKey.wasPressedThisFrame == true)
+            return true;
         return key != KeyCode.None && Input.GetKeyDown(key);
     }
 
@@ -3574,6 +3584,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private bool IsPlayerNearFireCenter()
     {
+        if (weddingElder) return IsWithinWeddingCircle();
         Vector3 center = GetFireCenterPosition();
         Vector3 player = GetCurrentPlayerPosition();
         center.y = player.y;
@@ -15390,12 +15401,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     public bool CanUseDanceInteraction()
     {
-        if (!IsFreeExplorationActive() || danceFinished || danceRoutineRunning)
+        if (!IsFreeExplorationActive() || danceFinished || danceRoutineRunning
+            || (weddingElder && (physicalDeliveryAnimating || interactionAnimationRunning)))
         {
             return false;
         }
 
-        if (requireWineAndFoodBeforeDance && !AreWineAndFoodTasksComplete())
+        if ((weddingElder || requireWineAndFoodBeforeDance) && !AreWineAndFoodTasksComplete())
         {
             return false;
         }
@@ -15405,6 +15417,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     public bool ShouldReserveEForDanceAtFireCenter()
     {
+        if (weddingElder) return CanUseDanceInteraction();
         return reserveEForDanceAtFireCenter && ShouldShowCenterInteractionMenu() && CanUseDanceInteraction();
     }
 

@@ -48,8 +48,19 @@ public partial class Chapter1PerformanceController
 
     private enum WeddingAction { None, TakeWine, TakeFood, GiveWine, GiveFood, JoinDance }
 
-    private bool IsWithinWeddingCircle() => GetFlatDistance(GetCurrentPlayerPosition(), GetFireCenterPosition())
-        <= Mathf.Max(centerInteractionRange, weddingCircleRadius + 3f);
+    [Tooltip("從舞圈外緣或任何一位舞者起算的水平加入距離。")]
+    [SerializeField, Min(.5f)] private float danceJoinReach = 16f;
+
+    private bool IsWithinWeddingCircle()
+    {
+        Vector3 player = GetCurrentPlayerPosition();
+        Vector3 center = danceCenter ? danceCenter.position : GetFireCenterPosition();
+        if (GetFlatDistance(player, center) <= weddingCircleRadius + danceJoinReach) return true;
+        foreach (var dancer in weddingCrowdDancers)
+            if (dancer && dancer.IsActivelyDancing && GetFlatDistance(player, dancer.transform.position) <= danceJoinReach)
+                return true;
+        return false;
+    }
 
     // Both the key press and the heading use the distance to the accessible surface of the prop.
     private WeddingAction NearbyWeddingAction()

@@ -13,7 +13,31 @@ public sealed class Chapter1WeddingCrowdDetail : MonoBehaviour
     }
 
     private readonly List<Body> bodies = new List<Body>();
-    private bool storyDetail;
+    private bool storyDetail, portrait;
+    private SkinnedMeshRenderer cupHand;
+
+    internal SkinnedMeshRenderer BeginCupGrip(Transform wrist, out Quaternion frame, out int shape)
+    {
+        frame = Quaternion.identity;
+        shape = -1;
+        foreach (var body in bodies)
+        {
+            shape = body.crowd.GetBlendShapeIndex("Wedding cup grip");
+            if (shape < 0 || !Chapter1DanceHandShape.TryGet(body.source.name,
+                System.Array.IndexOf(body.renderer.bones, wrist), out var palm)) continue;
+            frame = palm.frame;
+            cupHand = body.renderer;
+            cupHand.sharedMesh = body.crowd;
+            return cupHand;
+        }
+        return null;
+    }
+
+    internal void EndCupGrip()
+    {
+        cupHand = null;
+        SetPortrait(portrait);
+    }
 
     public static void Stage(Transform actor, Animator animator)
     {
@@ -40,10 +64,11 @@ public sealed class Chapter1WeddingCrowdDetail : MonoBehaviour
 
     public void SetPortrait(bool visible)
     {
+        portrait = visible;
         bool high = visible || storyDetail;
         foreach (var body in bodies)
         {
-            if (!body.renderer) continue;
+            if (!body.renderer || body.renderer == cupHand) continue;
             // Another effect can own a temporary grip or clothing mesh.
             Mesh current = body.renderer.sharedMesh;
             if (current == body.crowd || current == body.source)

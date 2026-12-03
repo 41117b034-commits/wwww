@@ -11,7 +11,21 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     public bool CanHoldCup => Head && rightArm && rightElbow && rightHand;
     public Vector3 Forward => transform.TransformDirection(localForward);
     public Vector3 Right => Vector3.Cross(Vector3.up, Forward);
-    public Vector3 CupGrip => rightArm.position + (Forward * .15f + Right * .035f - Vector3.up * .17f) * Height;
+    // The cup mesh has a bottom-centre pivot. These are the bottom and height of
+    // the cylinder used to pose the elder's fingers, in his right palm's frame.
+    private static readonly Vector3 CupBottomInPalm = new Vector3(-.055f, .03323828f, .052f);
+    private const float CupHeightInPalm = .110f;
+    private SkinnedMeshRenderer cupSkin;
+    private Chapter1WeddingCrowdDetail cupDetail;
+    private Quaternion cupPalmFrame;
+    private int cupShape;
+    private float cupReach;
+    private Vector3 CupWrist => rightArm.position + (Forward * .128f + Right * .042f - Vector3.up * .146f) * Height;
+    private Quaternion CupWristRotation => Quaternion.LookRotation(Forward, -Right) * Quaternion.Inverse(cupPalmFrame);
+    public float HeldCupHeight => cupSkin ? rightHand.TransformVector(cupPalmFrame * Vector3.right * CupHeightInPalm).magnitude : Height * .095f;
+    public Vector3 CupGrip => cupSkin ? CupWrist + CupWristRotation * (Quaternion.Inverse(rightHand.rotation)
+        * rightHand.TransformVector(cupPalmFrame * CupBottomInPalm))
+        : rightArm.position + (Forward * .15f + Right * .035f - Vector3.up * .17f) * Height;
     private Transform leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand;
     private Vector3 localForward = Vector3.forward;
     private float waveStart = float.NegativeInfinity;
@@ -157,12 +171,35 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
 
     public void Beckon(float secondsIntoWave = 0f) => waveStart = Time.time - secondsIntoWave;
     public void Welcome(float secondsIntoBow = 0f) => bowStart = Time.time - secondsIntoBow;
-    public void AcceptCup(Transform cup) => Cup = cup;
+    public void BeginCupReception()
+    {
+        if (TryGetComponent(out cupDetail))
+            cupSkin = cupDetail.BeginCupGrip(rightHand, out cupPalmFrame, out cupShape);
+        ReachForCup(0f);
+    }
+
+    public void ReachForCup(float progress)
+    {
+        cupReach = progress;
+        if (cupSkin) cupSkin.SetBlendShapeWeight(cupShape, Mathf.SmoothStep(0f, 100f, Mathf.InverseLerp(.67f, 1f, progress)));
+    }
+
+    public void AcceptCup(Transform cup)
+    {
+        Cup = cup;
+        ReachForCup(cup ? 1f : 0f);
+        if (!cup && cupSkin)
+        {
+            cupSkin = null;
+            cupDetail.EndCupGrip();
+        }
+    }
     public void FinishInvitation()
     {
         waveStart = float.NegativeInfinity;
         bowStart = float.NegativeInfinity;
         leadingFoot = trailingFoot = null;
+        if (!Cup && cupSkin) AcceptCup(null);
     }
 
     public IEnumerator StepAside(Vector3 delta)
@@ -258,6 +295,17 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
                 + Vector3.up * .12f) * Height;
             Chapter1IncidentRig.Solve(leftArm, leftElbow, leftHand,
                 Vector3.Lerp(leftHand.position, palm, weight), -side - Vector3.up * .3f);
+        }
+        if (cupSkin && cupReach > 0f)
+        {
+            float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(cupReach / .78f));
+            Quaternion wrist = Quaternion.Slerp(rightHand.rotation, CupWristRotation, reach);
+            Chapter1IncidentRig.Solve(rightArm, rightElbow, rightHand,
+                Vector3.Lerp(rightHand.position, CupWrist, reach), side - Vector3.up);
+            rightHand.rotation = wrist;
+            if (Cup) Cup.SetPositionAndRotation(rightHand.TransformPoint(cupPalmFrame * CupBottomInPalm),
+                Quaternion.LookRotation(Forward, Vector3.up));
+            return;
         }
         if (!Cup || !rightHand) return;
         Vector3 palmOffset = (-Forward * .026f + side * .024f + Vector3.up * .040f) * Height;
