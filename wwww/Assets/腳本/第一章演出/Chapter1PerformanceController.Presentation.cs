@@ -73,7 +73,7 @@ public partial class Chapter1PerformanceController
         {
             // Keep the raised hand visible as the scene brightens even after a slow loading frame.
             if (groomPose) groomPose.Beckon(1.4f * progress);
-            if (bridePose) bridePose.Welcome(1.2f * progress);
+            if (bridePose) bridePose.Beckon(1.4f * progress);
         });
     }
 

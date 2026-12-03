@@ -130,7 +130,7 @@ public partial class Chapter1PerformanceController
         Vector3 door = incidentDoorPosition;
         if (TryGetIncidentSurfaceY(door, out float floor)) door.y = floor;
         doorwayPoliceRest = door + doorwayOut * doorwayHeight * 0.16f;
-        doorwayVictimRest = doorwayPoliceRest - doorwayRight * doorwayHeight * .38f + doorwayOut * doorwayHeight * .11f;
+        doorwayVictimRest = doorwayPoliceRest - doorwayRight * doorwayHeight * .45f + doorwayOut * doorwayHeight * .12f;
         doorwayOfficer.batonVisible = true;
         doorwayOfficer.batonInLeftHand = true;
         // The officer approaches from the bride's left. Keep the near wrist
@@ -248,7 +248,11 @@ public partial class Chapter1PerformanceController
             Vector3 outside = Vector3.ProjectOnPlane(subject - fire, Vector3.up).normalized;
             float showFire = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.06f, .31f, t))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, .91f, t)));
-            Vector3 sideEye = subject + (outside * 1.83f + Vector3.up * 1.08f) * doorwayHeight;
+            // Keep the camera across the joined arms. Looking along them puts the
+            // officer's jacket directly in front of the bride's face on the bend.
+            float sideAngle = Mathf.Clamp(Vector3.SignedAngle(doorwayOut, outside, Vector3.up), -32f, 32f);
+            Vector3 sideBearing = Quaternion.AngleAxis(sideAngle, Vector3.up) * doorwayOut;
+            Vector3 sideEye = subject + (sideBearing * 1.78f + Vector3.up * 1.12f) * doorwayHeight;
             Vector3 trackingEye = Vector3.Lerp(DoorwayTrackingPosition(subject), sideEye, showFire);
             Vector3 trackingFocus = subject + (Vector3.up * .61f - outside * (.15f * showFire)) * doorwayHeight;
             SetDoorwayCamera(Vector3.Lerp(trackingEye, cameraEnd, settle),

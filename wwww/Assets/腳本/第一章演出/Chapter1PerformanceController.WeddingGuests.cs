@@ -14,6 +14,7 @@ public partial class Chapter1PerformanceController
     [SerializeField] private Material cupStandMaterial;
     [SerializeField] private Mesh cupHandMesh;
     [SerializeField] private Mesh fishHandMesh;
+    [SerializeField] private Chapter1WeddingFishPlate weddingFishPlateModel;
     [SerializeField] private Material cupHandSkin;
     private GameObject playerCarryHand;
     private const float PlayerCupHeight = .19f;
@@ -131,7 +132,7 @@ public partial class Chapter1PerformanceController
                 feastBowl.position - feastCup.position) > 0f;
             Vector3 facing = Quaternion.AngleAxis(-16f, Vector3.up) * ahead;
             groomPose.StandByFeast(groomTakesBowl ? feastBowl : feastCup, facing);
-            bridePose.StandByFeast(groomTakesBowl ? feastCup : feastBowl, facing);
+            bridePose.StandByFeast(groomTakesBowl ? feastCup : feastBowl, facing, wearsShawl: true);
         }
         RememberWeddingPlace(weddingElder);
         if (!cupStandModel) return;
@@ -279,6 +280,66 @@ public partial class Chapter1PerformanceController
         return grip;
     }
 
+    private Chapter1WeddingFishPlate PrepareFishPlate(Transform receiver)
+    {
+        if (!weddingFishPlateModel || !guestStandingHeights.TryGetValue(receiver, out float height)) return null;
+        var animator = receiver.GetComponentInChildren<Animator>();
+        if (!animator) return null;
+        var plate = Instantiate(weddingFishPlateModel);
+        plate.name = "WeddingFishPlate";
+        if (plate.Prepare(animator, height))
+        {
+            plate.transform.SetParent(receiver, true);
+            return plate;
+        }
+        Destroy(plate.gameObject);
+        return null;
+    }
+
+    private IEnumerator ServeFishOnPlate(Transform grip, Chapter1WeddingFishPlate plate)
+    {
+        Transform eye = GetPlayerViewTransform();
+        Transform fish = grip.GetChild(0);
+        // Let the guest turn and bring the dish into view while the player still holds the skewer.
+        for (float elapsed = 0f; elapsed < .60f; elapsed += Time.deltaTime)
+        {
+            if (eye) PositionWeddingGrip(eye, Vector3.zero);
+            yield return null;
+        }
+        Vector3 start = fish.position;
+        Quaternion rotation = fish.rotation;
+        Vector3 skewer = fish.InverseTransformPoint(grip.position);
+        fish.SetParent(plate.FishRest, true);
+        Vector3 initialScale = fish.localScale;
+        Vector3 handRelease = grip.position;
+        Quaternion handRotation = grip.rotation;
+        float releaseScale = 1f;
+        for (float elapsed = 0f; elapsed < .86f; elapsed += Time.deltaTime)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, elapsed / .86f);
+            fish.SetPositionAndRotation(Vector3.Lerp(start, plate.FishRest.position, t)
+                + Vector3.up * (.06f * plate.transform.lossyScale.y * Mathf.Sin(Mathf.PI * t)),
+                Quaternion.Slerp(rotation, plate.FishRest.rotation, t));
+            fish.localScale = Vector3.Lerp(initialScale, Vector3.one, t);
+            if (t < .84f)
+            {
+                handRelease = fish.TransformPoint(skewer);
+                releaseScale = fish.localScale.x / initialScale.x;
+                grip.SetPositionAndRotation(handRelease, fish.rotation * Quaternion.Inverse(rotation) * handRotation);
+                grip.localScale = Vector3.one * releaseScale;
+            }
+            else if (eye)
+            {
+                float withdraw = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, 1f, t));
+                grip.position = Vector3.Lerp(handRelease, eye.position + eye.forward * .65f + eye.right * .68f - eye.up * .6f, withdraw);
+                grip.localScale = Vector3.one * Mathf.Lerp(releaseScale, 1f, withdraw);
+            }
+            yield return null;
+        }
+        fish.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        fish.localScale = Vector3.one;
+    }
+
     private void AttachCarryHand(Transform prop, Mesh handMesh, string handName, Vector3 grip)
     {
         if (!handMesh || !cupHandSkin) return;
@@ -330,7 +391,7 @@ public partial class Chapter1PerformanceController
         ShowLine("新郎", GroomRequest, 4.4f);
         greetingUntil = Time.time + (chineseSpeech && chineseSpeech.HasAudio ? chineseSpeech.Remaining : 4.4f);
         if (groomPose) groomPose.Beckon();
-        if (bridePose) bridePose.Welcome();
+        if (bridePose) bridePose.Beckon();
     }
 
     private IEnumerator MakeRoomForPlayer()

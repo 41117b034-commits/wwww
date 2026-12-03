@@ -8612,7 +8612,7 @@ MonoBehaviour:
   minimumWeddingNeighborSpacing: 6.05
   weddingCircleRadius: 18.5
   weddingCircleTempoBpm: 88
-  weddingCircleDegreesPerBeat: 1.65
+  weddingCircleDegreesPerBeat: 1.80
   dialogueUI: {fileID: 0}
   choiceUI: {fileID: 209428539}
   fadeCanvas: {fileID: 1118411505}
@@ -8620,6 +8620,7 @@ MonoBehaviour:
   chapterObjective: {fileID: 2074181911}
   weddingElder: {fileID: 2074181950}
   weddingBride: {fileID: 1876586237}
+  weddingFishPlateModel: {fileID: 6849677600091591941, guid: f909f3efb137c3543beccb7d70700077, type: 3}
   weddingBrideAvatar: {fileID: 9000000, guid: 76fff1a18a0e46968c1acfc4099dbf00, type: 2}
   weddingFeastModel: {fileID: 919132149155446097, guid: ec1d822b5036493eb09c32181c29471b, type: 3}
   bambooCupModel: {fileID: 919132149155446097, guid: 6445c95e0130d934380df0e5bae9c38e, type: 3}

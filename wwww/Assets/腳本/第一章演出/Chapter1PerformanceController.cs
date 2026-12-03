@@ -2233,7 +2233,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         physicalDeliveryAnimating = true;
-        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver));
+        var fishPlate = weddingElder && !isWine && playerCarryHand
+            ? PrepareFishPlate(GetDeliveryActorRoot(receiver)) : null;
+        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver, fishPlate));
         bool firstCup = isWine && receiver == weddingElder && FirstCupPending && elderPose && elderPose.CanHoldCup;
         if (firstCup)
         {
@@ -2254,6 +2256,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         GameObject prop = physicalCarriedProp;
+        if (fishPlate) yield return ServeFishOnPlate(prop.transform, fishPlate);
         if (playerCarryHand)
         {
             playerCarryHand.SetActive(false);
@@ -2269,7 +2272,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         float duration = Mathf.Max(0.15f, physicalGiveSeconds);
         float elapsed = 0f;
 
-        while (elapsed < duration && prop != null)
+        while (!fishPlate && elapsed < duration && prop != null)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
@@ -2304,7 +2307,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         // 物理交付模式最保險的觸發點：
         // 這裡的 receiver 就是玩家眼前真正收到物品的 NPC。
-        if (!firstCup) StartCoroutine(
+        if (!firstCup && !fishPlate) StartCoroutine(
             PlayReceiverUniversalAnimationRoutine(
                 receiver,
                 isWine));
@@ -7510,11 +7513,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield return WaitForDirector(danceTimeline, danceDuration);
         }
 
-        SetWeddingPlayerSlotActive(false, center);
+        bool cutFromDance = IsNewPoliceScene() && requireAllWeddingTasksBeforePolice
+            && autoStartPoliceAfterWeddingTasks && AreWineAndFoodTasksComplete();
+        if (!cutFromDance) SetWeddingPlayerSlotActive(false, center);
         RestoreDancePlayerHandsScale();
         RestoreDancePlayerViewHeight();
         danceRoutineRunning = false;
-        SetPlayerControl(true);
+        if (!cutFromDance) SetPlayerControl(true);
         UpdateWeddingQuestMission();
 
         if (requireAllWeddingTasksBeforePolice)
@@ -7829,12 +7834,12 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             ClearDeliveryTargetMarker();
             missionText = "";
 
-            yield return new WaitForSeconds(
-                Mathf.Max(0f, cinematicPreRollSeconds));
+            if (!IsNewPoliceScene())
+                yield return new WaitForSeconds(Mathf.Max(0f, cinematicPreRollSeconds));
         }
 
-        yield return new WaitForSeconds(
-            Mathf.Max(0f, policeStartDelayAfterWeddingTasks));
+        if (!IsNewPoliceScene())
+            yield return new WaitForSeconds(Mathf.Max(0f, policeStartDelayAfterWeddingTasks));
 
         if (!policeSequenceStarted)
         {
@@ -8775,8 +8780,14 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         for (int i = 0; i < animators.Length; i++)
         {
             Animator animator = animators[i];
-            if (!IsWeddingCrowdActor(animator, center)
-                || !TryGetAnimatorRigHeight(animator, out float rigHeight))
+            if (!IsWeddingCrowdActor(animator, center))
+            {
+                if (animator && IsDeliveryTaskNPC(animator.transform) && IsChildCharacter(animator)
+                    && TryGetAnimatorRigHeight(animator, out float childHeight))
+                    allChildHeights.Add(childHeight);
+                continue;
+            }
+            if (!TryGetAnimatorRigHeight(animator, out float rigHeight))
             {
                 continue;
             }
@@ -8785,7 +8796,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             List<float> allHeights = isChild ? allChildHeights : allAdultHeights;
             allHeights.Add(rigHeight);
 
-            bool isTrustedReference = !IsDeliveryTaskNPC(animator.transform)
+            bool isTrustedReference = !IsAdultStripedDancer(animator) && !IsDeliveryTaskNPC(animator.transform)
                 && !TryFindNamedAddedDancerRoot(animator.transform, out _);
             if (isTrustedReference)
             {
@@ -8901,12 +8912,23 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             + "m, child target=" + childTargetHeight.ToString("0.00") + "m.");
     }
 
+    private bool IsAdultStripedDancer(Animator animator)
+    {
+        if (!animator || !IsNewPoliceScene()) return false;
+        var root = GetWeddingDancerActorRoot(animator);
+        return root && (root.name == "4" || root.name == "賽德克小孩");
+    }
+
     private bool IsChildCharacter(Animator animator)
     {
         if (animator == null)
         {
             return false;
         }
+
+        // Two instances of the striped wedding dancer share the same adult body mesh.
+        // The child who receives the second fish is a separately authored guest.
+        if (IsAdultStripedDancer(animator)) return false;
 
         if (TryFindNamedAddedDancerRoot(animator.transform, out Transform namedRoot)
             && namedRoot != null
@@ -9020,19 +9042,19 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     private bool TryGetAnimatorRigHeight(Animator animator, out float height)
     {
         height = 0f;
-        if (animator != null
-            && animator.avatar != null
-            && animator.avatar.isValid
-            && animator.isHuman)
+        if (animator != null && ((animator.avatar && animator.avatar.isValid && animator.isHuman)
+            || (IsNewPoliceScene() && TryFindNamedAddedDancerRoot(animator.transform, out var guest) && guest.name == "1")))
         {
-            Transform head = animator.GetBoneTransform(HumanBodyBones.Head);
-            Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
-            Transform leftUpperLeg = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
-            Transform leftLowerLeg = animator.GetBoneTransform(HumanBodyBones.LeftLowerLeg);
-            Transform leftFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
-            Transform rightUpperLeg = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
-            Transform rightLowerLeg = animator.GetBoneTransform(HumanBodyBones.RightLowerLeg);
-            Transform rightFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            // The dark-shawled guest has a generic rig. Her renderer's animation
+            // bounds include empty space above the head and overstate her stature.
+            Transform head = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.Head, "Head");
+            Transform hips = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.Hips, "Hips", "Pelvis");
+            Transform leftUpperLeg = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.LeftUpperLeg, "L_Thigh");
+            Transform leftLowerLeg = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.LeftLowerLeg, "L_Calf");
+            Transform leftFoot = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.LeftFoot, "L_Foot");
+            Transform rightUpperLeg = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.RightUpperLeg, "R_Thigh");
+            Transform rightLowerLeg = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.RightLowerLeg, "R_Calf");
+            Transform rightFoot = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.RightFoot, "R_Foot");
 
             if (head != null && hips != null)
             {
@@ -10067,14 +10089,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             // 天空俯視慢慢壓低後，切到第一名日警正面近景說第一句台詞。
             yield return CinematicPoliceFrontRevealAndFirstLine();
 
-            yield return PlayCinematicSpeakerLine(
-                groomActor,
-                "新郎",
-                "我們只是辦婚禮，沒有冒犯。",
-                groomReplyVoice,
-                3.2f,
-                groomReplyVolumeScale);
-
         }
 
         if (IsNewPoliceScene())
@@ -10107,6 +10121,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield break;
         }
 
+        yield return PlayCinematicSpeakerLine(groomActor, "族人", WeddingGuestProtest, null,
+            leaderQuestionSeconds, groomReplyVolumeScale);
         Transform harassingPolice = secondaryPoliceActor != null ? secondaryPoliceActor : primaryPoliceActor;
         if (femaleVillagerActor != null && harassingPolice != null)
         {
@@ -11035,8 +11051,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
             yield return PlayPoliceVoicedLine(
                 "日警",
-                "這種野蠻婚禮，竟然還敢辦得這麼熱鬧？",
-                policeInsultVoice,
+                WeddingPoliceInsult,
+                null,
                 4f);
 
             yield break;
@@ -11047,8 +11063,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         {
             yield return PlayPoliceVoicedLine(
                 "日警",
-                "這種野蠻婚禮，竟然還敢辦得這麼熱鬧？",
-                policeInsultVoice,
+                WeddingPoliceInsult,
+                null,
                 4f);
 
             yield break;
@@ -11180,8 +11196,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         // 第一名日警的第一句話就在正面近景中說完。
         yield return PlayPoliceVoicedLine(
             "日警",
-            "這種野蠻婚禮，竟然還敢辦得這麼熱鬧？",
-            policeInsultVoice,
+            WeddingPoliceInsult,
+            null,
             4f);
 
         Vector3 closePosition = playerView.position;

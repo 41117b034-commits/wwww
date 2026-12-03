@@ -43,12 +43,19 @@ public partial class Chapter1PerformanceController
 
     void EndWeddingGuestMovement()
     {
+        if (foodDeliveryTargets != null)
+            foreach (var guest in foodDeliveryTargets)
+                if (guest && guest.GetComponentInChildren<Chapter1WeddingFishPlate>() is Chapter1WeddingFishPlate plate)
+                {
+                    plate.gameObject.SetActive(false);
+                    Destroy(plate.gameObject);
+                }
         foreach (var guest in guestStandingHeights)
             if (guest.Key) RememberWeddingPlace(guest.Key);
         foreach (var body in guestBodyColliders) if (body) body.enabled = false;
     }
 
-    IEnumerator HoldWeddingConversationPosition(Transform receiver)
+    IEnumerator HoldWeddingConversationPosition(Transform receiver, Chapter1WeddingFishPlate fishPlate)
     {
         var motor = characterController;
         Transform eye = GetPlayerViewTransform();
@@ -62,7 +69,7 @@ public partial class Chapter1PerformanceController
         var desktop = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid ? null : playerController as PCPlayerController;
         Vector3 offset = Vector3.ProjectOnPlane(eye.position - actor.position, Vector3.up);
         Vector3 outward = offset.sqrMagnitude > .01f ? offset.normalized : -GetReceiverVisualForward(actor);
-        float distance = Mathf.Max(offset.magnitude, 2f, .76f * height);
+        float distance = Mathf.Max(offset.magnitude, 2f, (fishPlate ? .97f : .76f) * height);
         // Stand on the approach side when it is open. Beside a second guest,
         // use the nearest clear angle from which the speaker's face is visible.
         foreach (float angle in RetreatAngles)
@@ -84,6 +91,8 @@ public partial class Chapter1PerformanceController
             if (desktop)
             {
                 Vector3 focus = head ? head.position - Vector3.up * (.09f * height) : actor.position + Vector3.up * (.78f * height);
+                if (fishPlate && head) focus = Vector3.Lerp(head.position, fishPlate.transform.position, .54f)
+                    - Vector3.up * (.024f * height);
                 Vector3 look = Vector3.RotateTowards(eye.forward, (focus - eye.position).normalized, 155f * Mathf.Deg2Rad * Time.deltaTime, 0f);
                 float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(eye.forward, Vector3.up), Vector3.ProjectOnPlane(look, Vector3.up), Vector3.up);
                 desktop.transform.Rotate(Vector3.up, yaw, Space.World);

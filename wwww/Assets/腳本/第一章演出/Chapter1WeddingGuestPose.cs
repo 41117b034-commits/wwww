@@ -29,7 +29,6 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private Transform leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand;
     private Vector3 localForward = Vector3.forward;
     private float waveStart = float.NegativeInfinity;
-    private float bowStart = float.NegativeInfinity;
     private FootStep leadingFoot, trailingFoot;
     private Vector3 stepDelta;
     private float stepPhase;
@@ -41,6 +40,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     public bool HasWeddingWalk => wedding;
     private Chapter1IncidentRig hostRig;
     private bool atFeast;
+    private bool wearsWeddingShawl;
     private Vector3 feastFacing;
 
     private void Awake()
@@ -78,7 +78,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         rightPace = new FootStep(animator, true);
     }
 
-    public void StandByFeast(Transform place, Vector3 facing)
+    public void StandByFeast(Transform place, Vector3 facing, bool wearsShawl = false)
     {
         if (!wedding || !place) return;
         hostRig = GetComponent<Chapter1IncidentRig>();
@@ -86,6 +86,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         hostRig.Initialize(GetComponentInChildren<Animator>(), false);
         hostRig.smoothLocomotion = true;
         hostRig.strideScale = 1.08f;
+        wearsWeddingShawl = wearsShawl;
         feastFacing = facing.normalized;
         visit = place.position - feastFacing * (.34f * Height);
         Face(hostRig.Forward);
@@ -170,7 +171,6 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     }
 
     public void Beckon(float secondsIntoWave = 0f) => waveStart = Time.time - secondsIntoWave;
-    public void Welcome(float secondsIntoBow = 0f) => bowStart = Time.time - secondsIntoBow;
     public void BeginCupReception()
     {
         if (TryGetComponent(out cupDetail))
@@ -197,7 +197,6 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     public void FinishInvitation()
     {
         waveStart = float.NegativeInfinity;
-        bowStart = float.NegativeInfinity;
         leadingFoot = trailingFoot = null;
         if (!Cup && cupSkin) AcceptCup(null);
     }
@@ -271,23 +270,12 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             trailingFoot.Place(stepDelta, (stepPhase - .45f) / .55f, Forward);
         }
         Vector3 side = Right;
-        float bow = (Time.time - bowStart) / 2.5f;
-        if (bow >= 0f && bow < 1f && Head && leftArm && leftElbow && leftHand && rightArm && rightElbow && rightHand)
-        {
-            // Acknowledge the guest with a nod. The right hand rests by the sash
-            // and the left hangs beside the skirt, each below its own shoulder.
-            float weight = Mathf.SmoothStep(0f, 1f, Mathf.Min(bow * 4f, (1f - bow) * 3.5f));
-            Vector3 across = Vector3.ProjectOnPlane(rightArm.position - leftArm.position, Vector3.up).normalized;
-            Vector3 leftRest = leftArm.position + (Forward * .055f - across * .025f - Vector3.up * .29f) * Height;
-            Vector3 rightRest = rightArm.position + (Forward * .125f - across * .03f - Vector3.up * .205f) * Height;
-            Chapter1IncidentRig.Solve(leftArm, leftElbow, leftHand,
-                Vector3.Lerp(leftHand.position, leftRest, weight), -across - Forward * .35f);
-            Chapter1IncidentRig.Solve(rightArm, rightElbow, rightHand,
-                Vector3.Lerp(rightHand.position, rightRest, weight), across - Vector3.up);
-            Head.rotation = Quaternion.AngleAxis(7f * weight, across) * Head.rotation;
-        }
         float phase = (Time.time - waveStart) / 2.1f;
-        if (leftHand && phase >= 0f && phase < 1f)
+        if (wearsWeddingShawl && wedding && !wedding.IsPoliceSequenceStarted)
+        {
+            PoseBrideAtFeast(phase);
+        }
+        else if (leftHand && phase >= 0f && phase < 1f)
         {
             float weight = Mathf.SmoothStep(0f, 1f, Mathf.Min(phase * 5f, (1f - phase) * 4f));
             float sweep = Mathf.Sin(phase * Mathf.PI * 5f);
@@ -311,6 +299,33 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         Vector3 palmOffset = (-Forward * .026f + side * .024f + Vector3.up * .040f) * Height;
         Chapter1IncidentRig.Solve(rightArm, rightElbow, rightHand, CupGrip + palmOffset, side - Vector3.up);
         Cup.SetPositionAndRotation(rightHand.position - palmOffset, Quaternion.LookRotation(Forward, Vector3.up));
+    }
+
+    private void PoseBrideAtFeast(float phase)
+    {
+        if (!leftHand || !rightHand || !hostRig) return;
+        Vector3 across = Vector3.ProjectOnPlane(rightArm.position - leftArm.position, Vector3.up).normalized;
+        Vector3 forward = hostRig.Forward;
+        float swing = hostRig.walking ? Vector3.Dot(leftHand.position - leftArm.position, forward) / Height : 0f;
+        swing = Mathf.Clamp(swing, -.065f, .065f);
+        Vector3 rest = leftArm.position + (-across * .076f + forward * (.065f + swing) - Vector3.up * .355f) * Height;
+        Vector3 fingers = (Vector3.down - across * .10f + forward * .13f).normalized;
+        Vector3 palmNormal = across;
+        Vector3 elbowPole = -across * .38f - forward * .75f;
+        if (phase >= 0f && phase < 1f)
+        {
+            float weight = Mathf.SmoothStep(0f, 1f, Mathf.Min(phase * 5f, (1f - phase) * 4f));
+            float sweep = Mathf.Sin(phase * Mathf.PI * 5f);
+            Vector3 raised = leftArm.position + (-across * (.13f + .024f * sweep) + forward * .13f + Vector3.up * .14f) * Height;
+            rest = Vector3.Lerp(rest, raised, weight);
+            // Rotate the fingers through the outside of the elbow as the palm turns to the guest.
+            fingers = Quaternion.AngleAxis((160f + 12f * sweep) * weight, -forward) * fingers;
+            palmNormal = Vector3.Slerp(across, forward, weight);
+            elbowPole = Vector3.Lerp(elbowPole, -across - Vector3.up * .55f, weight);
+        }
+        hostRig.ApplyPropGrip(true, rest, fingers, palmNormal, elbowPole, 0f);
+        Vector3 rightRest = rightArm.position + (across * .075f + forward * (.068f - swing) - Vector3.up * .355f) * Height;
+        hostRig.ApplyPropGrip(false, rightRest, Vector3.down + forward * .14f, -across, across * .38f - forward * .75f, 0f);
     }
 
     private void SwingWalkingArm(Transform arm, Transform elbow, Transform hand, Vector3 outside, float swing, float weight)

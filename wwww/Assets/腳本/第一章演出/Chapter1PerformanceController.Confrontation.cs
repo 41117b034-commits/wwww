@@ -9,7 +9,8 @@ public partial class Chapter1PerformanceController
     [Min(1f)] public float leaderQuestionSeconds = 2.8f;
     [Min(0.1f)] public float weddingSpeakerCameraSeconds = 0.8f;
     private Vector3 weddingDramaCenter;
-    private float weddingDramaHeight;
+    private const string WeddingPoliceInsult = "這種野蠻婚禮，也敢辦得這麼熱鬧。";
+    private const string WeddingGuestProtest = "我們只是辦婚禮，為什麼要這樣對我們？";
     private string weddingDramaBeat;
     [Tooltip("火堆旁的酒甕與竹杯，從婚宴開場就依器物底部貼地。")]
     public Transform[] incidentGroundWineProps;
@@ -63,18 +64,12 @@ public partial class Chapter1PerformanceController
         if (camera != null) camera.fieldOfView = fov;
     }
 
-    private IEnumerator WeddingSpeakerShot(Transform speaker, bool policeSpeaker)
+    private void FrameWeddingOfficer(Chapter1IncidentRig officer)
     {
-        if (speaker == null) yield break;
-        float height = Mathf.Max(1.7f, weddingDramaHeight);
-        Vector3 floor = WeddingActorFloor(speaker);
-        // Both angles remain on the near side of the conversation axis. The
-        // reverse angle puts the leader in the centre and the villagers behind.
-        Vector3 offset = policeSpeaker
-            ? new Vector3(1.62f, 0.91f, -0.46f)
-            : new Vector3(-0.68f, 0.87f, -1.64f);
-        yield return WeddingCameraTo(floor + offset * height,
-            floor + Vector3.up * height * 0.72f, 46f, weddingSpeakerCameraSeconds);
+        Vector3 face = officer.Head.position;
+        Vector3 right = Vector3.Cross(Vector3.up, officer.Forward);
+        Vector3 eye = face + (officer.Forward * .64f + right * .10f + Vector3.up * .035f) * officer.Height;
+        SetDoorwayCamera(eye, face - Vector3.up * (.078f * officer.Height), 50f);
     }
 
     private (Vector3 eye, Vector3 focus, float fov) WeddingConfrontationShot(
@@ -441,8 +436,7 @@ public partial class Chapter1PerformanceController
         leaderRig.conversationTarget = officer;
         SetWeddingDramaBeat("leader-question");
         Frame(1f, 0f);
-        float spokenSeconds = ShowCharacterLine(leader, leader == groomActor ? "新郎" : "族人",
-            "我們只是辦婚禮，為什麼要這樣對待我們？", leaderQuestionSeconds);
+        float spokenSeconds = ShowCharacterLine(leader, "族人", WeddingGuestProtest, leaderQuestionSeconds);
         for (float elapsed = 0f; elapsed < spokenSeconds || (GameLanguageSettings.ChineseVoice&&ChineseSpeech.Busy); elapsed += Time.deltaTime)
         {
             leaderRig.weddingQuestionProgress = Mathf.Clamp01(elapsed / Mathf.Max(.1f, spokenSeconds));
