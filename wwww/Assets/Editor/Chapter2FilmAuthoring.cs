@@ -35,7 +35,7 @@ public static class Chapter2FilmAuthoring
         originalPosition=controller.player.view.transform.position;originalRotation=controller.player.view.transform.rotation;
         target=new RenderTexture(1280,720,24);pixels=new Texture2D(1280,720,TextureFormat.RGBA32,false);
         encoder=new MediaEncoder(Path,new VideoTrackAttributes{frameRate=new MediaRational(FPS),width=1280,height=720,includeAlpha=false});
-        frame=0;controller.ui.chapter.text="第二章  /  新規定與秘密會議";controller.ui.objective.text="";controller.ui.hint.text="E／空白鍵／右手扳機  略過影片";
+        frame=0;controller.ui.chapter.text="第二章  /  新規定與秘密會議";controller.ui.objective.text="";controller.ui.hint.text=Chapter2Controller.OpeningSkipHint;
         controller.player.view.targetTexture=target;
         EditorApplication.update+=Encode;
     }

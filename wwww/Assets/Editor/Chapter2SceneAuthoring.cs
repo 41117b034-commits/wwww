@@ -14,6 +14,10 @@ using UnityEngine.Video;
 public static class Chapter2SceneAuthoring
 {
     const string Root="Assets/Chapter2/";
+    // Chapter 1 standing headset, matching adult/child skeletons and median ordinary tree, converted to metres.
+    internal const float AdultModelHeight = 2.368f;
+    internal const float ChildInstanceScale = 1.454f;
+    internal const float ForestTreeScale = .4563f;
     static Dictionary<Material,Material> materials;
     static Scene target;
     [MenuItem("Tools/Chapter 2/Build Forest Chapter")]
@@ -34,22 +38,29 @@ public static class Chapter2SceneAuthoring
         Material floor=Mat("Forest floor",Color.white,AssetDatabase.LoadAssetAtPath<Texture2D>(Root+"Environment/PolyHaven/forest_floor_diff_1k.jpg"));
         floor.mainTextureScale=Vector2.one*45;
         Normal(floor,Root+"Environment/PolyHaven/forest_floor_nor_gl_1k.jpg");
-        Ground(floor);
+        var forestGround = Ground(floor);
+        Physics.SyncTransforms();
+        Vector3 GroundTree(Vector3 position)
+        {
+            if (forestGround.Raycast(new Ray(position + Vector3.up * 40, Vector3.down), out var hit, 80))
+                position.y = hit.point.y;
+            return position;
+        }
         var forest=new GameObject("Forest · sacred grove").transform;
         UnityEngine.Random.InitState(19301007);
         for(int i=0;i<110;i++)
         {
             float angle=i*2.39996f, radius=18+Mathf.Sqrt(i/110f)*45;
             Vector3 p=new Vector3(Mathf.Sin(angle)*radius,0,Mathf.Cos(angle)*radius+5);
-            float height=UnityEngine.Random.Range(16f,27f);
-            var tree=Model("Assets/Hipernt/Pine Pack/Prefabs/Pine"+(1+i%6)+".prefab","Forest pine "+i,forest,p,height);
+            float height=UnityEngine.Random.Range(16f,27f)*ForestTreeScale;
+            var tree=Model("Assets/Hipernt/Pine Pack/Prefabs/Pine"+(1+i%6)+".prefab","Forest pine "+i,forest,GroundTree(p),height);
             tree.transform.Rotate(0,UnityEngine.Random.Range(0,360),0);
             var collider=tree.AddComponent<CapsuleCollider>();collider.center=Vector3.up*.5f;collider.height=1;collider.radius=.025f;
         }
         for(int i=0;i<20;i++)
         {
             float angle=i*2.39996f;Vector3 p=new Vector3(Mathf.Sin(angle)*UnityEngine.Random.Range(15,31),0,Mathf.Cos(angle)*UnityEngine.Random.Range(16,31));
-            Model("Assets/樹/綠樹.prefab","Broadleaf "+i,forest,p,UnityEngine.Random.Range(12f,19f));
+            Model("Assets/樹/綠樹.prefab","Broadleaf "+i,forest,GroundTree(p),UnityEngine.Random.Range(12f,19f)*ForestTreeScale);
         }
         var rocks=new GameObject("Mossy rocks and forest floor").transform;
         for(int i=0;i<35;i++)
@@ -69,6 +80,9 @@ public static class Chapter2SceneAuthoring
         }
         var crown=Model("Assets/Hipernt/Pine Pack/Prefabs/Pine2.prefab","Giant tree canopy",hero,hero.position+new Vector3(0,9,0),23);
         crown.transform.localScale=Vector3.Scale(crown.transform.localScale,new Vector3(1.5f,1,1.5f));
+        // Shorten the landmark and its canopy together. Keep the trunk wide enough at the axe contact point.
+        hero.localScale = new Vector3(1, ForestTreeScale, 1);
+        crown.transform.localScale = Vector3.Scale(crown.transform.localScale, new Vector3(ForestTreeScale, 1, ForestTreeScale));
         // Reuse foliage only: the source tree trunk would otherwise float above our authored trunk.
         var crownFilter=crown.GetComponentInChildren<MeshFilter>();var crownRenderer=crownFilter.GetComponent<Renderer>();
         int foliage=Array.FindIndex(crownRenderer.sharedMaterials,m=>m.name.StartsWith("Branch",StringComparison.Ordinal));
@@ -153,7 +167,7 @@ public static class Chapter2SceneAuthoring
         foreach(var behavior in actor.GetComponentsInChildren<MonoBehaviour>(true))UnityEngine.Object.DestroyImmediate(behavior);
         foreach(var c in actor.GetComponentsInChildren<Collider>(true))UnityEngine.Object.DestroyImmediate(c);
         actor.transform.SetParent(parent,false);actor.transform.rotation=Quaternion.identity;actor.transform.position=position;
-        Bounds b=BoundsOf(actor);actor.transform.localScale*=1.72f/b.size.y;b=BoundsOf(actor);actor.transform.position+=Vector3.up*(position.y-b.min.y);
+        Bounds b=BoundsOf(actor);actor.transform.localScale*=AdultModelHeight/b.size.y;b=BoundsOf(actor);actor.transform.position+=Vector3.up*(position.y-b.min.y);
         var a=actor.AddComponent<Chapter2Actor>();a.police=police;a.facing=police?Vector3.left:Vector3.forward;
         // Persist a relaxed authoring pose so offline film renders never contain T-poses.
         var animator=actor.GetComponentInChildren<Animator>();
@@ -211,7 +225,7 @@ public static class Chapter2SceneAuthoring
     {var g=GameObject.CreatePrimitive(type);g.name=name;g.transform.SetParent(parent,false);g.transform.localPosition=local;g.transform.localScale=scale;g.GetComponent<Renderer>().sharedMaterial=mat;UnityEngine.Object.DestroyImmediate(g.GetComponent<Collider>());return g;}
     static AudioSource Audio(Transform parent,string name,float volume)
     {var g=new GameObject(name);g.transform.SetParent(parent,false);var a=g.AddComponent<AudioSource>();a.playOnAwake=false;a.volume=volume;return a;}
-    static void Ground(Material mat)
+    static MeshCollider Ground(Material mat)
     {
         const int n=121;var vertices=new Vector3[n*n];var uv=new Vector2[n*n];var triangles=new int[(n-1)*(n-1)*6];int ti=0;
         for(int z=0;z<n;z++)for(int x=0;x<n;x++)
@@ -223,6 +237,7 @@ public static class Chapter2SceneAuthoring
         }
         var mesh=new Mesh{name="ForestGround"};mesh.vertices=vertices;mesh.uv=uv;mesh.triangles=triangles;mesh.RecalculateNormals();mesh.RecalculateBounds();mesh=SaveMesh(mesh,Root+"Geometry/ForestGround.asset");
         var go=new GameObject("Forest ground",typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider));go.GetComponent<MeshFilter>().sharedMesh=mesh;go.GetComponent<MeshRenderer>().sharedMaterial=mat;go.GetComponent<MeshCollider>().sharedMesh=mesh;
+        return go.GetComponent<MeshCollider>();
     }
     static void Trunk(Transform parent,Material bark)
     {

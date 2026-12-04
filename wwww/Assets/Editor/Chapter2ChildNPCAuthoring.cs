@@ -70,6 +70,7 @@ public static class Chapter2ChildNPCAuthoring
         if (!old) throw new InvalidOperationException("Left background NPC was not found.");
         var source = LoadChild();
         var child = Object.Instantiate(source, parent);
+        child.transform.localScale *= Chapter2SceneAuthoring.ChildInstanceScale;
         child.name = ChildName;
         child.transform.position = old.position;
         child.GetComponent<Chapter2Actor>().facing = old.GetComponent<Chapter2Actor>().facing;

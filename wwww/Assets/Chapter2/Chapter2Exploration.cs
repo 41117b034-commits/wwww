@@ -215,7 +215,11 @@ public sealed class Chapter2Exploration : MonoBehaviour
         current.ConversationPartner = chapter.player.view.transform;
         chapter.player.canMove = false; chapter.player.canLook = false;
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
-        chapter.player.BeginConversationView(npc.transform, npc.GetComponent<Chapter2Actor>().isChild ? .95f : 1.5f);
+        var actor = npc.GetComponent<Chapter2Actor>();
+        float eyeHeight = actor.Rig && actor.Rig.Head
+            ? actor.Rig.Head.position.y - npc.transform.position.y + .07f
+            : (actor.isChild ? 1.38f : 2.06f);
+        chapter.player.BeginConversationView(npc.transform, eyeHeight);
         title.text = DisplayName(npc); input.text = ""; LastError = null; LastReply = null; pendingQuestion = null;
         chapter.ui.hint.text = "";
         panel.SetActive(true); HideGreetings(); RefreshTranscript();

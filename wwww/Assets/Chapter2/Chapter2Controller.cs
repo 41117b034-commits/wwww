@@ -63,20 +63,17 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     RenderTexture videoTexture;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     bool meetingShortcutUsed;
-    bool openingBWasDown;
+    public const string OpeningSkipHint = "按 A 跳過影片";
     UnityEngine.UI.Text openingControls;
 
     void UpdateOpeningControls()
     {
-        var hand = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
-        bool b = hand.TryGetFeatureValue(UnityEngine.XR.CommonUsages.secondaryButton, out bool bv) && bv;
-        bool jump = b && !openingBWasDown;
-        openingBWasDown = b;
+        bool jump = player.RightPrimaryPressed;
 #if ENABLE_INPUT_SYSTEM
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
-        if (keyboard != null) jump |= keyboard.escapeKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame;
+        if (keyboard != null) jump |= keyboard.aKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame;
 #elif ENABLE_LEGACY_INPUT_MANAGER
-        jump |= Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space);
+        jump |= Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Space);
 #endif
         if (jump) SkipIntro();
     }
@@ -98,7 +95,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         openingControls.font = ui.hint.font; openingControls.fontSize = 36;
         openingControls.resizeTextForBestFit = true; openingControls.resizeTextMinSize = 12; openingControls.resizeTextMaxSize = 42;
         openingControls.alignment = TextAnchor.MiddleCenter; openingControls.color = Color.white; openingControls.raycastTarget = false;
-        openingControls.text = "B  跳過影片";
+        openingControls.text = OpeningSkipHint;
     }
 
     float chopStarted, nextCut, raisedFor;
@@ -221,7 +218,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     IEnumerator Run()
     {
-        SetStage(Stage.Intro); ui.objective.text = "新規定"; ui.hint.text = "右手 B  略過片頭";
+        SetStage(Stage.Intro); ui.objective.text = "新規定"; ui.hint.text = "";
         yield return Intro();
         ui.videoImage.gameObject.SetActive(false); ui.fade.color = Color.black;
         player.Warp(new Vector3(0, .08f, -17), sacredTree.position);
@@ -322,6 +319,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         if ((narrateAfterOpeningFilm || !VideoPlayed || videoError || !videoEnded) && !skip)
         {
+            ui.hint.text = OpeningSkipHint;
             for (int i = 0; i < introLines.Length && !skip; i++)
             {
                 ui.Line("新規定", introLines[i]);

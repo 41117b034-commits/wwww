@@ -24,7 +24,7 @@ public static class Chapter2CouncilPoseAuthoring
         var source=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/人/日治時期長輩女/tripo_convert_55823c37-f454-4808-bc43-e5329c672c81.fbx");
         var skins=source.GetComponentsInChildren<SkinnedMeshRenderer>(true);Bounds b=skins[0].bounds;
         foreach(var skin in skins)b.Encapsulate(skin.bounds);
-        float scale=1.72f/b.size.y;
+        float scale=Chapter2SceneAuthoring.AdultModelHeight/b.size.y;
         fifth.transform.localScale=Vector3.Scale(source.transform.localScale,new Vector3(1.22f,.90f,1.10f)*scale);
         EditorUtility.SetDirty(fifth.transform);
         EditorSceneManager.MarkSceneDirty(c.gameObject.scene);EditorSceneManager.SaveScene(c.gameObject.scene);AssetDatabase.SaveAssets();

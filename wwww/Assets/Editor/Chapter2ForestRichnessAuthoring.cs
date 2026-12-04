@@ -98,13 +98,13 @@ public static class Chapter2ForestRichnessAuthoring
         {
             var p=positions[i];
             string path=i>=8&&i%4==0?"Assets/Hipernt/Pine Pack/Prefabs/Pine"+(1+i%6)+".prefab":"Assets/樹/綠樹.prefab";
-            float height=i<8?Range(10,14.5f):Range(11,21);
-            var tree=Place(path,"Grove tree "+(i+1),parent,p,height);
+            float height=(i<8?Range(10,14.5f):Range(11,21))*Chapter2SceneAuthoring.ForestTreeScale;
+            var tree=Place(path,"Grove tree "+(i+1),parent,p,height,groundInset:0);
             trunks.Add(p);
             // Colliders represent trunks only; positions stay outside the play corridor.
             var collider=new GameObject("Trunk collision").AddComponent<CapsuleCollider>();
             collider.transform.SetParent(parent,false);collider.transform.position=new Vector3(p.x,GroundY(p),p.z);
-            collider.height=height*.65f;collider.radius=.22f;collider.center=Vector3.up*collider.height*.5f;
+            collider.height=height*.65f;collider.radius=.22f*Chapter2SceneAuthoring.ForestTreeScale;collider.center=Vector3.up*collider.height*.5f;
             // Reuse the already detailed materials for the project's existing tree species.
             foreach(var r in tree.GetComponentsInChildren<Renderer>())
             {
@@ -210,6 +210,7 @@ public static class Chapter2ForestRichnessAuthoring
             var source=police?c.officer:c.workers[i%c.workers.Length];
             var model=i==0?Chapter2ChildNPCAuthoring.LoadChild():source.gameObject;
             var g=Object.Instantiate(model,parent);g.name=i==0?Chapter2ChildNPCAuthoring.ChildName:police?"樹旁巡察警察 "+(i-2):"林間族人 "+(i+1);
+            if(i==0)g.transform.localScale*=Chapter2SceneAuthoring.ChildInstanceScale;
             foreach(var b in g.GetComponentsInChildren<MonoBehaviour>(true))Object.DestroyImmediate(b);
             foreach(var col in g.GetComponentsInChildren<Collider>(true))Object.DestroyImmediate(col);
             // Ambient officers do not inherit the story rifle, muzzle flash, or targets.
@@ -217,7 +218,7 @@ public static class Chapter2ForestRichnessAuthoring
                 if(t)Object.DestroyImmediate(t.gameObject);
             foreach(var t in g.GetComponentsInChildren<Transform>(true))GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);
             g.transform.position=homes[i]+Vector3.up*source.transform.position.y;
-            var actor=g.AddComponent<Chapter2Actor>();actor.police=police;
+            var actor=g.AddComponent<Chapter2Actor>();actor.police=police;actor.isChild=i==0;
             Vector3 direction=i%2==0?Vector3.right:Vector3.left;actor.facing=direction;
             var npc=g.AddComponent<Chapter2AmbientNPC>();npc.chapter=c;
             npc.patrolOffset=new Vector3(i%2==0?-1.15f:1.15f,0,.55f);
@@ -261,7 +262,7 @@ public static class Chapter2ForestRichnessAuthoring
         return mesh;
     }
 
-    static GameObject Place(string path,string name,Transform parent,Vector3 p,float height)
+    static GameObject Place(string path,string name,Transform parent,Vector3 p,float height,float groundInset=.02f)
     {
         var source=AssetDatabase.LoadAssetAtPath<GameObject>(path);
         if(!source)throw new InvalidOperationException("Missing forest source: "+path);
@@ -272,7 +273,7 @@ public static class Chapter2ForestRichnessAuthoring
         g.transform.position=Vector3.zero;g.transform.rotation=Quaternion.Euler(0,Range(0,360),0);
         var renderers=g.GetComponentsInChildren<Renderer>();
         Bounds bounds=BoundsOf(renderers);g.transform.localScale*=height/Mathf.Max(.001f,bounds.size.y);
-        bounds=BoundsOf(renderers);g.transform.position=new Vector3(p.x,GroundY(p)-bounds.min.y-.02f,p.z);
+        bounds=BoundsOf(renderers);g.transform.position=new Vector3(p.x,GroundY(p)-bounds.min.y-groundInset,p.z);
         foreach(var r in renderers){r.sharedMaterials=r.sharedMaterials.Select(Convert).ToArray();r.receiveShadows=true;}
         foreach(var lod in g.GetComponentsInChildren<LODGroup>())lod.RecalculateBounds();
         return g;

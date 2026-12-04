@@ -145,7 +145,7 @@ public sealed partial class Chapter2Controller
         {
             // Move the XR origin under a short fade; tracked head rotation stays in control.
             yield return Fade(1, .18f);
-            player.Warp(position - Vector3.up * 1.65f, target);
+            player.WarpViewToGround(position, target);
             yield return Fade(0, .25f);
             yield break;
         }

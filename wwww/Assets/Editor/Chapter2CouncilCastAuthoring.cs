@@ -84,7 +84,7 @@ public static class Chapter2CouncilCastAuthoring
         go.transform.SetParent(old.transform.parent,false);go.transform.SetPositionAndRotation(old.transform.position,Quaternion.identity);
         var skins=go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
         Bounds bounds=skins[0].bounds;foreach(var skin in skins)bounds.Encapsulate(skin.bounds);
-        go.transform.localScale*=1.72f/bounds.size.y;
+        go.transform.localScale*=Chapter2SceneAuthoring.AdultModelHeight/bounds.size.y;
         Vector3 forward=Vector3.Cross(r.position-l.position,Vector3.up).normalized;
         l.rotation=Quaternion.FromToRotation(lh.position-l.position,Vector3.down+forward*.13f)*l.rotation;
         r.rotation=Quaternion.FromToRotation(rh.position-r.position,Vector3.down+forward*.13f)*r.rotation;

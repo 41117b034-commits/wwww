@@ -1,10 +1,10 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
-using System.Collections.Generic;
 using CommonUsages = UnityEngine.XR.CommonUsages;
 
 // Metre-scale player shared by keyboard/mouse and tracked XR devices.
+[DefaultExecutionOrder(-100)]
 public sealed class Chapter2Player : MonoBehaviour
 {
     public Camera view;
@@ -14,18 +14,22 @@ public sealed class Chapter2Player : MonoBehaviour
     public Chapter2RouteGuide routeGuide;
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
+    public bool RightPrimaryPressed { get; private set; }
     public bool PrimaryPressed { get; private set; }
     public bool SecondaryPressed { get; private set; }
     public bool ActionPressed { get; private set; }
     public bool HandRaised { get; private set; }
     CharacterController motor;
+    Vector3 desktopEye;
+    UnityEngine.XR.InputDevice head;
+    float trackedHeadY;
+    bool hasHeadPosition;
     float pitch, gravity, nextSnap;
     bool previousTrigger, previousPrimary, previousSecondary;
     bool conversationView;
     Vector3 beforeChatPosition, beforeChatViewPosition;
     Quaternion beforeChatRotation, beforeChatViewRotation;
     float beforeChatPitch;
-    readonly List<UnityEngine.XR.InputDevice> devices = new List<UnityEngine.XR.InputDevice>();
     public static bool Key(KeyControlName k)
     {
         var b = Keyboard.current;
@@ -33,7 +37,24 @@ public sealed class Chapter2Player : MonoBehaviour
         switch(k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
     }
     public enum KeyControlName { One, Two, E, Space, P }
-    void Awake() { motor = GetComponent<CharacterController>(); }
+    void Awake()
+    {
+        motor = GetComponent<CharacterController>();
+        if (!view) view = GetComponentInChildren<Camera>();
+        desktopEye = view.transform.localPosition;
+    }
+    void OnEnable()
+    {
+        // The player supplies the corrected pose for both game logic and stereo rendering.
+        XRDevice.DisableAutoXRCameraTracking(view, true);
+        Application.onBeforeRender += ApplyHeadPose;
+        UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand).TryGetFeatureValue(CommonUsages.primaryButton, out previousPrimary);
+    }
+    void OnDisable()
+    {
+        Application.onBeforeRender -= ApplyHeadPose;
+        if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
+    }
     void Start()
     {
         if (!worldBoundary) worldBoundary = GetComponent<Chapter2WorldBoundary>();
@@ -42,23 +63,25 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     void Update()
     {
-        UnityEngine.XR.InputDevices.GetDevicesAtXRNode(XRNode.Head, devices);
-        IsVR = devices.Count > 0 && devices[0].isValid;
-        if (IsVR)
+        head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        if (IsVR != head.isValid)
         {
-            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) view.transform.localPosition = p + Vector3.up * 0.05f;
-            if (devices[0].TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) view.transform.localRotation = q;
+            IsVR = head.isValid;
+            view.transform.localPosition = desktopEye;
+            view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
+        ApplyHeadPose();
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         right.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);
         right.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
         left.TryGetFeatureValue(CommonUsages.primaryButton, out bool secondary);
-        PrimaryPressed = Key(KeyControlName.One) || (primary && !previousPrimary);
+        RightPrimaryPressed = primary && !previousPrimary;
+        PrimaryPressed = Key(KeyControlName.One) || RightPrimaryPressed;
         SecondaryPressed = Key(KeyControlName.Two) || (secondary && !previousSecondary);
         ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
         previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
-        HandRaised = IsVR && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > view.transform.localPosition.y + 0.1f;
+        HandRaised = hasHeadPosition && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > trackedHeadY + 0.1f;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)
         {
@@ -82,6 +105,25 @@ public sealed class Chapter2Player : MonoBehaviour
         gravity = motor.isGrounded ? -1 : Mathf.Max(-15, gravity - 15 * Time.deltaTime);
         velocity.y = gravity; Move(velocity * Time.deltaTime);
     }
+    void ApplyHeadPose()
+    {
+        hasHeadPosition = false;
+        if (!IsVR || !head.isValid) return;
+        if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return;
+        bool hasState = head.TryGetFeatureValue(CommonUsages.trackingState, out var state);
+        if ((!hasState || (state & InputTrackingState.Rotation) != 0) &&
+            head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
+            view.transform.localRotation = rotation;
+
+        var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+        if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
+            !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
+        // Floor poses already include the wearer's height. Device poses are offsets from the headset origin.
+        trackedHeadY = position.y;
+        hasHeadPosition = true;
+        if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
+        view.transform.localPosition = position;
+    }
     public void Move(Vector3 motion)
     {
         if(!motor||!motor.enabled||!canMove)return;
@@ -93,18 +135,25 @@ public sealed class Chapter2Player : MonoBehaviour
     public void RestoreGroundPosition(Vector3 position)
     {
         if (motor) motor.enabled = false;
+        if (IsVR && worldBoundary && worldBoundary.GroundHeight(position, out float floor)) position.y = floor;
         transform.position = position; gravity = 0;
         if (motor) motor.enabled = true;
     }
     public void Warp(Vector3 position, Vector3 lookAt)
     {
-        if (motor) motor.enabled = false;
-        transform.position = position;
         Vector3 forward = Vector3.ProjectOnPlane(lookAt-position, Vector3.up);
         if (forward.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(forward);
-        if (!IsVR) { pitch = 0; view.transform.localPosition = new Vector3(0,1.65f,0); view.transform.localRotation = Quaternion.identity; }
-        gravity = 0;
-        if (motor) motor.enabled = true;
+        if (!IsVR) { pitch = 0; view.transform.localPosition = desktopEye; view.transform.localRotation = Quaternion.identity; }
+        RestoreGroundPosition(position);
+    }
+    public void WarpViewToGround(Vector3 eyePoint, Vector3 lookAt)
+    {
+        // A film camera may be below a standing person's eyes. Place the rig on the forest floor.
+        // Account for room-scale movement so re-framing from the current eyes never adds the head offset twice.
+        Vector3 forward = Vector3.ProjectOnPlane(lookAt - eyePoint, Vector3.up);
+        if (forward.sqrMagnitude > .01f) transform.rotation = Quaternion.LookRotation(forward);
+        Vector3 eyeOffset = Vector3.ProjectOnPlane(view.transform.position - transform.position, Vector3.up);
+        RestoreGroundPosition(eyePoint - eyeOffset);
     }
     public void FocusOn(Vector3 target)
     {
@@ -154,7 +203,10 @@ public sealed class Chapter2Player : MonoBehaviour
         if(!conversationView)return;
         conversationView=false;
         RestoreGroundPosition(beforeChatPosition);transform.rotation=beforeChatRotation;
-        view.transform.localPosition=beforeChatViewPosition;view.transform.localRotation=beforeChatViewRotation;
+        if (!IsVR)
+        {
+            view.transform.localPosition=beforeChatViewPosition;view.transform.localRotation=beforeChatViewRotation;
+        }
         pitch=beforeChatPitch;
     }
 }

@@ -37,6 +37,7 @@ public static class Chapter2CouncilSeatingAuthoring
             var prefab=AssetDatabase.LoadAssetAtPath<GameObject>(Chapter2ChildNPCAuthoring.PrefabPath);
             if(!prefab)throw new InvalidOperationException("Missing existing Chapter 2 child prefab.");
             child=Object.Instantiate(prefab,c.nightGroup.transform).transform;child.name=ChildName;
+            child.localScale*=Chapter2SceneAuthoring.ChildInstanceScale;
         }
         child.position=new Vector3(3.5f,0,-2.85f);child.gameObject.SetActive(true);
         var listener=child.GetComponent<Chapter2Actor>();listener.seated=true;listener.seatedHipHeight=.38f;

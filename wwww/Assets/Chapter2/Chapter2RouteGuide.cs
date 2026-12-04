@@ -50,11 +50,13 @@ public sealed class Chapter2RouteGuide : MonoBehaviour
         if(route!=null)for(int i=1;i<route.Length;i++)routeLength+=Vector3.Distance(route[i-1],route[i]);
         else routeLength=distance;
         DistanceMetres=distance;
+        var guideRig = chapter.workers[0].Rig;
+        float markerY = EscortArrived ? .5f : (guideRig && guideRig.Head ? guideRig.Head.position.y + .5f : 2.7f);
         if(distanceLabel)
         {
             distanceLabel.gameObject.SetActive(show);
             distanceLabel.text=(EscortArrived?"前往巨木":"跟隨族人")+$"  {distance:0.0} 公尺";
-            Vector3 point=chapter.player.view.WorldToViewportPoint(to+Vector3.up*(EscortArrived?.9f:2.5f));
+            Vector3 point=chapter.player.view.WorldToViewportPoint(to+Vector3.up*(markerY+.35f));
             if(point.z<0)point.x=point.x<.5f?.9f:.1f;
             var anchor=new Vector2(Mathf.Clamp(point.x,.15f,.85f),Mathf.Clamp(point.y,.34f,.77f));
             distanceLabel.rectTransform.anchorMin=distanceLabel.rectTransform.anchorMax=anchor;
@@ -82,7 +84,7 @@ public sealed class Chapter2RouteGuide : MonoBehaviour
         marker.gameObject.SetActive(Following);
         if(Following)
         {
-            marker.position=to+Vector3.up*((EscortArrived?.5f:2.15f)+.09f*Mathf.Sin(Time.unscaledTime*3));
+            marker.position=to+Vector3.up*(markerY+.09f*Mathf.Sin(Time.unscaledTime*3));
             marker.rotation=Quaternion.Euler(0,Time.unscaledTime*60,45);marker.localScale=Vector3.one*.24f;
         }
     }
