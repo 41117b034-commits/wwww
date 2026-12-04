@@ -19,6 +19,9 @@ public partial class Chapter1PerformanceController
     private float nextActionCheck;
     private bool objectiveLayoutReady, objectiveLayoutVR;
     private Vector2 objectiveLayoutSize;
+    private Image wineActionBadge, foodActionBadge;
+    private Sprite actionBadgeSprite;
+
 
     private void PrepareChapterPresentation()
     {
@@ -42,6 +45,7 @@ public partial class Chapter1PerformanceController
             weddingDirection.gameObject.SetActive(false);
             foodDirection = Instantiate(weddingDirection, chapterCanvas.transform, false);
             foodDirection.name = "WeddingFoodDirection";
+
             var buttonObject = new GameObject("JoinWeddingDance", typeof(RectTransform), typeof(Image), typeof(Button));
             RectTransform rect = (RectTransform)buttonObject.transform;
             rect.SetParent(chapterCanvas.transform, false);
@@ -63,6 +67,8 @@ public partial class Chapter1PerformanceController
             danceJoinLabel.color = new Color(1f, .92f, .74f);
             danceJoinLabel.gameObject.SetActive(true);
             buttonObject.SetActive(false);
+            wineActionBadge = CreateActionBadge(weddingDirection);
+            foodActionBadge = CreateActionBadge(foodDirection);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
         if (fadeCanvas)
@@ -90,6 +96,8 @@ public partial class Chapter1PerformanceController
     {
         Text caption = Instantiate(weddingDirection, chapterCanvas.transform, false);
         caption.name = role;
+        Transform copiedBadge = caption.transform.Find("VR_A_Badge");
+        if (copiedBadge) { copiedBadge.gameObject.SetActive(false); Destroy(copiedBadge.gameObject); }
         caption.text = role;
         caption.fontSize = 24;
         caption.color = new Color(1f, .9f, .68f);
@@ -320,6 +328,8 @@ public partial class Chapter1PerformanceController
         bool carrying = carriedWeddingItem != WeddingCarryItem.None;
         PlaceWeddingDirection(weddingDirection, target, label, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight);
         PlaceWeddingDirection(foodDirection, food, "食物", pickupLocationMarkerHeight);
+        UpdateActionBadge(wineActionBadge, weddingDirection, target, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight, carrying || label == "酒");
+        UpdateActionBadge(foodActionBadge, foodDirection, food, pickupLocationMarkerHeight, true);
         if (!weddingDirection.gameObject.activeSelf || !foodDirection.gameObject.activeSelf) return;
         RectTransform foodRect = foodDirection.rectTransform;
         Vector2 canvasSize = ((RectTransform)chapterCanvas.transform).rect.size;
@@ -327,6 +337,65 @@ public partial class Chapter1PerformanceController
         float line = foodRect.sizeDelta.y;
         if (Mathf.Abs(gap.x) < (weddingDirection.preferredWidth + foodDirection.preferredWidth) * .5f + 8f && Mathf.Abs(gap.y) < line)
             foodRect.anchoredPosition = Vector2.up * ((foodRect.anchorMin.y < .5f ? line : -line) - gap.y);
+
+    }
+
+    private Image CreateActionBadge(Text caption)
+    {
+        if (!actionBadgeSprite)
+        {
+            const int size = 128;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.name = "VR_A_Circle";
+            texture.wrapMode = TextureWrapMode.Clamp;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float r = Vector2.Distance(new Vector2(x, y), new Vector2(63.5f, 63.5f));
+                    // Draw the A directly into the sprite, independent of the UI font.
+                    Vector2 point = new Vector2(x, y);
+                    bool letterPixel = BadgeStroke(point, new Vector2(43, 38), new Vector2(64, 90))
+                        || BadgeStroke(point, new Vector2(64, 90), new Vector2(85, 38))
+                        || BadgeStroke(point, new Vector2(51, 57), new Vector2(77, 57));
+                    pixels[y * size + x] = letterPixel ? new Color32(255, 255, 255, 255) : r > 61f ? new Color32(0, 0, 0, 0)
+                        : r > 54f ? new Color32(255, 255, 255, 255)
+                        : new Color32(15, 15, 15, 235);
+                }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            actionBadgeSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f));
+        }
+        var badge = new GameObject("VR_A_Badge", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        badge.transform.SetParent(caption.transform, false);
+        badge.sprite = actionBadgeSprite;
+        badge.raycastTarget = false;
+        var rect = badge.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+        rect.sizeDelta = new Vector2(54f, 54f);
+        rect.anchoredPosition = new Vector2(0f, 29f);
+        badge.gameObject.SetActive(false);
+        return badge;
+    }
+
+    private static bool BadgeStroke(Vector2 point, Vector2 start, Vector2 end)
+    {
+        Vector2 delta = end - start;
+        float t = Mathf.Clamp01(Vector2.Dot(point - start, delta) / delta.sqrMagnitude);
+        return (point - (start + t * delta)).sqrMagnitude <= 16f;
+    }
+
+    private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable)
+    {
+        if (!badge) return;
+        bool show = actionable && target && chapterViewCamera && caption.gameObject.activeSelf;
+        if (show)
+        {
+            Vector3 point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
+            // Do not show a button on the off-screen navigation arrows.
+            show = point.z > 0f && Mathf.Abs(point.x - .5f) <= .43f && Mathf.Abs(point.y - .5f) <= .22f;
+        }
+        if (badge.gameObject.activeSelf != show) badge.gameObject.SetActive(show);
     }
 
     private void PlaceWeddingDirection(Text caption, Transform target, string label, float height)
