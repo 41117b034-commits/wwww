@@ -31,6 +31,13 @@ public class PCPlayerController : MonoBehaviour
     public bool VRActive => vrActive;
     public bool RightStickDetected => rightStickDetected;
     public Vector2 RightStickInput => rightStickInput;
+    [Header("VR オも仮以")]
+    public bool enableVRMovement = true;
+    public float vrMoveSpeed = 2f;
+    [Range(.05f, .8f)] public float vrMoveDeadzone = .2f;
+    [SerializeField] private bool leftStickDetected;
+    [SerializeField] private Vector2 leftStickInput;
+    readonly List<InputDevice> leftDevices = new List<InputDevice>();
     readonly List<InputDevice> rightDevices = new List<InputDevice>();
     float nextXRScan;
     bool snapLatched;
@@ -88,6 +95,7 @@ public class PCPlayerController : MonoBehaviour
         if (Time.unscaledTime >= nextXRScan)
         {
             nextXRScan = Time.unscaledTime + .5f;
+            InputDevices.GetDevicesWithCharacteristics(InputDeviceCharacteristics.Left | InputDeviceCharacteristics.Controller, leftDevices);
             InputDevices.GetDevicesWithCharacteristics(InputDeviceCharacteristics.Right | InputDeviceCharacteristics.Controller, rightDevices);
         }
         rightStickInput = Vector2.zero; rightStickDetected = false;
@@ -95,7 +103,12 @@ public class PCPlayerController : MonoBehaviour
         AccumulateRightAxis(nodeDevice);
         foreach (var device in rightDevices)
             if (device.isValid && !device.Equals(nodeDevice)) AccumulateRightAxis(device);
-        vrActive = IsXRHeadActive() || rightStickDetected;
+        leftStickInput = Vector2.zero; leftStickDetected = false;
+        var leftNode = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        AccumulateLeftAxis(leftNode);
+        foreach (var device in leftDevices)
+            if (device.isValid && !device.Equals(leftNode)) AccumulateLeftAxis(device);
+        vrActive = IsXRHeadActive() || rightStickDetected || leftStickDetected;
         if (!vrActive || !rightStickDetected) snapLatched = false;
     }
     void AccumulateRightAxis(InputDevice device)
@@ -113,6 +126,18 @@ public class PCPlayerController : MonoBehaviour
             if (value.sqrMagnitude > rightStickInput.sqrMagnitude) rightStickInput = value;
         }
     }
+    void AccumulateLeftAxis(InputDevice device)
+    {
+        if (!device.isValid) return;
+        Vector2 value;
+        if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out value) ||
+            device.TryGetFeatureValue(CommonUsages.secondary2DAxis, out value))
+        {
+            leftStickDetected = true;
+            if (value.sqrMagnitude > leftStickInput.sqrMagnitude) leftStickInput = value;
+        }
+    }
+
     void TurnVR()
     {
         if (!enableVRTurning || !rightStickDetected || Time.timeScale <= 0f)
@@ -142,12 +167,27 @@ public class PCPlayerController : MonoBehaviour
     void OnDisable()
     {
         snapLatched = false; rightStickInput = Vector2.zero; rightStickDetected = false; vrActive = false;
-        rightDevices.Clear(); nextXRScan = 0f;
+        leftStickInput = Vector2.zero; leftStickDetected = false;
+        leftDevices.Clear(); rightDevices.Clear(); nextXRScan = 0f;
     }
 
     void Move()
     {
         if (controller == null) return;
+
+        if (vrActive)
+        {
+            Vector2 input = Vector2.zero;
+            if (enableVRMovement && leftStickDetected)
+            {
+                float magnitude = Mathf.Clamp01(leftStickInput.magnitude);
+                float deadzone = Mathf.Clamp(vrMoveDeadzone, .05f, .8f);
+                if (magnitude > deadzone)
+                    input = leftStickInput.normalized * Mathf.InverseLerp(deadzone, 1f, magnitude);
+            }
+            MoveCharacter(input, false);
+            return;
+        }
 
         float x = immediateMovementInput ? Input.GetAxisRaw("Horizontal") : Input.GetAxis("Horizontal");
         float z = immediateMovementInput ? Input.GetAxisRaw("Vertical") : Input.GetAxis("Vertical");
@@ -158,7 +198,16 @@ public class PCPlayerController : MonoBehaviour
     private void MoveCharacter(Vector2 input, bool running)
     {
         Vector3 move = transform.right * input.x + transform.forward * input.y;
-        float speed = running ? runSpeed : walkSpeed;
+        if (vrActive && cameraTransform != null)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up);
+            if (forward.sqrMagnitude < .0001f)
+                forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            forward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            move = right * input.x + forward * input.y;
+        }
+        float speed = vrActive ? vrMoveSpeed : (running ? runSpeed : walkSpeed);
 
         if (controller.isGrounded)
         {
