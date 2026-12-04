@@ -163,7 +163,15 @@ public sealed partial class Chapter2Controller
         Vector3 point = treeApproach.position + Vector3.up * .08f;
         if (player.IsVR) yield return Fade(1, .18f);
         player.Warp(point, sacredTree.position);
-        if (TryGetChopContact(out RaycastHit hit)) player.FocusOn(hit.point);
+        if (TryGetChopContact(out RaycastHit hit))
+        {
+            if (player.IsVR)
+            {
+                Vector3 outward = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
+                player.WarpViewToGround(hit.point + outward * .85f, sacredTree.position);
+            }
+            else player.FocusOn(hit.point);
+        }
         if (player.IsVR) yield return Fade(0, .25f);
         player.canLook = true; CameraBeat = "chopping";
     }

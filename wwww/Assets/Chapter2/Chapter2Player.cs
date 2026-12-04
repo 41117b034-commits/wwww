@@ -15,6 +15,8 @@ public sealed class Chapter2Player : MonoBehaviour
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
     public bool RightPrimaryPressed { get; private set; }
+    public bool LeftPrimaryPressed { get; private set; }
+    public Chapter2Exploration Exploration { private get; set; }
     public bool PrimaryPressed { get; private set; }
     public bool SecondaryPressed { get; private set; }
     public bool ActionPressed { get; private set; }
@@ -22,7 +24,7 @@ public sealed class Chapter2Player : MonoBehaviour
     CharacterController motor;
     Vector3 desktopEye;
     UnityEngine.XR.InputDevice head;
-    float trackedHeadY;
+    Vector3 trackedHead;
     bool hasHeadPosition;
     float pitch, gravity, nextSnap;
     bool previousTrigger, previousPrimary, previousSecondary;
@@ -49,6 +51,7 @@ public sealed class Chapter2Player : MonoBehaviour
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
         UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand).TryGetFeatureValue(CommonUsages.primaryButton, out previousPrimary);
+        UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).TryGetFeatureValue(CommonUsages.primaryButton, out previousSecondary);
     }
     void OnDisable()
     {
@@ -77,11 +80,12 @@ public sealed class Chapter2Player : MonoBehaviour
         right.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
         left.TryGetFeatureValue(CommonUsages.primaryButton, out bool secondary);
         RightPrimaryPressed = primary && !previousPrimary;
+        LeftPrimaryPressed = secondary && !previousSecondary;
         PrimaryPressed = Key(KeyControlName.One) || RightPrimaryPressed;
-        SecondaryPressed = Key(KeyControlName.Two) || (secondary && !previousSecondary);
+        SecondaryPressed = Key(KeyControlName.Two) || LeftPrimaryPressed;
         ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
         previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
-        HandRaised = hasHeadPosition && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > trackedHeadY + 0.1f;
+        HandRaised = hasHeadPosition && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > trackedHead.y + 0.1f;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)
         {
@@ -94,7 +98,9 @@ public sealed class Chapter2Player : MonoBehaviour
         if (Keyboard.current != null)
         {
             var k = Keyboard.current;
-            move = new Vector2((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0), (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
+            bool aSkips = Exploration && Exploration.Active && Exploration.allowSkipExploration;
+            bool moveLeft = k.leftArrowKey.isPressed || (k.aKey.isPressed && !aSkips);
+            move = new Vector2((k.dKey.isPressed?1:0)-(moveLeft?1:0), (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
         }
         if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) move += axis;
         if (IsVR && right.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 turn) && Mathf.Abs(turn.x) > 0.75f && Time.unscaledTime > nextSnap)
@@ -119,10 +125,25 @@ public sealed class Chapter2Player : MonoBehaviour
         if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
             !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
         // Floor poses already include the wearer's height. Device poses are offsets from the headset origin.
-        trackedHeadY = position.y;
+        trackedHead = position;
         hasHeadPosition = true;
         if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
         view.transform.localPosition = position;
+    }
+    public bool TryGetHandPose(XRNode node, out Pose pose)
+    {
+        pose = Pose.identity;
+        if (!hasHeadPosition) return false;
+        var hand = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+        if (!hand.isValid || (hand.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked))
+            return false;
+        bool hasState = hand.TryGetFeatureValue(CommonUsages.trackingState, out var state);
+        if ((hasState && (state & InputTrackingState.Position) == 0) ||
+            !hand.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return false;
+        pose.position = position + (view.transform.localPosition - trackedHead);
+        if ((!hasState || (state & InputTrackingState.Rotation) != 0) &&
+            hand.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation)) pose.rotation = rotation;
+        return true;
     }
     public void Move(Vector3 motion)
     {

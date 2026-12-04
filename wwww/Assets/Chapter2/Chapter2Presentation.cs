@@ -13,6 +13,28 @@ public sealed class Chapter2Presentation : MonoBehaviour
     public Image fade, meter, cursor;
     public RectTransform safeZone;
     bool inVR;
+    RectTransform statusArea;
+    Transform desktopParent;
+    int desktopSibling;
+    RenderMode desktopMode;
+    Vector2 desktopHeadingMax, desktopMeterMin;
+    public RectTransform StatusArea
+    {
+        get
+        {
+            if (statusArea) return statusArea;
+            var heading = chapter.rectTransform.parent;
+            statusArea = new GameObject("Chapter status", typeof(RectTransform)).GetComponent<RectTransform>();
+            statusArea.SetParent(canvas.transform, false);
+            statusArea.SetSiblingIndex(heading.GetSiblingIndex());
+            statusArea.anchorMin = Vector2.zero;
+            statusArea.anchorMax = Vector2.one;
+            statusArea.offsetMin = statusArea.offsetMax = Vector2.zero;
+            heading.SetParent(statusArea, false);
+            meterPanel.transform.SetParent(statusArea, false);
+            return statusArea;
+        }
+    }
     Text locationCaption;
     CanvasGroup locationCaptionGroup;
     void Awake(){GameDialogueOverlay.Ensure(canvas?canvas:GetComponent<Canvas>());}
@@ -35,12 +57,40 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         if (value == inVR) return;
         inVR = value;
+        var r = (RectTransform)canvas.transform;
+        var status = StatusArea;
+        var heading = (RectTransform)chapter.transform.parent;
+        var progress = (RectTransform)meterPanel.transform;
         if(value)
         {
+            desktopParent = r.parent;
+            desktopSibling = r.GetSiblingIndex();
+            desktopMode = canvas.renderMode;
             canvas.renderMode=RenderMode.WorldSpace;
-            var r=canvas.GetComponent<RectTransform>(); r.SetParent(view.transform,false);
+            r.SetParent(view.transform,false);
             r.sizeDelta=new Vector2(1600,900); r.localScale=Vector3.one*0.0023f; r.localPosition=new Vector3(0,0,2.7f); r.localRotation=Quaternion.identity;
+            // Keep status text in the binocular centre without shrinking its glyphs or the film.
+            status.anchorMin = new Vector2(.22f, .06f);
+            status.anchorMax = new Vector2(.78f, .84f);
+            desktopHeadingMax = heading.anchorMax;
+            desktopMeterMin = progress.anchorMin;
+            heading.anchorMax = new Vector2(.635f, desktopHeadingMax.y);
+            progress.anchorMin = new Vector2(.65f, desktopMeterMin.y);
         }
+        else
+        {
+            r.SetParent(desktopParent, false);
+            r.SetSiblingIndex(desktopSibling);
+            r.localScale = Vector3.one;
+            canvas.renderMode = desktopMode;
+            canvas.worldCamera = view;
+            status.anchorMin = Vector2.zero;
+            status.anchorMax = Vector2.one;
+            heading.anchorMax = desktopHeadingMax;
+            progress.anchorMin = desktopMeterMin;
+        }
+        status.offsetMin = status.offsetMax = Vector2.zero;
+        cursor.transform.parent.gameObject.SetActive(!inVR);
     }
     public void Line(string name, string text)
     {
@@ -55,7 +105,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     public void SetMeter(float phase,int hits)
     {
         int progress=Mathf.Clamp(hits*20,0,100);
-        meterLabel.text=$"砍伐完成度 {progress}%     有效砍伐 {hits} / 5";
+        meterLabel.text=inVR ? $"揮砍 {hits} / 5　{progress}%" : $"砍伐完成度 {progress}%     有效砍伐 {hits} / 5";
         meter.fillAmount=progress/100f;
         // This solid-color Image has no sprite, so Filled alone does not clip it.
         var bar=meter.rectTransform;

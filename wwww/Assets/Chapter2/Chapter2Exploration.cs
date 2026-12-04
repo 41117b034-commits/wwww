@@ -48,12 +48,13 @@ public sealed class Chapter2Exploration : MonoBehaviour
         client = GetComponent<Chapter2LocalDialogue>();
         if (!client) client = gameObject.AddComponent<Chapter2LocalDialogue>();
         var parent = chapter.ui.canvas.transform;
-        var timerBox = Box(parent, "Exploration timer", new Vector2(.77f, .89f), new Vector2(.98f, .965f), new Color(.025f, .04f, .035f, .86f));
+        var statusArea = chapter.ui.StatusArea;
+        var timerBox = Box(statusArea, "Exploration timer", new Vector2(.68f, .89f), new Vector2(.98f, .975f), new Color(.025f, .04f, .035f, .90f));
         timerBox.GetComponent<Image>().raycastTarget = false;
-        timer = Label(timerBox, "探索時間", 24, new Vector2(.04f, 0), new Vector2(.96f, 1), TextAnchor.MiddleCenter);
+        timer = Label(timerBox, "探索時間", 28, new Vector2(.04f, 0), new Vector2(.96f, 1), TextAnchor.MiddleCenter);
         timer.color = new Color(.93f, .83f, .6f);
-        skipExplorationButton = Button(parent, "Skip free exploration", new Vector2(.77f, .825f), new Vector2(.98f, .882f), out var skipText);
-        skipText.text = "結束自由探索  F"; skipText.fontSize = 23;
+        skipExplorationButton = Button(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), out var skipText);
+        skipText.text = "按 A 跳過自由探索"; skipText.fontSize = 26;
         skipExplorationButton.onClick.AddListener(SkipExploration);
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
         title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.79f, .98f), TextAnchor.MiddleLeft);
@@ -113,10 +114,12 @@ public sealed class Chapter2Exploration : MonoBehaviour
         TrackInputComposition();
         if (!Active || !panel) return;
         if (skipExplorationButton) skipExplorationButton.gameObject.SetActive(allowSkipExploration);
-        // F typed into a question or an IME must never skip the chapter's exploration.
-        if (allowSkipExploration && !current && !(input && input.isFocused) && !imeComposing &&
-           string.IsNullOrEmpty(Input.compositionString) && Time.frameCount > lastCompositionFrame + 1 &&
-           Keyboard.current?.fKey.wasPressedThisFrame == true)
+        // A controller press is unambiguous. Letters typed into a question stay in the input field.
+        var keyboard = Keyboard.current;
+        bool keyboardSkip = keyboard != null && !current && !input.isFocused && !imeComposing &&
+            string.IsNullOrEmpty(Input.compositionString) && Time.frameCount > lastCompositionFrame + 1 &&
+            (keyboard.aKey.wasPressedThisFrame || keyboard.fKey.wasPressedThisFrame);
+        if (allowSkipExploration && (chapter.player.RightPrimaryPressed || keyboardSkip))
         { SkipExploration(); return; }
         float remaining = RemainingSeconds;
         timer.text = remaining > 0 ? $"自由探索  {Mathf.CeilToInt(remaining) / 60:00}:{Mathf.CeilToInt(remaining) % 60:00}" : "探索結束，準備出發";
@@ -128,7 +131,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
             current.GetComponent<Chapter2Actor>().speaking = !WaitingForReply && LastReply != null && Time.unscaledTime < answerVisibleUntil;
             input.interactable = send.interactable = remaining > 0 && !WaitingForReply;
             status.text = remaining <= 0 ? "探索時間已結束，等這次回答結束後出發。" :
-                WaitingForReply ? "對方正在回應……  你可以按 Esc 離開。" : "Enter 送出；Esc 離開對話" + (allowSkipExploration ? "，再按 F 結束探索。" : "；可繼續追問。 ");
+                WaitingForReply ? "對方正在回應……  你可以按 Esc 離開。" : "Enter 送出，Esc 離開對話。";
             return;
         }
         Nearest = null; float best = interactionRadius;

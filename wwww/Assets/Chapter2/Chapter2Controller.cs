@@ -51,7 +51,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     public bool Completed => CurrentStage == Stage.Complete;
     public float TreeDistance => Vector3.ProjectOnPlane(player.transform.position - treeApproach.position, Vector3.up).magnitude;
     public bool ArrivedAtTree => TreeDistance < treeArrivalDistance;
-    public bool AtTree => TreeDistance <= interactionDistance;
+    public bool AtTree => CurrentStage == Stage.Chopping && player.IsVR
+        ? TryGetChopContact(out _) : TreeDistance <= interactionDistance;
     public Vector3 WorkerDestination(int index)
     {
         Vector3[] offsets = { new Vector3(-1.8f, 0, -2.1f), new Vector3(2.3f, 0, -2.4f), new Vector3(-2.9f, 0, -1.3f) };
@@ -63,6 +64,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     RenderTexture videoTexture;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     bool meetingShortcutUsed;
+    Chapter2Axe choppingAxe;
+    bool choppingInVR;
+    const string DesktopChopHint = "游標進入綠色區域時，按 E 或空白鍵落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
     UnityEngine.UI.Text openingControls;
 
@@ -115,6 +119,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (!exploration) exploration = GetComponent<Chapter2Exploration>();
         if (!exploration) exploration = gameObject.AddComponent<Chapter2Exploration>();
         exploration.chapter = this;
+        player.Exploration = exploration;
+        choppingAxe = axe.GetComponent<Chapter2Axe>();
         if (!forestEscort) forestEscort = GetComponent<Chapter2ForestEscort>();
         if (!forestEscort) forestEscort = gameObject.AddComponent<Chapter2ForestEscort>();
         forestEscort.Initialize(this);
@@ -139,21 +145,19 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         ui.ConfigureVR(player.IsVR);
         if ((!exploration || !exploration.ChatOpen) && Chapter2Player.Key(Chapter2Player.KeyControlName.P)) SkipToMeeting();
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
-        if (CurrentStage == Stage.TreeChoice || CurrentStage == Stage.Vote)
+        if (CurrentStage == Stage.TreeChoice)
         {
-            if (player.PrimaryPressed) SelectA();
-            else if (player.SecondaryPressed) SelectB();
+            if (player.LeftPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.One)) SelectA();
+            else if (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.Two)) SelectB();
         }
         if (CurrentStage == Stage.Vote)
         {
+            if (player.PrimaryPressed) SelectA();
+            else if (player.SecondaryPressed) SelectB();
             raisedFor = player.HandRaised ? raisedFor + Time.deltaTime : 0;
             if (raisedFor > 0.85f) SelectA();
         }
-        if (CurrentStage == Stage.Chopping)
-        {
-            ui.SetMeter(RhythmPhase, ValidCuts);
-            if (player.ActionPressed) TryChop();
-        }
+        if (CurrentStage == Stage.Chopping && canChop) UpdateChopping();
         if (CurrentStage == Stage.Complete && player.ActionPressed) ReturnToMenu();
     }
     public void SelectA() { Choose(0); }
@@ -200,21 +204,46 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     public bool TryChop()
     {
-        if (CurrentStage != Stage.Chopping || !canChop || Time.time < nextCut) return false;
-        var tool = axe.GetComponent<Chapter2Axe>();
+        if (player.IsVR || CurrentStage != Stage.Chopping || !canChop || Time.time < nextCut) return false;
+        var tool = choppingAxe;
         if (!tool || tool.IsSwinging) return false;
         if (!AtTree)
         { ui.hint.text = "靠近巨木前的斧痕，再進行砍伐。"; return false; }
         Vector3 direction = sacredTree.position + Vector3.up * 1.2f - player.view.transform.position;
         if (Vector3.Angle(player.view.transform.forward, direction) > 40)
-        { ui.hint.text = "面向巨木的樹幹，再按 E／右手扳機。"; return false; }
-        ui.hint.text = "游標進入綠色區域時，按 E／空白鍵／右手扳機。避免傷及木材。";
+        { ui.hint.text = "面向巨木的樹幹，再按 E 或空白鍵。"; return false; }
+        ui.hint.text = DesktopChopHint;
         if (!TryGetChopContact(out RaycastHit contact))
         { ui.hint.text = "再靠近樹幹正面的黃色位置，讓斧刃能碰到木頭。"; return false; }
         nextCut = Time.time + .85f;
         float phase = RhythmPhase;
         StartCoroutine(SwingAxe(tool, contact, phase >= .32f && phase <= .68f));
         return true;
+    }
+    void ShowChoppingInstructions()
+    {
+        choppingInVR = player.IsVR;
+        ui.Line("伐木", choppingInVR ? "用左手或右手朝巨木揮動手把，揮五次就能完成。" : "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
+        ui.hint.text = choppingInVR ? "" : DesktopChopHint;
+        ui.SetMeter(RhythmPhase, ValidCuts);
+    }
+    void UpdateChopping()
+    {
+        if (!choppingAxe || ValidCuts >= 5) return;
+        if (choppingInVR != player.IsVR) ShowChoppingInstructions();
+        if (!player.IsVR)
+        {
+            choppingAxe.RestoreDesktopGrip();
+            ui.SetMeter(RhythmPhase, ValidCuts);
+            if (player.ActionPressed && !choppingAxe.IsSwinging) TryChop();
+            return;
+        }
+        if (choppingAxe.IsSwinging || !choppingAxe.TrackHands(player)) return;
+        if (!TryGetChopContact(out var contact))
+        { ui.hint.text = "靠近巨木後再揮動手把。"; return; }
+        choppingAxe.TrackedImpact(contact);
+        ui.hint.text = "";
+        RecordCut(true);
     }
     IEnumerator Run()
     {
@@ -245,8 +274,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return Say(workers[0], "族人", "這棵巨木是我們的守護者……真的要砍下去嗎？", 0, officer);
         yield return FrameConfrontation();
         SetStage(Stage.TreeChoice); ui.objective.text = "面對聖地的抉擇";
-        ui.hint.text = "按 1／右手主按鈕，或按 2／左手主按鈕";
-        ui.Choices("你要如何回應伐木命令？", "1  保護巨樹", "2  砍伐巨樹"); readyToChoose = true;
+        ui.hint.text = player.IsVR ? "" : "也可按數字 1 選左邊，按 2 選右邊。";
+        ui.Choices("你要如何回應伐木命令？", "左手 X　保護巨樹", "右手 A　砍伐巨樹"); readyToChoose = true;
         while (TreeDecision < 0) yield return null;
         if (TreeDecision == 0) yield return Protect(); else yield return Fell();
         yield return Fade(1, 1.6f);
@@ -404,10 +433,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return RestoreChoppingView();
         SetStage(Stage.Chopping); canChop = true; player.canMove = true; axe.SetActive(true); chopStarted = Time.time;
         if (TryGetChopContact(out RaycastHit focus)) player.FocusOn(focus.point);
-        ui.Line("伐木", "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
-        ui.SetMeter(RhythmPhase, ValidCuts);
+        ShowChoppingInstructions();
         ui.objective.text = "對準樹幹，小心落斧"; ui.meterPanel.SetActive(true);
-        ui.hint.text = "游標進入綠色區域時，按 E／空白鍵／右手扳機。避免傷及木材。";
         while (ValidCuts < 5)
         {
             if (ConsecutiveFailedCuts >= 3)
@@ -417,11 +444,16 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 yield return Say(officer, "日本警察", "木材不能再受損！放慢動作，重新找準落點。", 4);
                 yield return RestoreChoppingView(); axe.SetActive(true);
                 Integrity = 100; ValidCuts = 0; ConsecutiveFailedCuts = 0; chopStarted = Time.time; canChop = true; player.canMove = true;
-                ui.SetMeter(RhythmPhase, ValidCuts); ui.meterPanel.SetActive(true);
+                ShowChoppingInstructions(); ui.meterPanel.SetActive(true);
             }
             yield return null;
         }
-        SetStage(Stage.Consequence); canChop = false; player.canMove = false; ui.meterPanel.SetActive(false); ui.hint.text = "";
+        canChop = false; player.canMove = false;
+        // Leave the full meter visible and the axe attached through the last impact.
+        float completedAt = Time.unscaledTime;
+        while (player.IsVR && Time.unscaledTime - completedAt < .65f)
+        { choppingAxe.TrackHands(player); yield return null; }
+        SetStage(Stage.Consequence); ui.meterPanel.SetActive(false); ui.hint.text = "";
         axe.SetActive(false); ui.objective.text = "巨木倒下";
         yield return FallingTreeWarning();
         foreach (var c in sacredTree.GetComponentsInChildren<Collider>()) c.enabled = false;
@@ -440,13 +472,24 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     IEnumerator SwingAxe(Chapter2Axe tool, RaycastHit contact, bool accurate)
     {
         player.canMove = false;
-        yield return tool.Swing(contact, () => {
-            if (accurate) { ValidCuts++; ConsecutiveFailedCuts = 0; ui.Line("伐木", "斧刃切進樹皮，木屑飛散。放穩斧頭，等待下一次時機。"); }
-            else { FailedCuts++; ConsecutiveFailedCuts++; Integrity = Mathf.Max(0, Integrity - 20); ui.Line("伐木", "落斧偏了，木材受到損傷。等游標進入綠色區域，再落斧。"); }
-            ui.SetMeter(RhythmPhase, ValidCuts);
-            if (chopAudio) effects.PlayOneShot(chopAudio, .7f);
-        });
+        yield return tool.Swing(contact, () => RecordCut(accurate));
         if (CurrentStage == Stage.Chopping && canChop) player.canMove = true;
+    }
+    void RecordCut(bool accurate)
+    {
+        if (accurate)
+        {
+            ValidCuts++; ConsecutiveFailedCuts = 0;
+            if (player.IsVR) ui.Line("", "");
+            else ui.Line("伐木", "斧刃切進樹皮，木屑飛散。放穩斧頭，等待下一次時機。");
+        }
+        else
+        {
+            FailedCuts++; ConsecutiveFailedCuts++; Integrity = Mathf.Max(0, Integrity - 20);
+            ui.Line("伐木", "落斧偏了，木材受到損傷。等游標進入綠色區域，再落斧。");
+        }
+        ui.SetMeter(RhythmPhase, ValidCuts);
+        if (chopAudio) effects.PlayOneShot(chopAudio, .7f);
     }
     IEnumerator Say(Chapter2Actor actor, string name, string words, float seconds = 0, Chapter2Actor listener = null)
     {
