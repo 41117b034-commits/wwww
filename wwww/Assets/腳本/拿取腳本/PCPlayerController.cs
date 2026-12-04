@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.XR;
+using System.Collections.Generic;
 
 public class PCPlayerController : MonoBehaviour
 {
@@ -12,6 +14,26 @@ public class PCPlayerController : MonoBehaviour
     public Transform cameraTransform;
     public float mouseSensitivity = 2f;
     [Range(0f, 89f)] public float maxLookDown = 80f;
+
+    public enum VRTurnMode { Smooth, Snap }
+    [Header("VR 右手搖桿轉向")]
+    public bool enableVRTurning = true;
+    public VRTurnMode vrTurnMode = VRTurnMode.Smooth;
+    [Tooltip("連續轉向速度，單位：度／秒。")]
+    [Range(15f, 180f)] public float vrTurnSpeed = 60f;
+    [Range(.05f, .8f)] public float vrTurnDeadzone = .2f;
+    [Range(10f, 90f)] public float vrSnapAngle = 30f;
+    public bool invertVRTurn;
+    [Header("VR 輸入狀態（執行時查看）")]
+    [SerializeField] private bool vrActive;
+    [SerializeField] private bool rightStickDetected;
+    [SerializeField] private Vector2 rightStickInput;
+    public bool VRActive => vrActive;
+    public bool RightStickDetected => rightStickDetected;
+    public Vector2 RightStickInput => rightStickInput;
+    readonly List<InputDevice> rightDevices = new List<InputDevice>();
+    float nextXRScan;
+    bool snapLatched;
 
     private CharacterController controller;
     private float verticalVelocity;
@@ -30,13 +52,18 @@ public class PCPlayerController : MonoBehaviour
             }
         }
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        ReadXRInput();
+        if (!vrActive)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
     }
 
     void Update()
     {
-        Look();
+        ReadXRInput();
+        if (vrActive) TurnVR(); else Look();
         Move();
 
         if (Input.GetKeyDown(KeyCode.Escape))
@@ -45,11 +72,77 @@ public class PCPlayerController : MonoBehaviour
             Cursor.visible = true;
         }
 
-        if (Input.GetMouseButtonDown(0))
+        if (!vrActive && Input.GetMouseButtonDown(0))
         {
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
         }
+    }
+
+    bool IsXRHeadActive()
+    {
+        return XRSettings.isDeviceActive || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
+    }
+    void ReadXRInput()
+    {
+        if (Time.unscaledTime >= nextXRScan)
+        {
+            nextXRScan = Time.unscaledTime + .5f;
+            InputDevices.GetDevicesWithCharacteristics(InputDeviceCharacteristics.Right | InputDeviceCharacteristics.Controller, rightDevices);
+        }
+        rightStickInput = Vector2.zero; rightStickDetected = false;
+        var nodeDevice = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        AccumulateRightAxis(nodeDevice);
+        foreach (var device in rightDevices)
+            if (device.isValid && device.deviceId != nodeDevice.deviceId) AccumulateRightAxis(device);
+        vrActive = IsXRHeadActive() || rightStickDetected;
+        if (!vrActive || !rightStickDetected) snapLatched = false;
+    }
+    void AccumulateRightAxis(InputDevice device)
+    {
+        if (!device.isValid) return;
+        Vector2 value;
+        if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out value))
+        {
+            rightStickDetected = true;
+            if (value.sqrMagnitude > rightStickInput.sqrMagnitude) rightStickInput = value;
+        }
+        if (device.TryGetFeatureValue(CommonUsages.secondary2DAxis, out value))
+        {
+            rightStickDetected = true;
+            if (value.sqrMagnitude > rightStickInput.sqrMagnitude) rightStickInput = value;
+        }
+    }
+    void TurnVR()
+    {
+        if (!enableVRTurning || !rightStickDetected || Time.timeScale <= 0f)
+        { snapLatched = false; return; }
+        float x = Mathf.Clamp(rightStickInput.x, -1f, 1f);
+        if (invertVRTurn) x = -x;
+        float deadzone = Mathf.Clamp(vrTurnDeadzone, .05f, .8f);
+        if (Mathf.Abs(x) <= deadzone) { snapLatched = false; return; }
+        if (vrTurnMode == VRTurnMode.Snap)
+        {
+            if (!snapLatched && Mathf.Abs(x) >= Mathf.Max(.65f, deadzone))
+            { RotateVR(Mathf.Sign(x) * Mathf.Clamp(vrSnapAngle, 10f, 90f)); snapLatched = true; }
+        }
+        else
+        {
+            float amount = Mathf.InverseLerp(deadzone, 1f, Mathf.Abs(x)) * Mathf.Sign(x);
+            RotateVR(amount * Mathf.Clamp(vrTurnSpeed, 15f, 180f) * Time.deltaTime);
+        }
+    }
+    void RotateVR(float degrees)
+    {
+        // Turn the origin about the head without writing the tracked camera rotation.
+        if (cameraTransform && cameraTransform.IsChildOf(transform))
+            transform.RotateAround(cameraTransform.position, Vector3.up, degrees);
+        else transform.Rotate(Vector3.up, degrees, Space.World);
+    }
+    void OnDisable()
+    {
+        snapLatched = false; rightStickInput = Vector2.zero; rightStickDetected = false; vrActive = false;
+        rightDevices.Clear(); nextXRScan = 0f;
     }
 
     void Move()
@@ -99,7 +192,7 @@ public class PCPlayerController : MonoBehaviour
 
     public void SetInitialLookAt(Vector3 worldPoint)
     {
-        if (!cameraTransform) return;
+        if (!cameraTransform || IsXRHeadActive()) return;
         Vector3 direction = worldPoint - cameraTransform.position;
         if (cameraTransform.parent)
             direction = cameraTransform.parent.InverseTransformDirection(direction);
