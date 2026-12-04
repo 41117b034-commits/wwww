@@ -21,6 +21,7 @@ public partial class Chapter1PerformanceController
     private Vector2 objectiveLayoutSize;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
+    private Canvas wineWorldHint, foodWorldHint;
 
 
     private void PrepareChapterPresentation()
@@ -328,8 +329,9 @@ public partial class Chapter1PerformanceController
         bool carrying = carriedWeddingItem != WeddingCarryItem.None;
         PlaceWeddingDirection(weddingDirection, target, label, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight);
         PlaceWeddingDirection(foodDirection, food, "食物", pickupLocationMarkerHeight);
-        UpdateActionBadge(wineActionBadge, weddingDirection, target, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight, carrying || label == "酒");
-        UpdateActionBadge(foodActionBadge, foodDirection, food, pickupLocationMarkerHeight, true);
+        UpdateActionBadge(wineActionBadge, weddingDirection, target, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight, carrying || label == "酒", label);
+        UpdateActionBadge(foodActionBadge, foodDirection, food, pickupLocationMarkerHeight, true, "食物");
+        if (chapterCanvas.renderMode == RenderMode.WorldSpace) return;
         if (!weddingDirection.gameObject.activeSelf || !foodDirection.gameObject.activeSelf) return;
         RectTransform foodRect = foodDirection.rectTransform;
         Vector2 canvasSize = ((RectTransform)chapterCanvas.transform).rect.size;
@@ -385,17 +387,72 @@ public partial class Chapter1PerformanceController
         return (point - (start + t * delta)).sqrMagnitude <= 16f;
     }
 
-    private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable)
+    private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable, string label)
     {
         if (!badge) return;
+        bool vr = chapterCanvas.renderMode == RenderMode.WorldSpace;
+        if (vr)
+        {
+            badge.gameObject.SetActive(false);
+            caption.gameObject.SetActive(false);
+            if (badge == wineActionBadge)
+                UpdateWorldHint(ref wineWorldHint, target, height, actionable, label);
+            else
+                UpdateWorldHint(ref foodWorldHint, target, height, actionable, label);
+            return;
+        }
+        if (wineWorldHint) wineWorldHint.gameObject.SetActive(false);
+        if (foodWorldHint) foodWorldHint.gameObject.SetActive(false);
         bool show = actionable && target && chapterViewCamera && caption.gameObject.activeSelf;
         if (show)
         {
             Vector3 point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
-            // Do not show a button on the off-screen navigation arrows.
             show = point.z > 0f && Mathf.Abs(point.x - .5f) <= .43f && Mathf.Abs(point.y - .5f) <= .22f;
         }
         if (badge.gameObject.activeSelf != show) badge.gameObject.SetActive(show);
+    }
+
+    private void UpdateWorldHint(ref Canvas hint, Transform target, float height, bool actionable, string label)
+    {
+        if (!target || !chapterViewCamera)
+        {
+            if (hint) hint.gameObject.SetActive(false);
+            return;
+        }
+        if (!hint)
+        {
+            var root = new GameObject("WeddingWorldHint", typeof(RectTransform), typeof(Canvas));
+            hint = root.GetComponent<Canvas>();
+            hint.renderMode = RenderMode.WorldSpace;
+            root.transform.SetParent(transform, false);
+            var rect = (RectTransform)root.transform;
+            rect.sizeDelta = new Vector2(160f, 110f);
+            var icon = new GameObject("A", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            icon.transform.SetParent(rect, false);
+            icon.sprite = actionBadgeSprite;
+            icon.raycastTarget = false;
+            icon.rectTransform.sizeDelta = new Vector2(64f, 64f);
+            icon.rectTransform.anchoredPosition = new Vector2(0f, 22f);
+            var text = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
+            text.transform.SetParent(rect, false);
+            text.font = chapterObjective.font;
+            text.fontSize = 30;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            text.rectTransform.sizeDelta = new Vector2(160f, 44f);
+            text.rectTransform.anchoredPosition = new Vector2(0f, -32f);
+            text.GetComponent<Outline>().effectColor = Color.black;
+        }
+        hint.worldCamera = chapterViewCamera;
+        hint.gameObject.SetActive(true);
+        // Anchor to the actual world target; only the orientation faces the viewer.
+        hint.transform.position = target.position + Vector3.up * height;
+        hint.transform.rotation = chapterViewCamera.transform.rotation;
+        Vector3 scale = transform.lossyScale;
+        hint.transform.localScale = new Vector3(.004f / Mathf.Max(.0001f, Mathf.Abs(scale.x)), .004f / Mathf.Max(.0001f, Mathf.Abs(scale.y)), .004f / Mathf.Max(.0001f, Mathf.Abs(scale.z)));
+        hint.transform.Find("A").gameObject.SetActive(actionable);
+        hint.transform.Find("Label").GetComponent<Text>().text = label;
     }
 
     private void PlaceWeddingDirection(Text caption, Transform target, string label, float height)
