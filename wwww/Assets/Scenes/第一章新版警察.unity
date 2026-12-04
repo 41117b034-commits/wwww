@@ -12125,7 +12125,7 @@ MonoBehaviour:
   rightStickDetected: 0
   rightStickInput: {x: 0, y: 0}
   enableVRMovement: 1
-  vrMoveSpeed: 2
+  vrMoveSpeed: 5
   vrMoveDeadzone: 0.2
   leftStickDetected: 0
   leftStickInput: {x: 0, y: 0}
