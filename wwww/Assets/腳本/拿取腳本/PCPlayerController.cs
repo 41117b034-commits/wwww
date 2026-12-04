@@ -94,7 +94,7 @@ public class PCPlayerController : MonoBehaviour
         var nodeDevice = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         AccumulateRightAxis(nodeDevice);
         foreach (var device in rightDevices)
-            if (device.isValid && device.deviceId != nodeDevice.deviceId) AccumulateRightAxis(device);
+            if (device.isValid && !device.Equals(nodeDevice)) AccumulateRightAxis(device);
         vrActive = IsXRHeadActive() || rightStickDetected;
         if (!vrActive || !rightStickDetected) snapLatched = false;
     }
