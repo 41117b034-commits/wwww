@@ -21,7 +21,7 @@ public partial class Chapter1PerformanceController
     private Vector2 objectiveLayoutSize;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
-    private Canvas wineWorldHint, foodWorldHint;
+    private SpriteRenderer wineWorldHint, foodWorldHint;
 
 
     private void PrepareChapterPresentation()
@@ -125,7 +125,9 @@ public partial class Chapter1PerformanceController
     private void UpdateChapterPresentation()
     {
         if (!chapterCanvas) return;
-        ConfigureChapterCanvas(InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid);
+        bool xrActive = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
+        if (xrActive && Camera.main) chapterViewCamera = Camera.main;
+        ConfigureChapterCanvas(xrActive);
         LayoutChapterObjective();
         bool visible = !openingStoryPlaying && !chapterCompleted
             && !(weddingElder && (interactionAnimationRunning || physicalDeliveryAnimating))
@@ -390,69 +392,48 @@ public partial class Chapter1PerformanceController
     private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable, string label)
     {
         if (!badge) return;
-        bool vr = chapterCanvas.renderMode == RenderMode.WorldSpace;
-        if (vr)
-        {
-            badge.gameObject.SetActive(false);
+        badge.gameObject.SetActive(false);
+        if (chapterCanvas.renderMode == RenderMode.WorldSpace)
             caption.gameObject.SetActive(false);
-            if (badge == wineActionBadge)
-                UpdateWorldHint(ref wineWorldHint, target, height, actionable, label);
-            else
-                UpdateWorldHint(ref foodWorldHint, target, height, actionable, label);
-            return;
-        }
-        if (wineWorldHint) wineWorldHint.gameObject.SetActive(false);
-        if (foodWorldHint) foodWorldHint.gameObject.SetActive(false);
-        bool show = actionable && target && chapterViewCamera && caption.gameObject.activeSelf;
-        if (show)
-        {
-            Vector3 point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
-            show = point.z > 0f && Mathf.Abs(point.x - .5f) <= .43f && Mathf.Abs(point.y - .5f) <= .22f;
-        }
-        if (badge.gameObject.activeSelf != show) badge.gameObject.SetActive(show);
+        if (badge == wineActionBadge)
+            UpdateWorldHint(ref wineWorldHint, target, height, actionable, label);
+        else
+            UpdateWorldHint(ref foodWorldHint, target, height, actionable, label);
     }
 
-    private void UpdateWorldHint(ref Canvas hint, Transform target, float height, bool actionable, string label)
+    private void UpdateWorldHint(ref SpriteRenderer hint, Transform target, float height, bool actionable, string label)
     {
-        if (!target || !chapterViewCamera)
+        if (!target || !chapterViewCamera || !actionable)
         {
             if (hint) hint.gameObject.SetActive(false);
             return;
         }
         if (!hint)
         {
-            var root = new GameObject("WeddingWorldHint", typeof(RectTransform), typeof(Canvas));
-            hint = root.GetComponent<Canvas>();
-            hint.renderMode = RenderMode.WorldSpace;
-            root.transform.SetParent(transform, false);
-            var rect = (RectTransform)root.transform;
-            rect.sizeDelta = new Vector2(160f, 110f);
-            var icon = new GameObject("A", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            icon.transform.SetParent(rect, false);
-            icon.sprite = actionBadgeSprite;
-            icon.raycastTarget = false;
-            icon.rectTransform.sizeDelta = new Vector2(64f, 64f);
-            icon.rectTransform.anchoredPosition = new Vector2(0f, 22f);
-            var text = new GameObject("Label", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
-            text.transform.SetParent(rect, false);
-            text.font = chapterObjective.font;
-            text.fontSize = 30;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            text.rectTransform.sizeDelta = new Vector2(160f, 44f);
-            text.rectTransform.anchoredPosition = new Vector2(0f, -32f);
-            text.GetComponent<Outline>().effectColor = Color.black;
+            var root = new GameObject("WeddingWorldAButton", typeof(SpriteRenderer));
+            root.transform.SetParent(transform, true);
+            hint = root.GetComponent<SpriteRenderer>();
+            hint.sprite = actionBadgeSprite;
+            hint.sortingOrder = 100;
         }
-        hint.worldCamera = chapterViewCamera;
+        // Use a layer visible to the XR camera, preferring Default.
+        int mask = chapterViewCamera.cullingMask;
+        int layer = 0;
+        if ((mask & 1) == 0)
+        {
+            layer = chapterCanvas.gameObject.layer;
+            if ((mask & (1 << layer)) == 0)
+                for (int i = 0; i < 32; i++)
+                    if ((mask & (1 << i)) != 0) { layer = i; break; }
+        }
+        hint.gameObject.layer = layer;
         hint.gameObject.SetActive(true);
-        // Anchor to the actual world target; only the orientation faces the viewer.
-        hint.transform.position = target.position + Vector3.up * height;
+        // Raise the icon above the existing beacon, avoiding overlap.
+        hint.transform.position = target.position + Vector3.up * (height + .45f);
         hint.transform.rotation = chapterViewCamera.transform.rotation;
+        float size = .40f / Mathf.Max(.001f, hint.sprite.bounds.size.x);
         Vector3 scale = transform.lossyScale;
-        hint.transform.localScale = new Vector3(.004f / Mathf.Max(.0001f, Mathf.Abs(scale.x)), .004f / Mathf.Max(.0001f, Mathf.Abs(scale.y)), .004f / Mathf.Max(.0001f, Mathf.Abs(scale.z)));
-        hint.transform.Find("A").gameObject.SetActive(actionable);
-        hint.transform.Find("Label").GetComponent<Text>().text = label;
+        hint.transform.localScale = new Vector3(size / Mathf.Max(.0001f, Mathf.Abs(scale.x)), size / Mathf.Max(.0001f, Mathf.Abs(scale.y)), size / Mathf.Max(.0001f, Mathf.Abs(scale.z)));
     }
 
     private void PlaceWeddingDirection(Text caption, Transform target, string label, float height)
