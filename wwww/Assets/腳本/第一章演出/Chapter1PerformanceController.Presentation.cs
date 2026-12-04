@@ -17,6 +17,8 @@ public partial class Chapter1PerformanceController
     private Text danceJoinLabel;
     private WeddingAction displayedAction;
     private float nextActionCheck;
+    private bool objectiveLayoutReady, objectiveLayoutVR;
+    private Vector2 objectiveLayoutSize;
 
     private void PrepareChapterPresentation()
     {
@@ -115,6 +117,7 @@ public partial class Chapter1PerformanceController
     {
         if (!chapterCanvas) return;
         ConfigureChapterCanvas(InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid);
+        LayoutChapterObjective();
         bool visible = !openingStoryPlaying && !chapterCompleted
             && !(weddingElder && (interactionAnimationRunning || physicalDeliveryAnimating))
             && (waitingForChoice || (!(cinematicStoryPlaying && hideGameplayHudDuringCinematic)
@@ -129,8 +132,7 @@ public partial class Chapter1PerformanceController
         bool exploring = visible && IsFreeExplorationActive();
         bool canJoin = exploring && CanUseDanceInteraction();
         if (danceJoinButton.gameObject.activeSelf != canJoin) danceJoinButton.gameObject.SetActive(canJoin);
-        if (canJoin) danceJoinLabel.text = chapterCanvas.renderMode == RenderMode.WorldSpace
-            ? "加入舞蹈　［A］" : "加入舞蹈　［E／A／左鍵］";
+        if (canJoin) danceJoinLabel.text = "加入舞蹈　［A］";
         bool introducing = !policeSequenceStarted && ((openingStoryPlaying && (!fadeCanvas || fadeCanvas.alpha < .15f))
             || (exploring && Time.time < greetingUntil && !WeddingActionPlaying));
         UpdateWeddingName(groomName, groomPose, introducing);
@@ -166,6 +168,80 @@ public partial class Chapter1PerformanceController
         rect.localPosition = Vector3.forward * 2.3f;
     }
 
+    // Keep the mission in the comfortable central region of the VR view.
+    private void LayoutChapterObjective()
+    {
+        if (!chapterObjective || !chapterCanvas) return;
+        RectTransform panel = chapterObjective.transform.parent as RectTransform;
+        if (!panel || panel == chapterCanvas.transform) return;
+        RectTransform parent = panel.parent as RectTransform;
+        if (!parent) return;
+
+        float width = parent.rect.width;
+        float height = parent.rect.height;
+        if (width <= 0f || height <= 0f) return;
+
+        bool vr = chapterCanvas.renderMode == RenderMode.WorldSpace;
+        Vector2 size = new Vector2(width, height);
+        if (objectiveLayoutReady && objectiveLayoutSize == size && objectiveLayoutVR == vr) return;
+        objectiveLayoutReady = true;
+        objectiveLayoutSize = size;
+        objectiveLayoutVR = vr;
+        float unit = Mathf.Min(width / 1600f, height / 900f);
+        panel.anchorMin = panel.anchorMax = new Vector2(.5f, vr ? .76f : .84f);
+        panel.pivot = new Vector2(.5f, .5f);
+        panel.anchoredPosition = Vector2.zero;
+        panel.localScale = Vector3.one;
+        panel.sizeDelta = new Vector2(920f, 150f) * unit;
+
+        Image background = panel.GetComponent<Image>();
+        if (!background) background = panel.gameObject.AddComponent<Image>();
+        background.color = new Color(.035f, .025f, .015f, .88f);
+        background.raycastTarget = false;
+
+        Text[] labels = panel.GetComponentsInChildren<Text>(true);
+        Text title = null;
+        foreach (Text label in labels)
+        {
+            if (label != chapterObjective && label.transform.parent == panel)
+            {
+                title = label;
+                break;
+            }
+        }
+
+        if (title)
+        {
+            LayoutObjectiveLabel(title, .66f, .96f, 32f, unit);
+            title.color = new Color(1f, .87f, .59f);
+        }
+        LayoutObjectiveLabel(chapterObjective, .04f, title ? .66f : .96f, 44f, unit);
+        chapterObjective.color = Color.white;
+    }
+
+    private static void LayoutObjectiveLabel(Text label, float bottom, float top, float fontSize, float unit)
+    {
+        RectTransform rect = label.rectTransform;
+        rect.anchorMin = new Vector2(.035f, bottom);
+        rect.anchorMax = new Vector2(.965f, top);
+        rect.pivot = new Vector2(.5f, .5f);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        rect.localScale = Vector3.one;
+        label.alignment = TextAnchor.MiddleCenter;
+        label.fontStyle = FontStyle.Bold;
+        label.fontSize = Mathf.Max(1, Mathf.RoundToInt(fontSize * unit));
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = Mathf.Max(1, Mathf.RoundToInt(28f * unit));
+        label.resizeTextMaxSize = label.fontSize;
+        label.horizontalOverflow = HorizontalWrapMode.Wrap;
+        label.verticalOverflow = VerticalWrapMode.Truncate;
+        label.raycastTarget = false;
+        Outline outline = label.GetComponent<Outline>();
+        if (!outline) outline = label.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0f, 0f, 0f, .9f);
+        outline.effectDistance = Vector2.one * Mathf.Max(1f, 1.5f * unit);
+    }
+
     private void RefreshChapterObjective()
     {
         if (chapterObjective && chapterObjective.transform.parent.gameObject.activeSelf)
@@ -183,7 +259,7 @@ public partial class Chapter1PerformanceController
         if (weddingElder)
         {
             displayedAction = NearbyWeddingAction();
-            string press = chapterCanvas.renderMode == RenderMode.WorldSpace ? "按手把 A " : "按 E／手把 A ";
+            string press = "按手把 A ";
             switch (displayedAction)
             {
                 case WeddingAction.TakeWine: return press + (FirstCupPending ? "拿起第一杯酒" : "拿酒");
@@ -194,7 +270,7 @@ public partial class Chapter1PerformanceController
             }
             if (carriedWeddingItem != WeddingCarryItem.None)
             {
-                string putBack = chapterCanvas.renderMode == RenderMode.WorldSpace ? "（B 放回）" : "（Q 放回）";
+                string putBack = "（手把 B 放回）";
                 bool carryingWine = carriedWeddingItem == WeddingCarryItem.Wine;
                 string name = WeddingReceiverLabel(GetDesignatedPhysicalDeliveryTarget(carryingWine), carryingWine);
                 if (!carryingWine) return $"把烤魚送給{name} {sharedFoodCount}/{food}" + putBack;
