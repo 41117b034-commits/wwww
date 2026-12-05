@@ -7,7 +7,7 @@ public sealed class Chapter2Dictation
 {
     public bool Listening { get; private set; }
     public string Partial { get; private set; } = "";
-    string idleHint = "可用鍵盤打字，或按右手 B 開啟語音。";
+    string idleHint = "按右手 B 開啟語音。";
     public string Hint => Listening
         ? (string.IsNullOrEmpty(Partial) ? "正在聆聽，請說出問題。右手 B 暫停語音。" : "聽到：" + Partial)
         : idleHint;
@@ -18,7 +18,7 @@ public sealed class Chapter2Dictation
     public void Start(Action<string> append)
     {
         Stop();
-        idleHint = "語音目前無法使用，可用鍵盤打字。右手 B 可重試。";
+        idleHint = "語音目前無法使用。按右手 B 重試。";
 #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         try
         {
@@ -41,20 +41,20 @@ public sealed class Chapter2Dictation
                 Listening = false;
                 Partial = "";
                 if (cause == DictationCompletionCause.TimeoutExceeded || cause == DictationCompletionCause.Complete)
-                    idleHint = "語音已暫停。右手 B 再說一次，或用鍵盤打字。";
+                    idleHint = "語音已暫停。按右手 B 再說一次。";
             };
             Listening = true;
             session.Start();
             if (session.Status == SpeechSystemStatus.Failed) Stop();
         }
-        catch (Exception) { Stop(); idleHint = "語音目前無法使用，可用鍵盤打字。右手 B 可重試。"; }
+        catch (Exception) { Stop(); idleHint = "語音目前無法使用。按右手 B 重試。"; }
 #endif
     }
 
     public void Pause()
     {
         Stop();
-        idleHint = "語音已暫停。右手 B 繼續，或用鍵盤打字。";
+        idleHint = "語音已暫停。按右手 B 繼續。";
     }
 
     public void Stop()

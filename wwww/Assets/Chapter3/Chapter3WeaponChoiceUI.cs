@@ -10,8 +10,8 @@ public sealed class Chapter3WeaponChoiceUI : MonoBehaviour
         var r=Panel(ui.canvas.transform,"選擇襯手的武器",new Vector2(.16f,.32f),new Vector2(.84f,.64f),new Color(.025f,.04f,.035f,.95f));
         var choice=r.gameObject.AddComponent<Chapter3WeaponChoiceUI>();
         Label(r,"選一把襯手的武器（只能持有一種）",ui.subtitle.font,31,new Vector2(.05f,.66f),new Vector2(.95f,.95f));
-        choice.knife=Button(r,"1 / X　獵刀",ui.subtitle.font,new Vector2(.045f,.13f),new Vector2(.48f,.58f));
-        choice.rifle=Button(r,"2 / A　村田十八年式步槍",ui.subtitle.font,new Vector2(.52f,.13f),new Vector2(.955f,.58f));
+        choice.knife=Button(r,"左手 X　獵刀",ui.subtitle.font,new Vector2(.045f,.13f),new Vector2(.48f,.58f));
+        choice.rifle=Button(r,"右手 A　村田十八年式步槍",ui.subtitle.font,new Vector2(.52f,.13f),new Vector2(.955f,.58f));
         choice.gameObject.SetActive(false);return choice;
     }
     static RectTransform Panel(Transform parent,string name,Vector2 min,Vector2 max,Color color)

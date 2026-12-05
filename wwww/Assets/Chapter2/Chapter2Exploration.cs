@@ -56,14 +56,14 @@ public sealed class Chapter2Exploration : MonoBehaviour
         timer = Label(timerBox, "探索時間", 28, new Vector2(.04f, 0), new Vector2(.96f, 1), TextAnchor.MiddleCenter);
         timer.color = new Color(.93f, .83f, .6f);
         skipExplorationButton = Button(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), out skipLabel);
-        skipLabel.text = "按 A 跳過自由探索"; skipLabel.fontSize = 26;
+        skipLabel.text = "跳過自由探索"; skipLabel.fontSize = 26;
         skipLabel.resizeTextForBestFit = true; skipLabel.resizeTextMinSize = 18; skipLabel.resizeTextMaxSize = 26;
         skipExplorationButton.onClick.AddListener(SkipExploration);
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
         title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.965f, .98f), TextAnchor.MiddleLeft);
         title.color = new Color(.91f, .79f, .51f);
         close = Button(panel.transform, "Leave conversation", new Vector2(.035f, .025f), new Vector2(.48f, .16f), out closeLabel);
-        closeLabel.text = "離開  Esc"; closeLabel.fontSize = 23; close.onClick.AddListener(CloseChat);
+        closeLabel.text = "離開"; closeLabel.fontSize = 23; close.onClick.AddListener(CloseChat);
         var viewport = Box(panel.transform, "Conversation history", new Vector2(.035f, .43f), new Vector2(.965f, .85f), new Color(.01f, .02f, .016f, .55f));
         viewport.gameObject.AddComponent<RectMask2D>();
         scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.horizontal = false; scroll.scrollSensitivity = 28;
@@ -146,7 +146,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
             }
             if (player.RightPrimaryPressed && send.interactable) SubmitFromInput(DraftQuestion());
             status.text = remaining <= 0 ? "探索時間已結束，等回應後出發。" :
-                WaitingForReply ? "對方正在回應……" : player.IsVR ? (useDictationInVR ? dictation.Hint : "可用鍵盤輸入問題。") : "Enter 送出，Esc 離開對話。";
+                WaitingForReply ? "對方正在回應……" : player.IsVR && useDictationInVR ? dictation.Hint : "輸入問題後選擇「送出」。";
             return;
         }
         Nearest = null; float best = interactionRadius;
@@ -168,7 +168,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
         if (player.IsVR && !Nearest) Nearest = nearby;
         if (player.IsVR)
             skipLabel.text = (Nearest ? "右手 B 跳過探索" : "右手 A 跳過探索") + "\n長按左手 Y 直達夜間會議";
-        else skipLabel.text = "按 A 跳過自由探索";
+        else skipLabel.text = "跳過自由探索";
         if (Nearest && (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.E) || (player.IsVR && player.ActionPressed)))
             TryOpen(Nearest);
         else if (allowSkipExploration && player.RightPrimaryPressed)
@@ -252,8 +252,8 @@ public sealed class Chapter2Exploration : MonoBehaviour
         var rect = (RectTransform)panel.transform;
         rect.anchorMin = vr ? new Vector2(.17f,.22f) : new Vector2(.10f,.025f);
         rect.anchorMax = vr ? new Vector2(.83f,.76f) : new Vector2(.90f,.46f);
-        closeLabel.text = vr ? "左手 X　離開" : "離開　Esc";
-        sendLabel.text = vr ? "右手 A　送出" : "送出　Enter";
+        closeLabel.text = vr ? "左手 X　離開" : "離開";
+        sendLabel.text = vr ? "右手 A　送出" : "送出";
         input.interactable = true; input.ActivateInputField();
         if (vr && useDictationInVR) StartDictation();
         return true;

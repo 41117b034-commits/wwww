@@ -121,8 +121,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             if(near&&player.ActionPressed)weapons.Refill();
             string warning=Enemies.Exists(e=>e&&!e.Defeated&&e.Telegraphing)?"警察正在瞄準，移到岩石或木箱後！":"利用掩體接近敵人";
             combatText.text=weapons.Reloading?"單發裝填  "+Mathf.CeilToInt(weapons.ReloadProgress*100)+"%":!string.IsNullOrEmpty(weapons.Feedback)?weapons.Feedback:progress+"\n"+warning;
-            string movement=player.IsVR?"左搖桿移動 · ":"WASD 移動 · ";
-            ui.hint.text=(near?(player.IsVR?"右手扳機補充備彈 · ":"E 補充備彈   ｜   "):movement)+weapons.Controls;
+            string movement=player.IsVR?"左搖桿移動 · ":"";
+            ui.hint.text=(near?(player.IsVR?"右手扳機補充備彈 · ":"補充備彈 · "):movement)+weapons.Controls;
             if(DefeatedCount==enemyTemplates.Length&&!clearedRoutine){clearedRoutine=true;StartCoroutine(ClearEncounter());}
         }
         hurtOverlay.color=new Color(.6f,.025f,.01f,Mathf.Clamp01(1-(Time.time-hurtAt)/.7f)*.32f);
@@ -165,7 +165,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         title.text="你在戰鬥中陣亡了";
         body.text="前往學校的途中，你在山路上中彈倒下。\n你的故事到此結束。";
         ui.replay.gameObject.SetActive(false);
-        ui.menu.GetComponentInChildren<Text>().text=player.IsVR?"右手 A　返回章節選單":"返回章節選單　Enter";
+        ui.menu.GetComponentInChildren<Text>().text=player.IsVR?"右手 A　返回章節選單":"返回章節選單";
         ui.menu.gameObject.SetActive(true);ui.menu.interactable=false;
         var exitRect=(RectTransform)ui.menu.transform;
         exitRect.anchorMin=new Vector2(.24f,.09f);exitRect.anchorMax=new Vector2(.76f,.25f);
@@ -225,7 +225,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             // Separate stop/restart distances prevent repeated turns while the
             // player hovers near the waiting boundary. Both companions pause.
             EscortWaiting=gap>(EscortWaiting?4.6f:5.5f);
-            ui.hint.text=EscortWaiting?"巴萬與比胡在前方等你，走近後繼續。":"跟上巴萬 · WASD 移動 · 按住滑鼠右鍵環視";
+            ui.hint.text=EscortWaiting?"巴萬與比胡在前方等你，走近後繼續。":"跟上巴萬";
             if(!EscortWaiting)
             {
                 leaderMotor.Move(bawan,exitPoint.position,Chapter3Player.WalkSpeed);

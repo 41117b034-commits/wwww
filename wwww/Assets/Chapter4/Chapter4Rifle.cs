@@ -73,7 +73,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
     public bool Fire()
     {
         if (!Ready) return false;
-        if (!Loaded) { Notice(Reserve > 0 ? "空膛・按 R 裝填" : "彈藥用盡・到備彈木箱按 E 補充"); return false; }
+        if (!Loaded) { Notice(Reserve > 0 ? "空膛・請裝填" : "彈藥用盡・到備彈木箱補充"); return false; }
         UpdateAim(); Loaded = false; Shots++; recoil = .24f; busy = .42f;
         audioSource.PlayOneShot(shotClip, .65f);
         Notice(owner.ResolveShot(AimRay), 2.2f);
@@ -87,7 +87,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
     public bool Refill()
     {
         if (!owner || owner.Frozen || Reserve >= 10) return false;
-        Reserve = 10; Notice("已補充備彈・空膛時按 R 裝填", 3); return true;
+        Reserve = 10; Notice("已補充備彈・空膛時可裝填", 3); return true;
     }
     public void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackClock = seconds; }
     void LateUpdate()

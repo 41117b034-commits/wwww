@@ -10,7 +10,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
     public string Greeting { get; private set; }
     public bool Visible => gameObject.activeSelf;
     RectTransform rect, canvasRect;
-    Text words;
+    Text words, replyLabel;
     Chapter2Exploration owner;
     Chapter2Actor actor;
     float nextGreeting;
@@ -68,15 +68,15 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
         name.color = new Color(.78f,.73f,.56f);
         bubble.words = bubble.Label("", 28, new Vector2(.07f,.30f),new Vector2(.93f,.76f));
         bubble.words.horizontalOverflow = HorizontalWrapMode.Wrap;
-        var reply = new GameObject("Reply E",typeof(RectTransform),typeof(Image),typeof(Button));
+        var reply = new GameObject("Reply",typeof(RectTransform),typeof(Image),typeof(Button));
         var r = reply.GetComponent<RectTransform>(); r.SetParent(bubble.rect,false);
-        r.anchorMin=new Vector2(.62f,.06f);r.anchorMax=new Vector2(.94f,.25f);r.offsetMin=r.offsetMax=Vector2.zero;
+        r.anchorMin=new Vector2(.48f,.06f);r.anchorMax=new Vector2(.94f,.25f);r.offsetMin=r.offsetMax=Vector2.zero;
         reply.GetComponent<Image>().color = new Color(.27f,.31f,.22f);
         bubble.ReplyButton = reply.GetComponent<Button>();bubble.ReplyButton.targetGraphic=reply.GetComponent<Image>();
         bubble.ReplyButton.onClick.AddListener(()=>owner.TryOpen(npc));
-        var label=bubble.Label(owner.chapter.player.IsVR ? "右手 A　交談" : "回覆  E",21,Vector2.zero,Vector2.one);
-        label.rectTransform.SetParent(r,false);label.alignment=TextAnchor.MiddleCenter;
-        label.color = new Color(.94f,.87f,.67f);
+        bubble.replyLabel=bubble.Label("交談",21,Vector2.zero,Vector2.one);
+        bubble.replyLabel.rectTransform.SetParent(r,false);bubble.replyLabel.alignment=TextAnchor.MiddleCenter;
+        bubble.replyLabel.color = new Color(.94f,.87f,.67f);
         go.SetActive(false);return bubble;
     }
     Text Label(string value,int size,Vector2 min,Vector2 max)
@@ -103,6 +103,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
             }
         }
         if(!visible){gameObject.SetActive(false);return false;}
+        replyLabel.text = owner.chapter.player.IsVR ? "右手 A　交談" : "交談";
         if(!gameObject.activeSelf && Time.unscaledTime>=nextGreeting)
         {
             // Keep each role's lines separate and avoid repeating the previous greeting.

@@ -28,7 +28,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     {
         get
         {
-            if (NearSupply) return (Chapter.player.IsVR ? "右 A" : "E") + " 補充備彈・" + (Chapter.player.IsVR ? "右 B" : "R") + " 單發裝填";
+            if (NearSupply) return Chapter.player.IsVR ? "右手 A 補充備彈・右手 B 裝填" : "在木箱旁補充備彈";
             if (NearestDistance < 18) return "追兵就在後方！沿岩壁轉彎甩開；需要時可回身射擊爭取時間";
             return "";
         }
@@ -79,7 +79,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         }
         foreach (float distance in new[] { 3f, 110f })
         {
-            var box = Instantiate(supply, world).transform; box.name = "備彈木箱・E 補充";
+            var box = Instantiate(supply, world).transform; box.name = "備彈木箱";
             box.position = Ground(At(distance, distance == 3f ? 3.65f : 1.8f)); box.rotation = Quaternion.identity; box.gameObject.SetActive(true); supplies.Add(box);
         }
         tracerMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")); tracerMaterial.color = new Color(.67f, .65f, .53f);
@@ -206,7 +206,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         }
         if (suppressed) SuppressingShots++;
         if (victim) return "命中追兵・趁現在繼續撤離";
-        return suppressed ? "追兵暫停追趕！趁空檔拉開距離" : length < 80 ? "子彈落在掩體・繼續找路撤離" : "繼續撤離・需要時按 R 裝填";
+        return suppressed ? "追兵暫停追趕！趁空檔拉開距離" : length < 80 ? "子彈落在掩體・繼續找路撤離" : "繼續撤離・需要時裝填";
     }
     // Wounds belong to actual enemy shots. Cover and interrupting the shooter can spare a companion.
     public Chapter4Companion FindCompanionTarget(Chapter4Pursuer shooter)

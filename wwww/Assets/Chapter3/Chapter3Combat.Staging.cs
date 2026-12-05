@@ -70,7 +70,7 @@ public sealed partial class Chapter3Combat
         OpeningPrepared=false;guidedOfficer=-1;
         ui.fade.color=Color.clear;ui.Say("",null);
         ui.objective.text="先到前方岩石後，與巴萬、比胡會合";
-        ui.hint.text="沿黃色箭頭走到岩石後方 · WASD 移動";
+        ui.hint.text="沿黃色箭頭走到岩石後方";
         player.canMove=player.canLook=true;weapons.gameObject.SetActive(true);
         if(coverGuide)coverGuide.ShowAhead(player.transform.position,new[]{OpeningPosition},player.transform);
         while(true)

@@ -125950,7 +125950,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "R  \u5F9E\u6AA2\u67E5\u9EDE\u91CD\u8A66"
+  m_Text: "\u53F3\u624B A\u3000\u5F9E\u6AA2\u67E5\u9EDE\u91CD\u8A66"
 --- !u!222 &1135373189
 CanvasRenderer:
   m_ObjectHideFlags: 0

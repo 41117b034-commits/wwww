@@ -1430,13 +1430,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             Rect optionB =
                 new Rect(box.x + 24f, box.y + 116f, box.width - 48f, 40f);
 
-            if (GUI.Button(optionA, "1 / X　" + optionALabel, hudButtonStyle))
+            if (GUI.Button(optionA, "左手 X　" + optionALabel, hudButtonStyle))
             {
                 PlayChapterUiClick();
                 ChooseIntervene();
             }
 
-            if (GUI.Button(optionB, "2 / A　" + optionBLabel, hudButtonStyle))
+            if (GUI.Button(optionB, "右手 A　" + optionBLabel, hudButtonStyle))
             {
                 PlayChapterUiClick();
                 ChooseWatch();
@@ -1912,11 +1912,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             // 最佳版不再使用遠端 R/T 自動送達。
             if (IsCenterActionPressed(centerWineKey, centerWineAltKey, centerWineGamepadKey))
             {
-                ShowLine("任務", "請先走到酒旁邊拿起酒，再自己走到賓客旁按 E 交付。", 2.6f);
+                ShowLine("任務", "請先走到酒旁邊拿起酒，再自己走到賓客旁按右手 A 交付。", 2.6f);
             }
             else if (IsCenterActionPressed(centerFoodKey, centerFoodAltKey, centerFoodGamepadKey))
             {
-                ShowLine("任務", "請先走到食物旁邊拿起食物，再自己走到族人旁按 E 交付。", 2.6f);
+                ShowLine("任務", "請先走到食物旁邊拿起食物，再自己走到族人旁按右手 A 交付。", 2.6f);
             }
             return;
         }
@@ -1925,7 +1925,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         {
             if (manualWalkForItemTasks)
             {
-                ShowLine("任務", "請自己走到送酒目標旁邊，靠近後按 R / E 送酒。", 2.4f);
+                ShowLine("任務", "請自己走到送酒目標旁邊，靠近後送酒。", 2.4f);
             }
             else
             {
@@ -1936,7 +1936,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         {
             if (manualWalkForItemTasks)
             {
-                ShowLine("任務", "請自己走到分享食物的族人旁邊，靠近後按 T / E 分享食物。", 2.4f);
+                ShowLine("任務", "請自己走到分享食物的族人旁邊，靠近後分享食物。", 2.4f);
             }
             else
             {
@@ -2019,7 +2019,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 "任務",
                 "目標：" + receiver.name
                 + "　距離約 " + receiverDistance.ToString("0.0") + "m"
-                + "\n請走到頭上有黃色標記的 NPC 旁邊再按 E。",
+                + "\n請走到頭上有黃色標記的 NPC 旁邊按右手 A 交付。",
                 2.6f);
             return;
         }
@@ -2108,8 +2108,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             ShowLine(
                 "任務",
                 (!wineComplete && !foodComplete
-                    ? "再靠近酒或食物一點，然後按 E 拿取。"
-                    : (!wineComplete ? "再靠近酒一點，然後按 E 拿取。" : "再靠近食物一點，然後按 E 拿取。"))
+                    ? "再靠近酒或食物一點，然後按右手 A 拿取。"
+                    : (!wineComplete ? "再靠近酒一點，然後按右手 A 拿取。" : "再靠近食物一點，然後按右手 A 拿取。"))
                     + distanceHint,
                 2.5f);
             return;
@@ -2149,8 +2149,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         SetTemporaryMission(
             isWine
-                ? "手上：酒　走到賓客旁，靠近後按 E 交付。Q 可放回。"
-                : "手上：食物　走到族人旁，靠近後按 E 交付。Q 可放回。",
+                ? "手上：酒　走到賓客旁，按右手 A 交付，右手 B 放回。"
+                : "手上：食物　走到族人旁，按右手 A 交付，右手 B 放回。",
             4f);
     }
 
@@ -3375,7 +3375,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         string direction = offScreen ? GetPickupIndicatorDirection(fromCenter) + " " : "";
-        string label = direction + itemName + "  " + distance.ToString("0") + "m\nE / 手把A 拿取";
+        string label = direction + itemName + "  " + distance.ToString("0") + "m\n右手 A 拿取";
         GUI.Box(indicatorRect, label, indicatorStyle ?? hudBoxStyle);
         return indicatorRect;
     }
@@ -3473,18 +3473,18 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                     : "請跟著黃色標記";
 
                 string actionLine = distance <= Mathf.Max(0.5f, physicalDeliveryRange)
-                    ? "E / 手把A  交付"
+                    ? "右手 A  交付"
                     : "走向頭上有黃色標記的 NPC";
 
                 return "手上：" + (isWine ? "酒" : "食物")
                     + "\\n" + targetLine
                     + "\\n" + actionLine
-                    + "\\nQ  放回物品";
+                    + "\\n右手 B　放回物品";
             }
 
             return "手上：" + (isWine ? "酒" : "食物")
                 + "\\n尚未設定交付 NPC"
-                + "\\nQ  放回物品";
+                + "\\n右手 B　放回物品";
         }
 
         if (wineComplete && foodComplete)
@@ -3507,14 +3507,14 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             && (foodComplete || wineDistance <= foodDistance))
         {
             return "送酒 " + deliveredWineCount + " / " + wineTarget
-                + "\\nE / 手把A  拿起酒"
+                + "\\n右手 A  拿起酒"
                 + "\\n拿到後自己走去賓客旁";
         }
 
         if (!foodComplete && foodDistance <= Mathf.Max(0.5f, physicalPickupRange))
         {
             return "分享食物 " + sharedFoodCount + " / " + foodTarget
-                + "\\nE / 手把A  拿起食物"
+                + "\\n右手 A  拿起食物"
                 + "\\n拿到後自己走去族人旁";
         }
 
@@ -3702,7 +3702,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
                 if (distance <= Mathf.Max(0.5f, physicalDeliveryRange))
                 {
-                    return "[ E ]  交給 " + receiver.name;
+                    return "右手 A　交給 " + receiver.name;
                 }
 
                 return "目標：" + receiver.name
@@ -3714,7 +3714,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             {
                 return danceFinished
                     ? ""
-                    : "[ E ]  加入舞蹈";
+                    : "右手 A　加入舞蹈";
             }
 
             Transform wineSource = ResolvePhysicalPickupPoint(true);
@@ -3753,13 +3753,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 && wineDistance <= Mathf.Max(0.5f, physicalPickupRange)
                 && (foodComplete || wineDistance <= foodDistance))
             {
-                return "[ E ]  拿酒";
+                return "右手 A　拿酒";
             }
 
             if (!foodComplete
                 && foodDistance <= Mathf.Max(0.5f, physicalPickupRange))
             {
-                return "[ E ]  拿食物";
+                return "右手 A　拿食物";
             }
 
             if (!wineComplete && !foodComplete)
@@ -3774,7 +3774,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (AreWineAndFoodTasksComplete() && !danceFinished)
         {
-            return "[ E ]  加入舞蹈";
+            return "右手 A　加入舞蹈";
         }
 
         return "";
@@ -3858,7 +3858,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
         else
         {
-            danceText = "E / 1 / 手把A  加入舞蹈";
+            danceText = "右手 A  加入舞蹈";
         }
 
         if (usePhysicalWeddingDelivery)
@@ -3869,11 +3869,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (manualWalkForItemTasks)
         {
             return danceText
-                + "\nR / 2 / 手把B  走近賓客後送酒"
-                + "\nT / 3 / 手把X  走近族人後分享食物";
+                + "\n右手 B  走近賓客後送酒"
+                + "\n左手 X  走近族人後分享食物";
         }
 
-        return danceText + "\nR / 2 / 手把B  送酒\nT / 3 / 手把X  分享食物";
+        return danceText + "\n右手 B  送酒\n左手 X  分享食物";
     }
 
     public void Talk(string speaker, string line, float seconds = -1f)
@@ -4054,7 +4054,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                     position,
                     Chapter1Interactable.InteractionType.DeliverWine,
                     "賓客",
-                    "按 E 送酒",
+                    "送酒",
                     new Color(0.55f, 0.12f, 0.1f, 1f));
             }
         }
@@ -4071,7 +4071,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                     position,
                     Chapter1Interactable.InteractionType.ShareFood,
                     "族人",
-                    "按 E 分享食物",
+                    "分享食物",
                     new Color(0.85f, 0.45f, 0.12f, 1f));
             }
         }
@@ -4189,12 +4189,12 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         if (interactionType == Chapter1Interactable.InteractionType.DeliverWine)
         {
-            return "靠近後按 R / 2 送酒";
+            return "靠近後送酒";
         }
 
         if (interactionType == Chapter1Interactable.InteractionType.ShareFood)
         {
-            return "靠近後按 T / 3 分享食物";
+            return "靠近後分享食物";
         }
 
         return fallbackPrompt;
@@ -12656,7 +12656,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         choiceQuestion = "你要怎麼做？";
         optionALabel = "上前阻止";
         optionBLabel = "沉默觀望";
-        SetMission("選擇上前阻止或沉默觀望。鍵盤 1／2，手把左 X／右 A。");
+        SetMission("左手 X 上前阻止，右手 A 沉默觀望。");
 
         if (heartbeatAudio != null)
         {
@@ -12666,7 +12666,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         RefreshChoicePanel();
 
         if (!doorwayStaged)
-            ShowLine("系統", "你要怎麼做？按 1 或左手 X 上前阻止，按 2 或右手 A 沉默觀望。", 8f);
+            ShowLine("系統", "你要怎麼做？按左手 X 上前阻止，按右手 A 沉默觀望。", 8f);
     }
 
     private void RefreshChoicePanel()
@@ -12674,8 +12674,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (!waitingForChoice || !choiceUI) return;
         bool headset = chapterCanvas && chapterCanvas.renderMode == RenderMode.WorldSpace;
         choiceUI.Show(choiceQuestion,
-            (headset ? "左手 X　" : "1 / X　") + optionALabel,
-            (headset ? "右手 A　" : "2 / A　") + optionBLabel,
+            "左手 X　" + optionALabel,
+            "右手 A　" + optionBLabel,
             doorwayStaged && !headset);
     }
 

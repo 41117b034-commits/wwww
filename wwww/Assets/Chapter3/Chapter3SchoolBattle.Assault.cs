@@ -168,7 +168,7 @@ public sealed partial class Chapter3SchoolBattle
         }
 
         MoveRetreatFollower();
-        ui.hint.text = player.IsVR ? "用左搖桿沿黃色箭頭跟隨領隊撤退" : "跟隨領隊撤退，其餘族人跟在你後方 · 沿黃色箭頭前進 · WASD 移動";
+        ui.hint.text = player.IsVR ? "用左搖桿沿黃色箭頭跟隨領隊撤退" : "跟隨領隊撤退，其餘族人跟在你後方 · 沿黃色箭頭前進";
         combat.combatText.text = "前往校後集合點，抵達後繼續沿林路撤離";
         if (ambient.PlayerAtWithdrawalAssembly)
         {

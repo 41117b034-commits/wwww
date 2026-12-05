@@ -336,11 +336,11 @@ public sealed partial class Chapter3Ending : MonoBehaviour
             {
                 var button=Instantiate(ui.replay,ui.replay.transform.parent);
                 button.name="重試保存第三章結果";button.onClick=new Button.ButtonClickedEvent();
-                button.onClick.AddListener(()=>RetrySave());button.GetComponentInChildren<Text>().text="1 / X　重試保存";
+                button.onClick.AddListener(()=>RetrySave());button.GetComponentInChildren<Text>().text="左手 X　重試保存";
                 retrySave=button;
             }
             ui.replay.gameObject.SetActive(false);retrySave.gameObject.SetActive(true);
-            ui.menu.GetComponentInChildren<Text>().text="2 / A　返回章節選單";
+            ui.menu.GetComponentInChildren<Text>().text="右手 A　返回章節選單";
         }
         else {ui.replay.gameObject.SetActive(true);if(retrySave)retrySave.gameObject.SetActive(false);}
         ui.ending.SetActive(true);

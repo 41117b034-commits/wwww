@@ -581,7 +581,7 @@ public partial class Chapter1PerformanceController
                 box.y + 78 * scale,
                 box.width - 52 * scale,
                 58 * scale),
-            "1 / X　上前阻止",
+            "左手 X　上前阻止",
             buttonStyle))
         {
             PlayChapterUiClick();
@@ -594,7 +594,7 @@ public partial class Chapter1PerformanceController
                 box.y + 152 * scale,
                 box.width - 52 * scale,
                 58 * scale),
-            "2 / A　沉默觀望",
+            "右手 A　沉默觀望",
             buttonStyle))
         {
             PlayChapterUiClick();

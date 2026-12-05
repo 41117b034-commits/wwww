@@ -190,8 +190,8 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
             revealLine=true;Say(LeadActor,"準備進攻了。先去校門旁找達多會合，聽他安排分工。",5.5f);
         }
         flow.ui.objective.text=SchoolRevealed?"走到校門旁，與達多會合":heardLine?"沿林路緩坡前進，循聲接近學校":"跟隨巴萬穿過林路，前往學校";
-        flow.ui.hint.text=SchoolRevealed?"沿黃色箭頭到校門旁找達多 · WASD 移動 · 右鍵環視":
-            Waiting?"同伴停下等你，走近後繼續 · WASD 移動 · 右鍵環視":"跟上巴萬 · WASD 移動 · 右鍵環視";
+        flow.ui.hint.text=SchoolRevealed?"沿黃色箭頭到校門旁找達多":
+            Waiting?"同伴停下等你，走近後繼續":"跟上巴萬";
         if(revealLine&&lineUntil<=0&&!flow.ui.VoiceBusy&&atSchoolEntrance&&rearArrivalChosen&&Flat(RearActor.transform.position,rearArrival)<.25f&&
             Chapter3PathMotor.Clear(RearActor.transform.position,RearActor.transform.position)&&
             player.transform.position.z>=points[points.Length-1].z-1&&environment.Walkable(player.transform.position))

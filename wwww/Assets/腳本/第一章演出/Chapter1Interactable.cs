@@ -27,7 +27,7 @@ public class Chapter1Interactable : MonoBehaviour
 
     [Header("Prompt")]
     public bool showPrompt = true;
-    public string promptText = "\u6309 E / \u624b\u628a\u89f8\u767c \u52a0\u5165\u821e\u8e48";
+    public string promptText = "加入舞蹈";
     public bool restrictDancePromptToFreeExploration = true;
     public float dancePromptRange = 4.5f;
     public float promptMaxWidth = 380f;
@@ -320,12 +320,12 @@ public class Chapter1Interactable : MonoBehaviour
         {
             if (interactionType == InteractionType.DeliverWine)
             {
-                return "按 R / 2 送酒";
+                return "送酒";
             }
 
             if (interactionType == InteractionType.ShareFood)
             {
-                return "按 T / 3 分享食物";
+                return "分享食物";
             }
         }
 
@@ -343,19 +343,19 @@ public class Chapter1Interactable : MonoBehaviour
         switch (interactionType)
         {
             case InteractionType.DeliverWine:
-                return "按 E 送酒";
+                return "送酒";
             case InteractionType.ShareFood:
-                return "按 E 分享食物";
+                return "分享食物";
             case InteractionType.JoinDance:
-                return "按 E 加入舞蹈";
+                return "加入舞蹈";
             case InteractionType.StartPoliceSequence:
-                return "按 E 觸發劇情";
+                return "觸發劇情";
             case InteractionType.BeginChapter:
-                return "按 E 開始第一章";
+                return "開始第一章";
             case InteractionType.MissionHint:
-                return "按 E 查看提示";
+                return "查看提示";
             default:
-                return "按 E 交談";
+                return "交談";
         }
     }
 

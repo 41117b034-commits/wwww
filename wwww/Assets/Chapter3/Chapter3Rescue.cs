@@ -113,7 +113,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
             if(!CarryTransition)
             {UpdateSupport();if(player.ActionPressed)PutDown();}
             ui.objective.text="背著比胡前往林間接應處";
-            ui.hint.text=CarryTransition?"扶穩比胡，完成背起或放下的動作……":(player.IsVR?"左搖桿移動 · 右扳機放下比胡":"WASD 背負移動 · 按住右鍵環視 · E 放下比胡後可使用武器");
+            ui.hint.text=CarryTransition?"扶穩比胡，完成背起或放下的動作……":(player.IsVR?"左搖桿移動 · 右扳機放下比胡":"背比胡前往接應處，放下後可使用武器");
         }
         else
         {player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;ui.objective.text="跟上巴萬，前往林間接應處";ui.hint.text="比胡留在林路轉折處 · "+combat.weapons.Controls;}
@@ -146,7 +146,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(battle.ContinueToAssembly(school.bawan))MoveAlong(school.bawan,bawanMotor,approach,ref bawanIndex,Chapter3Player.WalkSpeed,true,Vector3.left*1.15f);
         if(battle.ContinueToAssembly(school.pihu))MoveAlong(school.pihu,pihuMotor,approach,ref pihuIndex,Chapter3Player.WalkSpeed,true,Vector3.zero);
         if(battle.ContinueToAssembly(school.tado))MoveAlong(school.tado,tadoMotor,approach,ref tadoIndex,Chapter3Player.WalkSpeed,true,Vector3.right*1.15f);
-        ui.hint.text=CompanionsWaiting?"同伴在前方等你，沿黃色箭頭走近後繼續。":"沿黃色箭頭前進，同伴會跟上 · WASD 移動 · 按住右鍵環視";
+        ui.hint.text=CompanionsWaiting?"同伴在前方等你，沿黃色箭頭走近後繼續。":"沿黃色箭頭前進，同伴會跟上";
         if(bawanIndex>=approach.Length&&pihuIndex>=approach.Length&&tadoIndex>=approach.Length&&Flat(player.transform.position,InjuryPosition)<5)
         {
             // The player may stand on the authored marker. Pihu can arrive
@@ -170,7 +170,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
         yield return Say(school.bawan,"比胡！前面還有警察。你背他，我替你看著路！",4.5f);
         yield return Say(school.tado,"我先到前面的接應棚。把他帶過來！",3.5f);
-        CurrentStage=Stage.Choice;ui.objective.text="決定是否救援比胡";ui.hint.text=player.IsVR?"左手 X 救援　｜　右手 A 留下比胡":"選擇 1／2，或點選按鈕";
+        CurrentStage=Stage.Choice;ui.objective.text="決定是否救援比胡";ui.hint.text=player.IsVR?"左手 X 救援　｜　右手 A 留下比胡":"選擇是否救援比胡";
         choicePanel.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Choose(Decision decision)
@@ -249,7 +249,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         StopAllCoroutines();CarryTransition=false;
         CurrentStage=Stage.Down;combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;
         FollowGuide.Hide();
-        player.canMove=player.canLook=false;player.view.fieldOfView=60;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 從林路檢查點重試":"R 從林路檢查點重試";
+        player.canMove=player.canLook=false;player.view.fieldOfView=60;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 從林路檢查點重試":"從林路檢查點重試";
         Pose.SetSupported(0,player.transform);
         battle.Menu.ShowResult("你受傷倒下了",Selected==Decision.Rescue?"回到比胡受傷處。\n救援選擇與攜帶的武器會保留。\n先處理警察，再背比胡走向接應處。":"回到林路檢查點。\n留下比胡的選擇與攜帶的武器會保留。",true);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
@@ -404,8 +404,8 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {
         var panel=Panel(ui.canvas.transform,"比胡救援選擇",new Vector2(.14f,.27f),new Vector2(.86f,.74f));choicePanel=panel.gameObject;
         Label(panel,"比胡受傷，無法繼續行走",32,new Vector2(.05f,.76f),new Vector2(.95f,.97f));
-        ChoiceRescue=Button(panel,"1 / X　救援比胡",new Vector2(.05f,.46f),new Vector2(.48f,.69f));
-        ChoiceLeave=Button(panel,"2 / A　留下比胡",new Vector2(.52f,.46f),new Vector2(.95f,.69f));
+        ChoiceRescue=Button(panel,"左手 X　救援比胡",new Vector2(.05f,.46f),new Vector2(.48f,.69f));
+        ChoiceLeave=Button(panel,"右手 A　留下比胡",new Vector2(.52f,.46f),new Vector2(.95f,.69f));
         Label(panel,"靠近後按住"+player.HoldKey+"背起，帶他到接應處。\n若途中倒下，重試仍保留救援選擇。",23,new Vector2(.055f,.10f),new Vector2(.475f,.42f));
         Label(panel,"讓比胡留在受傷處，\n跟巴萬走向接應棚。",23,new Vector2(.535f,.10f),new Vector2(.945f,.42f));
         ChoiceRescue.onClick.AddListener(()=>Choose(Decision.Rescue));ChoiceLeave.onClick.AddListener(()=>Choose(Decision.Leave));

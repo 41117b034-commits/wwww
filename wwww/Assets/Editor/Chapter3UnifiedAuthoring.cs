@@ -172,7 +172,7 @@ public static class Chapter3UnifiedAuthoring
         Text(c.downPanel.transform,"你受傷倒下了",34,new Vector2(.08f,.70f),new Vector2(.92f,.91f));
         Text(c.downPanel.transform,"從交戰前重試，巴萬與比胡仍在身旁。",23,new Vector2(.08f,.41f),new Vector2(.92f,.64f));
         var button=Panel(c.downPanel.transform,"重試按鈕",new Vector2(.22f,.12f),new Vector2(.78f,.31f),new Color(.3f,.36f,.25f));c.retry=button.AddComponent<Button>();c.retry.targetGraphic=button.GetComponent<Image>();
-        var t=Text(button.transform,"R  從檢查點重試",24,Vector2.zero,Vector2.one);t.alignment=TextAnchor.MiddleCenter;
+        var t=Text(button.transform,"右手 A　從檢查點重試",24,Vector2.zero,Vector2.one);t.alignment=TextAnchor.MiddleCenter;
         c.hud.SetActive(false);c.downPanel.SetActive(false);
     }
     static GameObject Panel(Transform p,string name,Vector2 min,Vector2 max,Color color)

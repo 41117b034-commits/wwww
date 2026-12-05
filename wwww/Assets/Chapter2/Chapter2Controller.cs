@@ -61,12 +61,13 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     public float RhythmPhase => Mathf.PingPong((Time.time - chopStarted) / rhythmPeriod, 1);
     public event Action<Stage> StageChanged;
     VideoPlayer video;
+    AudioSource filmAudio;
     RenderTexture videoTexture;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     bool meetingShortcutUsed;
     Chapter2Axe choppingAxe;
     bool choppingInVR;
-    const string DesktopChopHint = "游標進入綠色區域時，按 E 或空白鍵落斧。";
+    const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
     UnityEngine.UI.Text openingControls;
 
@@ -129,14 +130,14 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         ui.continueButton.onClick.AddListener(ReturnToMenu);
         player.canMove = false; player.canLook = false;
         dayGroup.SetActive(true); nightGroup.SetActive(false); fallenStump.SetActive(false); axe.SetActive(false);
-        ambience.clip = forestAudio; ambience.loop = true; ambience.Play();
+        ambience.loop = true;
         if (routeGuide) { routeGuide.chapter = this; player.routeGuide = routeGuide; }
         flow = StartCoroutine(Run());
     }
     void SetStage(Stage value)
     {
         CurrentStage = value;
-        if (chapterAudio) chapterAudio.MusicForStage(value, TreeDecision, MeetingDecision);
+        if (chapterAudio && value != Stage.Intro) chapterAudio.MusicForStage(value, TreeDecision, MeetingDecision);
         StageChanged?.Invoke(value); Debug.Log("[Chapter2] Stage=" + value);
     }
     void Update()
@@ -173,13 +174,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (chapterAudio) chapterAudio.StopAllAudio();
         foreach (var actor in workers) if (actor) actor.speaking = false;
         skip = true; readyToChoose = false; canChop = false; raisedFor = 0;
-        if (video)
-        {
-            video.errorReceived -= VideoError; video.loopPointReached -= VideoEnd;
-            video.Stop(); Destroy(video); video = null;
-        }
-        ui.videoImage.gameObject.SetActive(false); ui.videoImage.texture = null;
-        if (videoTexture) { videoTexture.Release(); Destroy(videoTexture); videoTexture = null; }
+        ReleaseOpeningFilm();
         effects.Stop(); axe.SetActive(false);
         if (routeGuide) routeGuide.GuidanceEnabled = false;
         ui.HideChoices(); ui.meterPanel.SetActive(false); ui.endingPanel.SetActive(false);
@@ -211,7 +206,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         { ui.hint.text = "靠近巨木前的斧痕，再進行砍伐。"; return false; }
         Vector3 direction = sacredTree.position + Vector3.up * 1.2f - player.view.transform.position;
         if (Vector3.Angle(player.view.transform.forward, direction) > 40)
-        { ui.hint.text = "面向巨木的樹幹，再按 E 或空白鍵。"; return false; }
+        { ui.hint.text = "面向巨木的樹幹再落斧。"; return false; }
         ui.hint.text = DesktopChopHint;
         if (!TryGetChopContact(out RaycastHit contact))
         { ui.hint.text = "再靠近樹幹正面的黃色位置，讓斧刃能碰到木頭。"; return false; }
@@ -254,7 +249,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         player.canMove = false; player.canLook = false;
         if (routeGuide) routeGuide.GuidanceEnabled = false;
         SetStage(Stage.Follow); ui.objective.text = "跟隨族人，前往巨木";
-        ui.hint.text = "WASD 移動・按住滑鼠右鍵環顧  |  VR 左搖桿移動、右搖桿轉向";
+        ambience.clip = forestAudio;
+        if (ambience.isActiveAndEnabled) ambience.Play();
+        ui.hint.text = player.IsVR ? "左搖桿移動，右搖桿轉向" : "";
         yield return Fade(0, 1.2f);
         yield return IntroduceForest();
         yield return exploration.Explore(explorationSeconds);
@@ -274,7 +271,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return Say(workers[0], "族人", "這棵巨木是我們的守護者……真的要砍下去嗎？", 0, officer);
         yield return FrameConfrontation();
         SetStage(Stage.TreeChoice); ui.objective.text = "面對聖地的抉擇";
-        ui.hint.text = player.IsVR ? "" : "也可按數字 1 選左邊，按 2 選右邊。";
+        ui.hint.text = "";
         ui.Choices("你要如何回應伐木命令？", "左手 X　保護巨樹", "右手 A　砍伐巨樹"); readyToChoose = true;
         while (TreeDecision < 0) yield return null;
         if (TreeDecision == 0) yield return Protect(); else yield return Fell();
@@ -293,8 +290,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return new WaitForSeconds(3);
         yield return CouncilScript();
         yield return FrameCouncilOverview();
-        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = player.IsVR ? "左手 X 或舉起右手支持　｜　右手 A 拒絕" : "按 1 支持，按 2 拒絕";
-        ui.Choices("你願意跟隨莫那·魯道嗎？", "1 / X　同意，跟隨起義", "2 / A　拒絕，我想活下去"); readyToChoose = true;
+        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = player.IsVR ? "左手 X 或舉起右手支持　｜　右手 A 拒絕" : "";
+        ui.Choices("你願意跟隨莫那·魯道嗎？", "左手 X　同意，跟隨起義", "右手 A　拒絕，我想活下去"); readyToChoose = true;
         while (MeetingDecision < 0) yield return null;
         SetStage(Stage.Ending); ui.hint.text = "";
         if (MeetingDecision == 0) yield return CouncilAgreement();
@@ -327,9 +324,44 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         var clip = openingFilm;
         if (clip)
         {
-            video = gameObject.AddComponent<VideoPlayer>(); video.playOnAwake = false; video.isLooping = false; video.clip = clip;
-            if (clip.audioTrackCount > 0) { video.audioOutputMode = VideoAudioOutputMode.AudioSource; video.controlledAudioTrackCount = 1; video.SetTargetAudioSource(0, effects); }
-            else video.audioOutputMode = VideoAudioOutputMode.None;
+            var track = openingFraming && openingFraming.clip == clip ? openingFraming.soundtrack : null;
+            if (track && track.loadState == AudioDataLoadState.Unloaded) track.LoadAudioData();
+            float loadBegan = Time.realtimeSinceStartup;
+            while (track && track.loadState == AudioDataLoadState.Loading && !skip &&
+                   Time.realtimeSinceStartup - loadBegan < videoPrepareTimeout) yield return null;
+            if (track && track.loadState != AudioDataLoadState.Loaded) track = null;
+            video = gameObject.AddComponent<VideoPlayer>();
+            video.playOnAwake = false;
+            video.isLooping = false;
+            video.clip = clip;
+            if (video.canSetSkipOnDrop) video.skipOnDrop = true;
+            if (track)
+            {
+                // Keep PCM on the audio thread even when rendering a VR frame takes longer.
+                var sound = new GameObject("片頭原聲");
+                sound.transform.SetParent(transform, false);
+                filmAudio = sound.AddComponent<AudioSource>();
+                filmAudio.playOnAwake = false;
+                filmAudio.spatialBlend = 0;
+                filmAudio.priority = 0;
+                filmAudio.volume = effects.volume;
+                filmAudio.outputAudioMixerGroup = effects.outputAudioMixerGroup;
+                filmAudio.clip = track;
+                video.audioOutputMode = VideoAudioOutputMode.None;
+                video.timeReference = VideoTimeReference.ExternalTime;
+                video.externalReferenceTime = 0;
+            }
+            else if (clip.audioTrackCount > 0)
+            {
+                video.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                video.controlledAudioTrackCount = 1;
+                video.SetTargetAudioSource(0, effects);
+            }
+            else
+            {
+                video.audioOutputMode = VideoAudioOutputMode.None;
+                chapterAudio.PlayMusic(chapterAudio.introMusic);
+            }
             video.renderMode = VideoRenderMode.RenderTexture; videoTexture = new RenderTexture(1280, 720, 0); videoTexture.Create(); video.targetTexture = videoTexture;
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
             ShowOpeningControls();
@@ -338,16 +370,29 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             while (!video.isPrepared && !videoError && Time.realtimeSinceStartup - began < videoPrepareTimeout && !skip) yield return null;
             if (video.isPrepared && !skip && !videoError)
             {
+                double audioStart = AudioSettings.dspTime + .12;
+                double audioEnd = audioStart;
+                if (filmAudio)
+                {
+                    audioEnd += (double)track.samples / track.frequency;
+                    filmAudio.PlayScheduled(audioStart);
+                }
                 video.Play(); VideoPlayed = true;
                 // Start and finish watchdogs cover decoder failures without trapping the player.
                 float deadline = Time.realtimeSinceStartup + (float)clip.length + 8;
-                while (!videoEnded && !videoError && !skip && Time.realtimeSinceStartup < deadline) yield return null;
+                while ((!videoEnded || (filmAudio && AudioSettings.dspTime < audioEnd)) &&
+                       !videoError && !skip && Time.realtimeSinceStartup < deadline)
+                {
+                    if (filmAudio) video.externalReferenceTime = Math.Max(0, AudioSettings.dspTime - audioStart);
+                    yield return null;
+                }
                 VideoFinished = videoEnded;
             }
-            video.Stop(); ui.videoImage.gameObject.SetActive(false);
+            ReleaseOpeningFilm();
         }
         if ((narrateAfterOpeningFilm || !VideoPlayed || videoError || !videoEnded) && !skip)
         {
+            chapterAudio.PlayMusic(chapterAudio.introMusic);
             ui.hint.text = OpeningSkipHint;
             for (int i = 0; i < introLines.Length && !skip; i++)
             {
@@ -358,6 +403,26 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             }
         }
         ui.Line("", "");
+    }
+
+    void ReleaseOpeningFilm()
+    {
+        if (filmAudio) { filmAudio.Stop(); Destroy(filmAudio.gameObject); filmAudio = null; }
+        if (video)
+        {
+            video.errorReceived -= VideoError;
+            video.loopPointReached -= VideoEnd;
+            video.Stop();
+            video.targetTexture = null;
+            Destroy(video);
+            video = null;
+        }
+        if (ui && ui.videoImage)
+        {
+            ui.videoImage.gameObject.SetActive(false);
+            ui.videoImage.texture = null;
+        }
+        if (videoTexture) { videoTexture.Release(); Destroy(videoTexture); videoTexture = null; }
     }
     void VideoError(VideoPlayer source, string message) { videoError = true; Debug.LogWarning("[Chapter2] Opening film unavailable; using story captions. " + message); }
     void VideoEnd(VideoPlayer source) { videoEnded = true; }
@@ -536,7 +601,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         foreach (var conservative in conservatives) conservative.Face(campfire.position);
         RenderSettings.ambientLight = new Color(.12f, .17f, .24f); RenderSettings.ambientIntensity = .45f; RenderSettings.fogColor = new Color(.025f, .04f, .065f); RenderSettings.fogDensity = .018f;
         player.view.backgroundColor = RenderSettings.fogColor; fireLight.gameObject.SetActive(true);
-        ambience.clip = nightAudio; ambience.Play(); if (fireAudio) fireAudio.Play();
+        ambience.clip = nightAudio;
+        if (ambience.isActiveAndEnabled) ambience.Play();
+        if (fireAudio && fireAudio.isActiveAndEnabled) fireAudio.Play();
     }
     IEnumerator Fade(float target, float seconds)
     {
@@ -553,8 +620,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     {
         if (chapterAudio) chapterAudio.StopAllAudio();
         if (flow != null) StopCoroutine(flow);
-        if (video) { video.errorReceived -= VideoError; video.loopPointReached -= VideoEnd; video.Stop(); }
-        if (videoTexture) { videoTexture.Release(); Destroy(videoTexture); }
+        ReleaseOpeningFilm();
         if (ui) { ui.buttonA.onClick.RemoveListener(SelectA); ui.buttonB.onClick.RemoveListener(SelectB); ui.continueButton.onClick.RemoveListener(ReturnToMenu); }
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
     }

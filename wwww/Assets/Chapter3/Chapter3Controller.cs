@@ -72,7 +72,7 @@ public sealed class Chapter3Controller : MonoBehaviour
         CurrentStage=Stage.Conversation;ui.Say("",null);ui.chat.SetActive(true);
         ui.objective.text="出發前，和巴萬交談";
         LastReply="我們要出發了。接下來會有戰鬥，你準備好了嗎？";
-        ui.response.text=LastReply;ui.status.text="輸入你的回答，按 Enter 或「送出」。";
+        ui.response.text=LastReply;ui.status.text="輸入你的回答後選擇「送出」。";
         Speak(bawan,LastReply,5);ui.input.ActivateInputField();
     }
     void Update()
@@ -89,7 +89,7 @@ public sealed class Chapter3Controller : MonoBehaviour
         if(CurrentStage==Stage.Equipment)
         {
             float d=FlatDistance(player.transform.position,knifePickup.position);
-            ui.hint.text=d<=2 ? "按 E 拿起獵刀" : "走到巴萬身旁的木桌，領取獵刀。  WASD 移動 · 按住滑鼠右鍵環視";
+            ui.hint.text=d<=2 ? (player.IsVR ? "按右手扳機拿起獵刀" : "拿起獵刀") : "走到巴萬身旁的木桌，領取獵刀。";
             if(player.ActionPressed)TakeKnife();
         }
     }
@@ -210,7 +210,7 @@ public sealed class Chapter3Controller : MonoBehaviour
         while(FlatDistance(bawan.transform.position,target)>.1f)
         {
             CompanionsWaiting=FlatDistance(player.transform.position,bawan.transform.position)>6.5f;
-            ui.hint.text=CompanionsWaiting?"巴萬與比胡正在等你，沿著土路跟上。":"WASD 移動 · 按住滑鼠右鍵環視   ｜   獵刀已攜帶";
+            ui.hint.text=CompanionsWaiting?"巴萬與比胡正在等你，沿著土路跟上。":"已帶上獵刀，沿土路跟上同伴。";
             if(!CompanionsWaiting)
             {
                 Vector3 forward=Vector3.ProjectOnPlane(target-bawan.transform.position,Vector3.up).normalized;

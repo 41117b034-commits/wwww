@@ -90,7 +90,7 @@ public sealed class Chapter3StationController : MonoBehaviour
             var other=ChosenWeapon==Chapter3Weapons.Weapon.Knife?rifleFocus:knifeFocus;
             string name=ChosenWeapon==Chapter3Weapons.Weapon.Knife?"獵刀":"村田十八年式步槍";
             bool near=Flat(player.transform.position,target.position)<=2;
-            ui.hint.text=near?(player.IsVR?"按右手扳機拿起":"按 E 拿起")+name:Flat(player.transform.position,other.position)<=2?
+            ui.hint.text=near?(player.IsVR?"按右手扳機拿起":"拿起")+name:Flat(player.transform.position,other.position)<=2?
                 "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(ChosenWeapon==Chapter3Weapons.Weapon.Knife?"右":"左")+"側木桌領取"+name+"。";
             if(player.ActionPressed){if(ChosenWeapon==Chapter3Weapons.Weapon.Knife)TakeKnife();else TakeRifle();}
         }
@@ -137,7 +137,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         yield return Say(mona,"我們已經攻下這裡，打倒了駐在所的日本警察。",lineSeconds+1);
         yield return Say(mona,"選一個趁手的武器吧，帶著你的武器與達多會合，接下來還有一場硬仗。",lineSeconds+2);
         CurrentStage=Stage.WeaponChoice;player.canMove=player.canLook=false;ui.objective.text="選一把襯手的武器";
-        ui.hint.text=player.IsVR?"左手 X 選獵刀　｜　右手 A 選步槍":"點選武器，或按數字 1／2";Choice.gameObject.SetActive(true);
+        ui.hint.text=player.IsVR?"左手 X 選獵刀　｜　右手 A 選步槍":"選擇要領取的物品";Choice.gameObject.SetActive(true);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool ChooseWeapon(Chapter3Weapons.Weapon weapon)

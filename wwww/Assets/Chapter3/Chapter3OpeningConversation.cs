@@ -42,7 +42,7 @@ public sealed class Chapter3OpeningConversation : MonoBehaviour
         ui.input.interactable=ui.send.interactable=true;ui.input.text="";ui.progress.gameObject.SetActive(false);
         const string greeting="我們到駐在所了。莫那在前面；見他之前，你有什麼想說的？";
         history.Add(new Chapter2LocalDialogue.Message("assistant",greeting));
-        Chapter3ConversationHistory.Get(ui).Begin(station.bawan.DisplayName,greeting);ui.status.text="輸入你的回答，按 Enter 或「送出」。";
+        Chapter3ConversationHistory.Get(ui).Begin(station.bawan.DisplayName,greeting);ui.status.text="輸入你的回答後選擇「送出」。";
         Speak(greeting);StartCoroutine(Refocus());
     }
     void Send(){if(Active)SubmitReply(ui.input.text);}

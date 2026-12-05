@@ -149,7 +149,7 @@ public sealed class Chapter3SchoolController : MonoBehaviour
         Area=nearest<0?"校門前":landmarks[nearest].name;
         ui.objective.text="到校門旁與達多會合";
         bool nearTado=Flat(position,tado.transform.position)<3;
-        ui.hint.text="沿黃色箭頭靠近達多，自動開始對話 · WASD 移動";
+        ui.hint.text="沿黃色箭頭靠近達多，自動開始對話";
         if(nearTado&&!MetTado)
         {
             // Clear the arrival speaker before MeetTado starts its first line.

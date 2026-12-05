@@ -165,12 +165,12 @@ public sealed class Chapter4CaveExit
     {
         get
         {
-            string key = Player.IsVR ? "右手把主按鍵" : "E";
+            string action = Player.IsVR ? "按右手 A " : "";
             if (Open) return "路通了，跟著族人走出洞口";
             if (puttingDown) return "把石頭放穩";
-            if (Carrying) return AtDeposit() ? "按 " + key + " 把石頭放在岩壁旁" : "抱著石頭走到左側岩壁旁";
+            if (Carrying) return AtDeposit() ? action + "把石頭放在岩壁旁" : "抱著石頭走到左側岩壁旁";
             if (placed[0] && placed[1]) return "讓開一步，莫那要把底下的大石推開";
-            if (WithinReach() >= 0) return "按 " + key + " 搬起大石上鬆動的石頭";
+            if (WithinReach() >= 0) return action + "搬起大石上鬆動的石頭";
             return "洞口被落石堵住了，靠近石堆幫莫那清路";
         }
     }

@@ -60859,8 +60859,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "WASD \u79FB\u52D5\u3000\u6309\u4F4F\u6ED1\u9F20\u53F3\u9375\u74B0\u8996\uFF0C\u6216\u9EDE\u4E00\u4E0B\u756B\u9762\u56FA\u5B9A\u6ED1\u9F20\u3000Esc
-    \u9078\u55AE"
+  m_Text: ""
 --- !u!222 &1939152690
 CanvasRenderer:
   m_ObjectHideFlags: 0

@@ -143,7 +143,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     {
         if (!Ready) { NoticeNotReady(); return false; }
         if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash()); return true; }
-        if (!Loaded) { Notice(Reserve > 0 ? $"空膛，按{ReloadKey}裝入一發。" : $"彈藥用盡，到身後木箱按{SupplyKey}補給。"); busyUntil = Time.time + .25f; return false; }
+        if (!Loaded) { Notice(Reserve > 0 ? $"空膛，{ReloadHint}。" : $"彈藥用盡，到身後木箱{SupplyHint}。"); busyUntil = Time.time + .25f; return false; }
         var camera = combat.player.view;
         // Bone-following hit zones and moved cover must be in the same physics
         // pose as the most recently rendered frame, even between fixed steps.
@@ -153,12 +153,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
         // Protected people still block the bullet and take no player damage;
         // they no longer silently cancel the weapon before its firing effects.
         Loaded = false; Shots++; firedAt = Time.time; busyUntil = Time.time + .48f;
-        Notice($"已射出一發，按{ReloadKey}裝填。");
+        Notice($"已射出一發，{ReloadHint}。");
         if (audioSource && shotClip) audioSource.PlayOneShot(shotClip, .65f);
         if (traced && hit.collider.GetComponentInParent<Chapter3CompanionReaction>())
         {
             hit.collider.GetComponentInParent<Chapter3CompanionReaction>().WarnAgainstAttack();
-            Notice($"同伴擋住射線，未擊中警察。移開準星，按{ReloadKey}裝填。", 3); return true;
+            Notice($"同伴擋住射線，未擊中警察。移開準星，{ReloadHint}。", 3); return true;
         }
         // The authored support teachers retain their crowd/bystander identity.
         // Resolve that specific encounter before the general crowd protection.
@@ -170,7 +170,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             { Notice(teacherDown ? "命中，交戰教師倒下" : "命中交戰教師"); return true; }
         }
         if (traced && hit.collider.GetComponentInParent<Chapter3Bystander>())
-        { Notice($"人群擋住射線，未擊中警察。移開準星，按{ReloadKey}裝填。", 3); return true; }
+        { Notice($"人群擋住射線，未擊中警察。移開準星，{ReloadHint}。", 3); return true; }
         if (traced)
         {
             var enemy = hit.collider.GetComponentInParent<Chapter3Enemy>();
@@ -233,7 +233,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (!combat || !combat.Fighting) return;
         if (combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Supporting)
             Notice("正在扶行，放下比胡後才能使用武器。");
-        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 A 射擊。" : "正在裝填，完成後再按左鍵射擊。");
+        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 A 射擊。" : "正在裝填，完成後才能再次射擊。");
         else Notice(Selected == Weapon.Rifle ? "槍械復位中，稍後再操作。" : "正在揮刀，稍後再操作。", 1);
     }
     public bool Reload()
@@ -253,12 +253,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
         StopReloadAudio(); Reloading = false; ReloadProgress = 0; if (bolt) bolt.localPosition = boltHome;
     }
     public bool Refill()
-    { if (!combat.Fighting || Selected != Weapon.Rifle || Reloading || Reserve >= 8) return false; Reserve = 8; Notice($"取得備用彈藥，按{ReloadKey}裝填。"); return true; }
-    string ReloadKey => combat.player.IsVR ? "右手 B " : " R ";
-    string SupplyKey => combat.player.IsVR ? "右手扳機" : " E ";
+    { if (!combat.Fighting || Selected != Weapon.Rifle || Reloading || Reserve >= 8) return false; Reserve = 8; Notice($"取得備用彈藥，{ReloadHint}。"); return true; }
+    string ReloadHint => combat.player.IsVR ? "按右手 B 裝填" : "裝填";
+    string SupplyHint => combat.player.IsVR ? "按右手扳機補給" : "補給";
     public string Controls => combat.player.IsVR
         ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "右手 A 射擊 · 按住左手 X 瞄準 · 右手 B 裝填")
-        : (Selected == Weapon.Knife ? "左鍵揮刀（可按住連揮） · Esc 放開滑鼠" : "左鍵射擊 · 右鍵瞄準 · R 單發裝填 · Esc 放開滑鼠");
+        : (Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶");
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }
     void LateUpdate() { Present(); }
     // Also called on the combat transition, before its first rendered frame.

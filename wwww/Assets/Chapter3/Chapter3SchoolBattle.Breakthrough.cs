@@ -245,9 +245,9 @@ public sealed partial class Chapter3SchoolBattle
         ui.objective.text = "跟巴萬打通側門 · 照應同伴通過";
         ui.hint.text = !arrived ? "跟巴萬到校舍後側 · " + combat.weapons.Controls
             : playerBlocking ? "讓出門邊工作位置，站到通道旁掩護巴萬"
-            : !GateCommanded ? (player.IsVR ? "靠近巴萬，長按右手 A 請他開門" : "靠近巴萬，按 E 請他開門")
+            : !GateCommanded ? (player.IsVR ? "靠近巴萬，長按右手 A 請他開門" : "靠近巴萬，請他開門")
             : "留意通道，照應正在開門的巴萬 · " + combat.weapons.Controls;
-        string status = !GateCommanded ? (player.IsVR ? "巴萬到位後，長按右手 A 讓他開門" : "巴萬到位後，按 E 讓他開門") : GatePaused ? "巴萬暫停 · 已保留開門進度" : GateWorkProgress >= 1 ? "側門已打開" : "巴萬正在推開側門";
+        string status = !GateCommanded ? (player.IsVR ? "巴萬到位後，長按右手 A 讓他開門" : "巴萬到位後，請他開門") : GatePaused ? "巴萬暫停 · 已保留開門進度" : GateWorkProgress >= 1 ? "側門已打開" : "巴萬正在推開側門";
         combat.combatText.text = status + "\n側門  " + Mathf.RoundToInt(GateWorkProgress * 100) + "%"
             + (guard && !guard.Defeated ? " · 通道上仍有警察" : " · 通道上的威脅已解除");
         if (GateWorkProgress >= 1 && guard && guard.Defeated)

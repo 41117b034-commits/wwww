@@ -27,8 +27,8 @@ public sealed class Chapter3Player : MonoBehaviour
     public bool RightBPressed => buttons.BPressed && menuFrame != Time.frameCount;
     public bool LeftXHeld => buttons.XHeld;
     public bool ChoiceHeld => buttons.XHeld || buttons.AHeld;
-    public string HoldKey => IsVR ? "右手 A" : "E";
-    public string InteractKey => IsVR ? "右手扳機" : "E";
+    public string HoldKey => IsVR ? "右手 A" : "互動鍵";
+    public string InteractKey => IsVR ? "右手扳機" : "互動鍵";
 
     public int ReadChoice(int count)
     {

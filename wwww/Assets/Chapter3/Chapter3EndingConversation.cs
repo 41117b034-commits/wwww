@@ -67,7 +67,7 @@ public sealed class Chapter3EndingConversation : MonoBehaviour
         ui.Say("",null);ui.chat.SetActive(true);ui.depart.gameObject.SetActive(false);
         ui.input.gameObject.SetActive(true);ui.send.gameObject.SetActive(true);
         ui.input.interactable=ui.send.interactable=true;ui.input.text="";ui.progress.gameObject.SetActive(false);
-        ui.objective.text="林間接應 · 與巴萬交談";ui.hint.text="輸入你的想法，按 Enter 或「送出」。";
+        ui.objective.text="林間接應 · 與巴萬交談";ui.hint.text="輸入你的想法後選擇「送出」。";
         ui.status.text="可以談剛才的經過，或告訴巴萬你的感受。";
         school.player.canMove=false;school.player.canLook=true;
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;

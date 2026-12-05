@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: OpeningFraming
   m_EditorClassIdentifier:
   clip: {fileID: 32900000, guid: 8fd30dc812896964c940f6e87e50b7b8, type: 3}
+  soundtrack: {fileID: 8300000, guid: 6c3919fe19394776a35c11a6a0b56ba9, type: 3}
   shots:
   - firstFrame: 0
     insetPixels: {x: 0, y: 85}

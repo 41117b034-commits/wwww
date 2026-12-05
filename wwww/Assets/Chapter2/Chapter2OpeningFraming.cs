@@ -17,6 +17,8 @@ public sealed class Chapter2OpeningFraming : ScriptableObject
     }
 
     public VideoClip clip;
+    [Tooltip("與這支影片配對的原聲，供音訊執行緒連續播放。")]
+    public AudioClip soundtrack;
     [SerializeField] Shot[] shots = Array.Empty<Shot>();
 
     public Shot ShotAt(long frame)
