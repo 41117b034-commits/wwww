@@ -63,13 +63,14 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     VideoPlayer video;
     AudioSource filmAudio;
     RenderTexture videoTexture;
+    bool dayPausedForFilm;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     bool meetingShortcutUsed;
     Chapter2Axe choppingAxe;
     bool choppingInVR;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
-    UnityEngine.UI.Text openingControls;
+    GameObject openingControls;
 
     void UpdateOpeningControls()
     {
@@ -86,6 +87,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void ShowOpeningControls()
     {
         var go = new GameObject("Opening VR shortcuts", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        openingControls = go;
         go.layer = ui.videoImage.gameObject.layer;
         var r = (RectTransform)go.transform;
         r.SetParent(ui.videoImage.transform, false);
@@ -96,11 +98,11 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         label.layer = go.layer;
         var lr = (RectTransform)label.transform; lr.SetParent(r, false);
         lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
-        openingControls = label.GetComponent<UnityEngine.UI.Text>();
-        openingControls.font = ui.hint.font; openingControls.fontSize = 36;
-        openingControls.resizeTextForBestFit = true; openingControls.resizeTextMinSize = 12; openingControls.resizeTextMaxSize = 42;
-        openingControls.alignment = TextAnchor.MiddleCenter; openingControls.color = Color.white; openingControls.raycastTarget = false;
-        openingControls.text = OpeningSkipHint;
+        var text = label.GetComponent<UnityEngine.UI.Text>();
+        text.font = ui.hint.font; text.fontSize = 36;
+        text.resizeTextForBestFit = true; text.resizeTextMinSize = 12; text.resizeTextMaxSize = 42;
+        text.alignment = TextAnchor.MiddleCenter; text.color = Color.white; text.raycastTarget = false;
+        text.text = OpeningSkipHint;
     }
 
     float chopStarted, nextCut, raisedFor;
@@ -174,7 +176,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (chapterAudio) chapterAudio.StopAllAudio();
         foreach (var actor in workers) if (actor) actor.speaking = false;
         skip = true; readyToChoose = false; canChop = false; raisedFor = 0;
-        ReleaseOpeningFilm();
+        ReleaseOpeningFilm(resumeDay: false);
         effects.Stop(); axe.SetActive(false);
         if (routeGuide) routeGuide.GuidanceEnabled = false;
         ui.HideChoices(); ui.meterPanel.SetActive(false); ui.endingPanel.SetActive(false);
@@ -324,6 +326,10 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         var clip = openingFilm;
         if (clip)
         {
+            // The daytime cast animates its skinned meshes even behind an opaque film.
+            dayPausedForFilm = dayGroup.activeSelf;
+            if (dayPausedForFilm) dayGroup.SetActive(false);
+            ui.BeginFilmView();
             var track = openingFraming && openingFraming.clip == clip ? openingFraming.soundtrack : null;
             if (track && track.loadState == AudioDataLoadState.Unloaded) track.LoadAudioData();
             float loadBegan = Time.realtimeSinceStartup;
@@ -348,8 +354,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 filmAudio.outputAudioMixerGroup = effects.outputAudioMixerGroup;
                 filmAudio.clip = track;
                 video.audioOutputMode = VideoAudioOutputMode.None;
-                video.timeReference = VideoTimeReference.ExternalTime;
-                video.externalReferenceTime = 0;
+                video.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
             }
             else if (clip.audioTrackCount > 0)
             {
@@ -370,22 +375,21 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             while (!video.isPrepared && !videoError && Time.realtimeSinceStartup - began < videoPrepareTimeout && !skip) yield return null;
             if (video.isPrepared && !skip && !videoError)
             {
-                double audioStart = AudioSettings.dspTime + .12;
-                double audioEnd = audioStart;
+                video.Play();
+                VideoPlayed = true;
+                double audioEnd = 0;
                 if (filmAudio)
                 {
-                    audioEnd += (double)track.samples / track.frequency;
+                    // Start both prepared streams in this tick. Scene startup may stall the next one.
+                    double audioStart = AudioSettings.dspTime;
+                    audioEnd = audioStart + (double)track.samples / track.frequency;
                     filmAudio.PlayScheduled(audioStart);
                 }
-                video.Play(); VideoPlayed = true;
                 // Start and finish watchdogs cover decoder failures without trapping the player.
                 float deadline = Time.realtimeSinceStartup + (float)clip.length + 8;
                 while ((!videoEnded || (filmAudio && AudioSettings.dspTime < audioEnd)) &&
                        !videoError && !skip && Time.realtimeSinceStartup < deadline)
-                {
-                    if (filmAudio) video.externalReferenceTime = Math.Max(0, AudioSettings.dspTime - audioStart);
                     yield return null;
-                }
                 VideoFinished = videoEnded;
             }
             ReleaseOpeningFilm();
@@ -405,8 +409,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         ui.Line("", "");
     }
 
-    void ReleaseOpeningFilm()
+    void ReleaseOpeningFilm(bool resumeDay = true)
     {
+        if (openingControls) { Destroy(openingControls); openingControls = null; }
         if (filmAudio) { filmAudio.Stop(); Destroy(filmAudio.gameObject); filmAudio = null; }
         if (video)
         {
@@ -423,6 +428,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             ui.videoImage.texture = null;
         }
         if (videoTexture) { videoTexture.Release(); Destroy(videoTexture); videoTexture = null; }
+        if (ui) ui.EndFilmView();
+        if (dayPausedForFilm && resumeDay && dayGroup) dayGroup.SetActive(true);
+        dayPausedForFilm = false;
     }
     void VideoError(VideoPlayer source, string message) { videoError = true; Debug.LogWarning("[Chapter2] Opening film unavailable; using story captions. " + message); }
     void VideoEnd(VideoPlayer source) { videoEnded = true; }

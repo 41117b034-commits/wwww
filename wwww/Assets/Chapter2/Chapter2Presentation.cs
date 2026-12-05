@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 public sealed class Chapter2Presentation : MonoBehaviour
@@ -18,6 +19,57 @@ public sealed class Chapter2Presentation : MonoBehaviour
     int desktopSibling;
     RenderMode desktopMode;
     Vector2 desktopHeadingMax, desktopMeterMin;
+    bool filmViewActive;
+    int previousMask, previousCanvasLayer, previousVideoLayer;
+    CameraClearFlags previousClearFlags;
+    Color previousBackground;
+    UniversalAdditionalCameraData filmCameraData;
+    bool previousShadows, previousPostProcessing;
+
+    public void BeginFilmView()
+    {
+        if (filmViewActive) return;
+        filmViewActive = true;
+        previousMask = view.cullingMask;
+        previousClearFlags = view.clearFlags;
+        previousBackground = view.backgroundColor;
+        previousCanvasLayer = canvas.gameObject.layer;
+        previousVideoLayer = videoImage.gameObject.layer;
+
+        // The same canvas switches between screen space and stereo world space.
+        int uiLayer = LayerMask.NameToLayer("UI");
+        canvas.gameObject.layer = videoImage.gameObject.layer = uiLayer;
+        view.cullingMask = 1 << uiLayer;
+        view.clearFlags = CameraClearFlags.SolidColor;
+        view.backgroundColor = Color.black;
+        if (view.TryGetComponent(out filmCameraData))
+        {
+            previousShadows = filmCameraData.renderShadows;
+            previousPostProcessing = filmCameraData.renderPostProcessing;
+            filmCameraData.renderShadows = false;
+            filmCameraData.renderPostProcessing = false;
+        }
+    }
+
+    public void EndFilmView()
+    {
+        if (!filmViewActive) return;
+        filmViewActive = false;
+        if (view)
+        {
+            view.cullingMask = previousMask;
+            view.clearFlags = previousClearFlags;
+            view.backgroundColor = previousBackground;
+        }
+        if (canvas) canvas.gameObject.layer = previousCanvasLayer;
+        if (videoImage) videoImage.gameObject.layer = previousVideoLayer;
+        if (filmCameraData)
+        {
+            filmCameraData.renderShadows = previousShadows;
+            filmCameraData.renderPostProcessing = previousPostProcessing;
+        }
+    }
+
     public RectTransform StatusArea
     {
         get
