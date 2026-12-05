@@ -10,6 +10,10 @@ public sealed partial class Chapter3SchoolBattle
     public float GateWorkProgress { get; private set; }
     public bool GateWorking { get; private set; }
     public bool GateCommanded { get; private set; }
+    float gateConfirmSeconds;
+    public bool CanAskBawan => Fighting && Selected == Mission.Bawan && Step == 1 && !GateCommanded
+        && guideIndex >= activeRoute.Length && Flat(school.bawan.transform.position, GateWorkPosition) <= .35f
+        && Flat(player.transform.position, school.bawan.transform.position) <= 4f;
     public bool GatePaused { get; private set; }
     public bool BawanCovering => Fighting && Selected == Mission.Bawan && Step == 0 && Time.time < bawanCoverUntil;
     public int BawanCoverBursts { get; private set; }
@@ -42,10 +46,10 @@ public sealed partial class Chapter3SchoolBattle
             UpdateBawanCover(guard);
             bool near = Flat(player.transform.position, Barricades[0].position) < 3.4f;
             bool guarded = !guard || !guard.Defeated;
-            WorkBarricade(Keyboard.current?.eKey.isPressed == true, Time.deltaTime);
+            WorkBarricade(player.HoldAction(CanMoveBolt), Time.deltaTime);
             if (!Fighting || Step != 0) return;
             ui.objective.text = "跟巴萬打通側門 · 移開便門門閂";
-            ui.hint.text = near ? guarded ? "先處理通道上的警察，巴萬會照應你" : "按住 E 移開門閂 · 放開會中止"
+            ui.hint.text = near ? guarded ? "先處理通道上的警察，巴萬會照應你" : "按住"+player.HoldKey+"移開門閂 · 放開會中止"
                 : "跟巴萬走到關閉的便門 · " + combat.weapons.Controls;
             combat.combatText.text = guarded
                 ? "通道上有警察 · 與巴萬彼此照應" + (BawanCovering ? "\n巴萬正在掩護，留意前方動靜" : "")
@@ -55,12 +59,19 @@ public sealed partial class Chapter3SchoolBattle
         UpdateSideGate();
     }
 
+    public bool CanMoveBolt
+    {
+        get
+        {
+            if (!Fighting || Selected != Mission.Bawan || Step != 0 || combat.weapons.Reloading) return false;
+            var guard = BreakthroughGuard(0);
+            return guard && guard.Defeated && Flat(player.transform.position, Barricades[0].position) <= 3.4f;
+        }
+    }
     public bool WorkBarricade(bool held, float delta)
     {
         if (!Fighting || Selected != Mission.Bawan || Step != 0) return false;
-        var guard = BreakthroughGuard(0);
-        if (!held || delta <= 0 || Flat(player.transform.position, Barricades[0].position) > 3.4f
-            || !guard || !guard.Defeated || combat.weapons.Reloading)
+        if (!held || delta <= 0 || !CanMoveBolt)
         { WorkProgress = 0; return false; }
         WorkProgress += delta;
         if (WorkProgress < 1.8f) return false;
@@ -204,7 +215,14 @@ public sealed partial class Chapter3SchoolBattle
         if (arrived && !playerBlocking) gateWorkMotor.Move(school.bawan, workPosition, Chapter3Player.WalkSpeed);
         bool atHandle = arrived && !playerBlocking && Flat(school.bawan.transform.position, workPosition) < .28f;
         if (atHandle) school.bawan.Face(sideGateLeaf.TransformPoint(new Vector3(-1.1f, 0, .4f)));
-        if (player.ActionPressed && Flat(player.transform.position, Ammo.position) >= 2) CommandSideGate();
+        bool awayFromAmmo = Flat(player.transform.position, Ammo.position) >= 2;
+        if (player.IsVR)
+        {
+            bool holding = player.HoldAction(awayFromAmmo && CanAskBawan);
+            gateConfirmSeconds = holding ? gateConfirmSeconds + Time.deltaTime : 0;
+            if (gateConfirmSeconds >= 1.25f) CommandSideGate();
+        }
+        else if (awayFromAmmo && player.ActionPressed) CommandSideGate();
 
         var guard = BreakthroughGuard(1);
         if (guard && guard.Shots > gateObservedShots)
@@ -227,9 +245,9 @@ public sealed partial class Chapter3SchoolBattle
         ui.objective.text = "跟巴萬打通側門 · 照應同伴通過";
         ui.hint.text = !arrived ? "跟巴萬到校舍後側 · " + combat.weapons.Controls
             : playerBlocking ? "讓出門邊工作位置，站到通道旁掩護巴萬"
-            : !GateCommanded ? "靠近巴萬，E 請他開門 · " + combat.weapons.Controls
+            : !GateCommanded ? (player.IsVR ? "靠近巴萬，長按右手 A 請他開門" : "靠近巴萬，按 E 請他開門")
             : "留意通道，照應正在開門的巴萬 · " + combat.weapons.Controls;
-        string status = !GateCommanded ? "巴萬到位後，按 E 讓他開門" : GatePaused ? "巴萬暫停 · 已保留開門進度" : GateWorkProgress >= 1 ? "側門已打開" : "巴萬正在推開側門";
+        string status = !GateCommanded ? (player.IsVR ? "巴萬到位後，長按右手 A 讓他開門" : "巴萬到位後，按 E 讓他開門") : GatePaused ? "巴萬暫停 · 已保留開門進度" : GateWorkProgress >= 1 ? "側門已打開" : "巴萬正在推開側門";
         combat.combatText.text = status + "\n側門  " + Mathf.RoundToInt(GateWorkProgress * 100) + "%"
             + (guard && !guard.Defeated ? " · 通道上仍有警察" : " · 通道上的威脅已解除");
         if (GateWorkProgress >= 1 && guard && guard.Defeated)
@@ -242,9 +260,7 @@ public sealed partial class Chapter3SchoolBattle
 
     public bool CommandSideGate()
     {
-        if (!Fighting || Selected != Mission.Bawan || Step != 1 || GateCommanded
-            || guideIndex < activeRoute.Length || Flat(school.bawan.transform.position, GateWorkPosition) > .35f
-            || Flat(player.transform.position, school.bawan.transform.position) > 4f) return false;
+        if (!CanAskBawan) return false;
         GateCommanded = true;
         Notice(school.bawan.DisplayName, "這扇門我來推。幫我看著通道，開了就一起走！", 4);
         return true;
@@ -307,7 +323,7 @@ public sealed partial class Chapter3SchoolBattle
 
     void StopBreakthrough()
     {
-        StopBawanCover(); GateWorking = GatePaused = GateCommanded = false; gateWorkMotor.Reset();
+        StopBawanCover(); GateWorking = GatePaused = GateCommanded = false; gateConfirmSeconds = 0; gateWorkMotor.Reset();
         if (bawanCooperationPose) bawanCooperationPose.ResetPose();
         if (bawanCoverAudio) bawanCoverAudio.Stop();
     }

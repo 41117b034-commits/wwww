@@ -256,7 +256,12 @@ public partial class Chapter1PerformanceController
     private void RefreshChapterObjective()
     {
         if (chapterObjective && chapterObjective.transform.parent.gameObject.activeSelf)
-            chapterObjective.text = CurrentChapterObjective();
+        {
+            string objective = CurrentChapterObjective();
+            if (chapterCanvas.renderMode == RenderMode.WorldSpace && allowVRChoiceButtons && CanSkipWeddingTasks())
+                objective += "\n長按左手 Y 跳過婚禮任務";
+            chapterObjective.text = objective;
+        }
     }
 
     private string CurrentChapterObjective()

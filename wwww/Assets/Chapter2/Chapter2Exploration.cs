@@ -11,6 +11,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
 {
     public Chapter2Controller chapter;
     public float interactionRadius = 3f;
+    public bool useDictationInVR = true;
     [Header("跳過自由探索")]
     public bool allowSkipExploration = true;
     bool skipRequested;
@@ -32,7 +33,8 @@ public sealed class Chapter2Exploration : MonoBehaviour
     Chapter2LocalDialogue client;
     GameObject panel;
     Button send, close;
-    Text title, transcript, status, timer;
+    Text title, transcript, status, timer, skipLabel, closeLabel, sendLabel;
+    readonly Chapter2Dictation dictation = new Chapter2Dictation();
     ScrollRect scroll;
     InputField input;
     float deadline, answerVisibleUntil;
@@ -53,15 +55,16 @@ public sealed class Chapter2Exploration : MonoBehaviour
         timerBox.GetComponent<Image>().raycastTarget = false;
         timer = Label(timerBox, "探索時間", 28, new Vector2(.04f, 0), new Vector2(.96f, 1), TextAnchor.MiddleCenter);
         timer.color = new Color(.93f, .83f, .6f);
-        skipExplorationButton = Button(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), out var skipText);
-        skipText.text = "按 A 跳過自由探索"; skipText.fontSize = 26;
+        skipExplorationButton = Button(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), out skipLabel);
+        skipLabel.text = "按 A 跳過自由探索"; skipLabel.fontSize = 26;
+        skipLabel.resizeTextForBestFit = true; skipLabel.resizeTextMinSize = 18; skipLabel.resizeTextMaxSize = 26;
         skipExplorationButton.onClick.AddListener(SkipExploration);
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
-        title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.79f, .98f), TextAnchor.MiddleLeft);
+        title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.965f, .98f), TextAnchor.MiddleLeft);
         title.color = new Color(.91f, .79f, .51f);
-        close = Button(panel.transform, "Leave conversation", new Vector2(.81f, .875f), new Vector2(.97f, .98f), out var closeText);
-        closeText.text = "離開  Esc"; closeText.fontSize = 23; close.onClick.AddListener(CloseChat);
-        var viewport = Box(panel.transform, "Conversation history", new Vector2(.035f, .30f), new Vector2(.965f, .85f), new Color(.01f, .02f, .016f, .55f));
+        close = Button(panel.transform, "Leave conversation", new Vector2(.035f, .025f), new Vector2(.48f, .16f), out closeLabel);
+        closeLabel.text = "離開  Esc"; closeLabel.fontSize = 23; close.onClick.AddListener(CloseChat);
+        var viewport = Box(panel.transform, "Conversation history", new Vector2(.035f, .43f), new Vector2(.965f, .85f), new Color(.01f, .02f, .016f, .55f));
         viewport.gameObject.AddComponent<RectMask2D>();
         scroll = viewport.gameObject.AddComponent<ScrollRect>(); scroll.viewport = viewport; scroll.horizontal = false; scroll.scrollSensitivity = 28;
         transcript = Label(viewport, "", 27, Vector2.zero, Vector2.one, TextAnchor.UpperLeft);
@@ -71,16 +74,17 @@ public sealed class Chapter2Exploration : MonoBehaviour
         transcript.verticalOverflow = VerticalWrapMode.Overflow;
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         scroll.content = content;
-        var field = Box(panel.transform, "Question input", new Vector2(.035f, .135f), new Vector2(.78f, .265f), new Color(.12f, .16f, .14f, 1));
+        var field = Box(panel.transform, "Question input", new Vector2(.035f, .275f), new Vector2(.965f, .41f), new Color(.12f, .16f, .14f, 1));
         input = field.gameObject.AddComponent<InputField>(); input.targetGraphic = field.GetComponent<Image>();
         var value = Label(field, "", 26, new Vector2(.025f, .04f), new Vector2(.975f, .96f), TextAnchor.MiddleLeft);
-        var placeholder = Label(field, "想問什麼？輸入後按 Enter 送出", 25, new Vector2(.025f, .04f), new Vector2(.975f, .96f), TextAnchor.MiddleLeft);
+        var placeholder = Label(field, "你想問什麼？", 25, new Vector2(.025f, .04f), new Vector2(.975f, .96f), TextAnchor.MiddleLeft);
         placeholder.color = new Color(.72f, .76f, .7f, .8f);
         input.textComponent = value; input.placeholder = placeholder; input.characterLimit = 240; input.lineType = InputField.LineType.MultiLineSubmit;
         input.onSubmit.AddListener(SubmitFromInput);
-        send = Button(panel.transform, "Send question", new Vector2(.80f, .135f), new Vector2(.965f, .265f), out var sendText);
-        sendText.text = "送出"; send.onClick.AddListener(() => SubmitQuestion(input.text));
-        status = Label(panel.transform, "", 21, new Vector2(.035f, .01f), new Vector2(.965f, .12f), TextAnchor.MiddleLeft);
+        send = Button(panel.transform, "Send question", new Vector2(.52f, .025f), new Vector2(.965f, .16f), out sendLabel);
+        sendLabel.text = "送出"; send.onClick.AddListener(() => SubmitFromInput(DraftQuestion()));
+        status = Label(panel.transform, "", 21, new Vector2(.035f, .163f), new Vector2(.965f, .273f), TextAnchor.MiddleLeft);
+        status.resizeTextForBestFit=true; status.resizeTextMinSize=17; status.resizeTextMaxSize=23;
         panel.SetActive(false); ShowExplorationControls(false);
         // Fade and authored story cards must stay above the temporary dialogue.
         chapter.ui.fade.transform.SetAsLastSibling(); chapter.ui.endingPanel.transform.SetAsLastSibling();
@@ -113,28 +117,40 @@ public sealed class Chapter2Exploration : MonoBehaviour
     {
         TrackInputComposition();
         if (!Active || !panel) return;
-        if (skipExplorationButton) skipExplorationButton.gameObject.SetActive(allowSkipExploration);
-        // A controller press is unambiguous. Letters typed into a question stay in the input field.
+        var player = chapter.player;
+        if (skipExplorationButton) skipExplorationButton.gameObject.SetActive(allowSkipExploration && !current);
         var keyboard = Keyboard.current;
         bool keyboardSkip = keyboard != null && !current && !input.isFocused && !imeComposing &&
             string.IsNullOrEmpty(Input.compositionString) && Time.frameCount > lastCompositionFrame + 1 &&
             (keyboard.aKey.wasPressedThisFrame || keyboard.fKey.wasPressedThisFrame);
-        if (allowSkipExploration && (chapter.player.RightPrimaryPressed || keyboardSkip))
+        if (allowSkipExploration && !current && (keyboardSkip || player.Buttons.BPressed))
         { SkipExploration(); return; }
         float remaining = RemainingSeconds;
         timer.text = remaining > 0 ? $"自由探索  {Mathf.CeilToInt(remaining) / 60:00}:{Mathf.CeilToInt(remaining) % 60:00}" : "探索結束，準備出發";
         if (current)
         {
             HideGreetings();
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { CloseChat(); return; }
+            if (player.Buttons.XPressed || keyboard?.escapeKey.wasPressedThisFrame == true) { CloseChat(); return; }
             if (!current.isActiveAndEnabled || Distance(current) > interactionRadius + .05f) { CloseChat(); return; }
             current.GetComponent<Chapter2Actor>().speaking = !WaitingForReply && LastReply != null && Time.unscaledTime < answerVisibleUntil;
             input.interactable = send.interactable = remaining > 0 && !WaitingForReply;
-            status.text = remaining <= 0 ? "探索時間已結束，等這次回答結束後出發。" :
-                WaitingForReply ? "對方正在回應……  你可以按 Esc 離開。" : "Enter 送出，Esc 離開對話。";
+            if (remaining <= 0) dictation.Stop();
+            if (useDictationInVR && player.Buttons.BPressed && send.interactable)
+            {
+                if (dictation.Listening)
+                {
+                    AppendDictation(dictation.Partial);
+                    dictation.Pause();
+                }
+                else StartDictation();
+            }
+            if (player.RightPrimaryPressed && send.interactable) SubmitFromInput(DraftQuestion());
+            status.text = remaining <= 0 ? "探索時間已結束，等回應後出發。" :
+                WaitingForReply ? "對方正在回應……" : player.IsVR ? (useDictationInVR ? dictation.Hint : "可用鍵盤輸入問題。") : "Enter 送出，Esc 離開對話。";
             return;
         }
         Nearest = null; float best = interactionRadius;
+        Chapter2AmbientNPC nearby = null; float nearestDistance = interactionRadius;
         if (remaining > 0)
         {
             foreach (var bubble in greetings)
@@ -142,15 +158,21 @@ public sealed class Chapter2Exploration : MonoBehaviour
                 var npc = bubble.Npc;
                 if (!npc) continue;
                 float distance = Distance(npc);
-                bool visible = bubble.PlaceAndShow(npc.isActiveAndEnabled && distance <= interactionRadius);
+                bool inRange = npc.isActiveAndEnabled && distance <= interactionRadius;
+                bool visible = bubble.PlaceAndShow(inRange);
+                if (inRange && distance <= nearestDistance) { nearby = npc; nearestDistance = distance; }
                 if (visible && distance <= best) { best = distance; Nearest = npc; }
             }
         }
         else HideGreetings();
-        if (Nearest)
-        {
-            if (Chapter2Player.Key(Chapter2Player.KeyControlName.E) || (chapter.player.IsVR && chapter.player.ActionPressed)) TryOpen(Nearest);
-        }
+        if (player.IsVR && !Nearest) Nearest = nearby;
+        if (player.IsVR)
+            skipLabel.text = (Nearest ? "右手 B 跳過探索" : "右手 A 跳過探索") + "\n長按左手 Y 直達夜間會議";
+        else skipLabel.text = "按 A 跳過自由探索";
+        if (Nearest && (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.E) || (player.IsVR && player.ActionPressed)))
+            TryOpen(Nearest);
+        else if (allowSkipExploration && player.RightPrimaryPressed)
+            SkipExploration();
     }
     public void SkipExploration()
     {
@@ -226,13 +248,39 @@ public sealed class Chapter2Exploration : MonoBehaviour
         title.text = DisplayName(npc); input.text = ""; LastError = null; LastReply = null; pendingQuestion = null;
         chapter.ui.hint.text = "";
         panel.SetActive(true); HideGreetings(); RefreshTranscript();
-        input.interactable = true; input.ActivateInputField(); return true;
+        bool vr = chapter.player.IsVR;
+        var rect = (RectTransform)panel.transform;
+        rect.anchorMin = vr ? new Vector2(.17f,.22f) : new Vector2(.10f,.025f);
+        rect.anchorMax = vr ? new Vector2(.83f,.76f) : new Vector2(.90f,.46f);
+        closeLabel.text = vr ? "左手 X　離開" : "離開　Esc";
+        sendLabel.text = vr ? "右手 A　送出" : "送出　Enter";
+        input.interactable = true; input.ActivateInputField();
+        if (vr && useDictationInVR) StartDictation();
+        return true;
     }
+    void StartDictation()
+    {
+        int version = conversationVersion;
+        dictation.Start(words =>
+        {
+            if (version == conversationVersion) AppendDictation(words);
+        });
+    }
+    void AppendDictation(string words)
+    {
+        if (!Active || !current || WaitingForReply || string.IsNullOrWhiteSpace(words)) return;
+        string draft = input.text + words;
+        input.text = draft.Substring(0, Mathf.Min(input.characterLimit, draft.Length));
+        input.caretPosition = input.text.Length;
+    }
+    string DraftQuestion() => (input.text + dictation.Partial).Trim();
     public bool SubmitQuestion(string question)
     {
         question = question?.Trim();
         if (!Active || !current || RemainingSeconds <= 0 || WaitingForReply || string.IsNullOrWhiteSpace(question)) return false;
         if (question.Length > 240) question = question.Substring(0, 240);
+        bool resumeVoice = dictation.Listening;
+        dictation.Stop();
         LastError = null; pendingQuestion = question; input.text = ""; RefreshTranscript();
         var speaker = current; int version = conversationVersion;
         client.StartCoroutine(client.Ask(speaker, histories[speaker], question, (answer, error) =>
@@ -241,6 +289,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
             pendingQuestion = null; LastReply = answer; LastError = error;
             answerVisibleUntil = Time.unscaledTime + Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
             RefreshTranscript();
+            if (resumeVoice && chapter.player.IsVR && RemainingSeconds > 0) StartDictation();
             StartCoroutine(RefocusQuestionInput());
         }));
         return true;
@@ -258,6 +307,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
     }
     public void CloseChat()
     {
+        dictation.Stop();
         conversationVersion++;
         if (chapter && chapter.player) chapter.player.EndConversationView();
         if (current) { current.ConversationPartner = null; current.GetComponent<Chapter2Actor>().speaking = false; }

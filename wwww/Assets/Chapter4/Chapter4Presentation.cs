@@ -41,14 +41,19 @@ public sealed class Chapter4Presentation : MonoBehaviour
 
     string currentObjective;
     string contactPrompt;
+    bool showObjectiveWithContact;
     void RefreshObjective()
     {
-        if (objective) objective.text = string.IsNullOrEmpty(contactPrompt) ? currentObjective : contactPrompt;
+        if (!objective) return;
+        if (string.IsNullOrEmpty(contactPrompt)) objective.text = currentObjective;
+        else if (showObjectiveWithContact) objective.text = currentObjective + "\n" + contactPrompt;
+        else objective.text = contactPrompt;
     }
-    public void SetObjective(string text)
+    public void SetObjective(string text, bool keepWithContact = false)
     {
-        if (currentObjective == text) return;
+        if (currentObjective == text && showObjectiveWithContact == keepWithContact) return;
         currentObjective = text;
+        showObjectiveWithContact = keepWithContact;
         RefreshObjective();
     }
 
@@ -177,6 +182,9 @@ public sealed class Chapter4Presentation : MonoBehaviour
         Place(objective.transform.parent,.025f,.865f,.40f,.975f);
         foreach(var label in objective.transform.parent.GetComponentsInChildren<Text>()) label.fontSize=21;
         objective.fontSize=23;
+        objective.resizeTextForBestFit=true;
+        objective.resizeTextMinSize=15;
+        objective.resizeTextMaxSize=23;
         Place(speechPanel.transform,.16f,.075f,.84f,.21f);
         speechPanel.GetComponent<Image>().color=new Color(.035f,.047f,.04f,.78f);
         speakerName.fontSize=20; speechText.fontSize=25;
@@ -261,11 +269,18 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (fadeCanvas) fadeCanvas.enabled = vr && visible;
     }
 
+    int menuOpenedFrame;
     public void ShowMenu(string title, string message, string continueText)
     {
         menuTitle.text = title;
         menuMessage.text = message;
-        continueLabel.text = continueText;
+        menuOpenedFrame = Time.frameCount;
+        var left = (RectTransform)continueButton.transform;
+        left.anchorMin = new Vector2(.055f, .10f); left.anchorMax = new Vector2(.48f, .35f);
+        var right = (RectTransform)menuButton.transform;
+        right.anchorMin = new Vector2(.52f, .10f); right.anchorMax = new Vector2(.945f, .35f);
+        continueLabel.text = vr ? "左手 X　" + continueText : continueText;
+        menuButton.GetComponentInChildren<Text>().text = vr ? "右手 A　返回章節選單" : "返回章節選單";
         menuPanel.SetActive(true);
         if (fadeImage) fadeImage.gameObject.SetActive(false);
         if (vr) PlaceVRCanvas();
@@ -333,6 +348,14 @@ public sealed class Chapter4Presentation : MonoBehaviour
         canvas.transform.rotation = cameraTransform.rotation;
     }
 
+    public void UpdateMenuInput(Chapter4Player player)
+    {
+        if (!menuPanel.activeInHierarchy || Time.frameCount == menuOpenedFrame) return;
+        int index = player.ReadChoice();
+        Button choice = index == 1 ? continueButton : index == 2 ? menuButton : null;
+        if (choice && choice.isActiveAndEnabled && choice.IsInteractable()) choice.onClick.Invoke();
+        else UpdateGaze(player.SubmitPressed);
+    }
     public void UpdateGaze(bool submit)
     {
         if (!vr || !menuPanel || !menuPanel.activeSelf || !EventSystem.current || !canvas.worldCamera) return;

@@ -74,7 +74,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
         reply.GetComponent<Image>().color = new Color(.27f,.31f,.22f);
         bubble.ReplyButton = reply.GetComponent<Button>();bubble.ReplyButton.targetGraphic=reply.GetComponent<Image>();
         bubble.ReplyButton.onClick.AddListener(()=>owner.TryOpen(npc));
-        var label=bubble.Label("回覆  E",21,Vector2.zero,Vector2.one);
+        var label=bubble.Label(owner.chapter.player.IsVR ? "右手 A　交談" : "回覆  E",21,Vector2.zero,Vector2.one);
         label.rectTransform.SetParent(r,false);label.alignment=TextAnchor.MiddleCenter;
         label.color = new Color(.94f,.87f,.67f);
         go.SetActive(false);return bubble;

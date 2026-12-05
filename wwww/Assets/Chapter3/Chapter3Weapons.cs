@@ -71,7 +71,10 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (player.IsVR ? player.RightBPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
-            if (Selected == Weapon.Knife ? player.RightHandFlicked : player.RightAPressed) RequestAttack();
+            var school = combat.SchoolEncounter;
+            bool handBusy = school && (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
+            if (handBusy) queuedAttack = false;
+            else if (Selected == Weapon.Knife ? player.RightHandFlicked : player.RightAPressed) RequestAttack();
         }
         else if (m?.leftButton.wasPressedThisFrame == true)
         {

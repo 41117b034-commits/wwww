@@ -115,7 +115,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         yield return Say(school.tado,"前面就是學校了，裡面正在舉行運動會，大家都埋伏好了。",5.5f,true);
         yield return Say(school.tado,"等等聽到信號，我會進去運動場。巴萬打通左側通道，比胡負責右側掩護。你選一隊跟上。",8f,false);
         yield return Say(school.bawan,"跟緊各自的領隊，別落單。最後在校後空地集合。",4.2f,true);
-        CurrentStage=Stage.Choice;ui.Say("",null);ui.hint.text="點選任務，或按數字 1／2／3";ui.objective.text="決定分工";
+        CurrentStage=Stage.Choice;ui.Say("",null);ui.hint.text=player.IsVR?"左手 X 達多　｜　右手 A 巴萬　｜　右手 B 比胡":"點選任務，或按數字 1／2／3";ui.objective.text="決定分工";
         Menu.choice.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Choose(Mission mission)
@@ -187,11 +187,12 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         UpdateCampusOfficers();
         if(CurrentStage==Stage.Choice)
         {
-            if(Keyboard.current?.digit1Key.wasPressedThisFrame==true)Choose(Mission.Tado);
-            else if(Keyboard.current?.digit2Key.wasPressedThisFrame==true)Choose(Mission.Bawan);
-            else if(Keyboard.current?.digit3Key.wasPressedThisFrame==true)Choose(Mission.Pihu);
+            int choice=player.ReadChoice(3);
+            if(choice==1)Choose(Mission.Tado);
+            else if(choice==2)Choose(Mission.Bawan);
+            else if(choice==3)Choose(Mission.Pihu);
         }
-        if(CurrentStage==Stage.Down){if(Keyboard.current?.rKey.wasPressedThisFrame==true)Retry();return;}
+        if(CurrentStage==Stage.Down){if(Menu.CanConfirmRetry&&player.ConsumeRetryPress())Retry();return;}
         if(CurrentStage==Stage.Regroup)
         {
             ContinueToAssembly(school.bawan);ContinueToAssembly(school.pihu);ContinueToAssembly(school.tado);
@@ -228,7 +229,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     {
         if(FollowGuide)FollowGuide.Hide();if(AssaultGuide)AssaultGuide.Hide();
         CurrentStage=Stage.Down;Advancing=Returning=false;ThreatRevealing=false;StopAllCoroutines();StopBreakthrough();ClearSchoolPoses();combat.weapons.Suspend();combat.hud.SetActive(false);
-        player.canMove=player.canLook=false;player.view.fieldOfView=60;combat.hurtOverlay.color=Color.clear;ui.Say("",null);ui.hint.text="R 重試目前任務";
+        player.canMove=player.canLook=false;player.view.fieldOfView=60;combat.hurtOverlay.color=Color.clear;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 重試目前任務":"R 重試目前任務";
         Menu.ShowResult(title,body,true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Retry()
@@ -358,14 +359,14 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
             else Menu.HideAction();
             return;
         }
-        if(supply){Menu.ShowAction("E","補充備彈","離開補給箱後，再示意同伴行動");return;}
+        if(supply){Menu.ShowAction(player.IsVR?"扳機":"E",player.InteractKey+" 補充備彈","離開補給箱後，再示意同伴行動");return;}
         if(Selected==Mission.Pihu)
         {
             if(CrossingArrived&&!CurrentThreatCleared){Menu.ShowAction("!","比胡已到，先處理警察","通路安全後再一起前進");return;}
             if(!AtCrossing||ThreatRevealing||Returning||CrossingArrived){Menu.HideAction();return;}
             if(Flat(player.transform.position,school.pihu.transform.position)>18)
-                Menu.ShowAction("!","靠近比胡","回到能照應他的位置，再按 E 示意");
-            else Menu.ShowAction("E",Advancing?"示意比胡撤回":"示意比胡前進",
+                Menu.ShowAction("!","靠近比胡","回到能照應他的位置，再按"+player.InteractKey+"示意");
+            else Menu.ShowAction(player.IsVR?"扳機":"E",Advancing?"示意比胡撤回":"示意比胡前進",
                 Advancing?"比胡正在穿越通道":CurrentThreatCleared?"警察已倒下，比胡正等你的信號":"先留意警察，準備好再示意");
             return;
         }
@@ -374,7 +375,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
             var guard=BreakthroughGuard(0);
             if(!guard||!guard.Defeated){Menu.HideAction();return;}
             bool near=Flat(player.transform.position,Barricades[0].position)<=3.4f;
-            Menu.ShowAction(near?"E":"!",near?"按住 E 移開門閂":"走近便門的門閂",
+            Menu.ShowAction(near?(player.IsVR?"A":"E"):"!",near?"按住"+player.HoldKey+"移開門閂":"走近便門的門閂",
                 combat.weapons.Reloading?"等待裝填完成":near?"保持按住  "+Mathf.FloorToInt(WorkProgress/1.8f*100)+"%":"警察已倒下，沿箭頭到門邊");
             return;
         }
@@ -385,7 +386,8 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         else if(!GateCommanded&&atHandle)
         {
             bool near=Flat(player.transform.position,school.bawan.transform.position)<=4;
-            Menu.ShowAction(near?"E":"!",near?"請巴萬推開側門":"靠近巴萬","到他身旁按 E，接著照應通道");
+            Menu.ShowAction(near?(player.IsVR?"A":"E"):"!",near?"請巴萬推開側門":"靠近巴萬",
+                player.IsVR?"到位後長按右手 A　"+Mathf.Clamp(Mathf.FloorToInt(gateConfirmSeconds/1.25f*100),0,100)+"%":"到他身旁按 E，接著照應通道");
         }
         else if(GatePaused)Menu.ShowAction("!","巴萬暫停推門",Flat(player.transform.position,Barricades[1].position)>=13?"回到側門附近照應他":"留意警察，開門進度已保留");
         else if(GateWorking)Menu.ShowAction("…","照應正在推門的巴萬","側門開啟  "+Mathf.RoundToInt(GateWorkProgress*100)+"%");

@@ -20,16 +20,48 @@ public sealed class Chapter3Player : MonoBehaviour
     public bool IsVR { get; private set; }
     public bool ControlsFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : Application.isFocused;
     public bool ActionPressed { get; private set; }
-    public bool RightAPressed { get; private set; }
-    public bool RightBPressed { get; private set; }
-    public bool LeftXHeld { get; private set; }
+    readonly ChapterVRButtons buttons = new ChapterVRButtons();
+    int menuFrame = -1;
+    bool holdingAction;
+    public bool RightAPressed => buttons.APressed && menuFrame != Time.frameCount;
+    public bool RightBPressed => buttons.BPressed && menuFrame != Time.frameCount;
+    public bool LeftXHeld => buttons.XHeld;
+    public bool ChoiceHeld => buttons.XHeld || buttons.AHeld;
+    public string HoldKey => IsVR ? "右手 A" : "E";
+    public string InteractKey => IsVR ? "右手扳機" : "E";
+
+    public int ReadChoice(int count)
+    {
+        if (menuFrame == Time.frameCount) return 0;
+        var keys = Keyboard.current;
+        int choice = 0;
+        if (buttons.XPressed || keys?.digit1Key.wasPressedThisFrame == true) choice = 1;
+        else if (buttons.APressed || keys?.digit2Key.wasPressedThisFrame == true) choice = 2;
+        else if (count == 3 && (buttons.BPressed || keys?.digit3Key.wasPressedThisFrame == true)) choice = 3;
+        if (choice != 0) menuFrame = Time.frameCount;
+        return choice;
+    }
+
+    public bool ConsumeRetryPress()
+    {
+        if (menuFrame == Time.frameCount || !(RightAPressed || Keyboard.current?.rKey.wasPressedThisFrame == true)) return false;
+        menuFrame = Time.frameCount;
+        return true;
+    }
+
+    public bool HoldAction(bool available)
+    {
+        if (!available || !buttons.AHeld) holdingAction = false;
+        if (available && RightAPressed) holdingAction = true;
+        return available && (holdingAction || Keyboard.current?.eKey.isPressed == true);
+    }
     public bool RightHandFlicked { get; private set; }
     CharacterController motor;
     UnityEngine.XR.InputDevice head;
     Vector3 desktopEye;
     float pitch, gravity, nextSnap;
     bool previousTrigger;
-    bool faceButtonsReady, previousA, previousB, hasFlickSample, flickArmed;
+    bool hasFlickSample, flickArmed;
     UnityEngine.XR.InputDevice previousRightDevice;
     float lastFlickSample;
     Vector3 previousHand, smoothedHand, smoothedRelativeHand;
@@ -44,7 +76,8 @@ public sealed class Chapter3Player : MonoBehaviour
     void OnEnable()
     {
         if (!view) return;
-        faceButtonsReady = hasFlickSample = false;
+        hasFlickSample = holdingAction = false;
+        buttons.Read(false, default, default);
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
         RefreshHead();
@@ -109,24 +142,16 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     void ReadControllerActions(UnityEngine.XR.InputDevice right, UnityEngine.XR.InputDevice left)
     {
-        RightAPressed = RightBPressed = LeftXHeld = RightHandFlicked = false;
-        if (!IsVR || !ControlsFocused)
+        buttons.Read(IsVR && ControlsFocused, left, right);
+        if (!buttons.AHeld) holdingAction = false;
+        RightHandFlicked = false;
+        if (!IsVR || !ControlsFocused || !right.isValid)
         {
-            faceButtonsReady = hasFlickSample = false;
+            hasFlickSample = false;
             return;
         }
-        LeftXHeld = left.TryGetFeatureValue(CommonUsages.primaryButton, out bool x) && x;
-        if (!right.isValid || right != previousRightDevice)
-        {
-            faceButtonsReady = hasFlickSample = false;
-            previousRightDevice = right;
-            if (!right.isValid) return;
-        }
-        bool hasA = right.TryGetFeatureValue(CommonUsages.primaryButton, out bool a);
-        right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool b);
-        RightAPressed = faceButtonsReady && a && !previousA;
-        RightBPressed = faceButtonsReady && b && !previousB;
-        previousA = a; previousB = b; faceButtonsReady = hasA;
+        if (right != previousRightDevice) hasFlickSample = false;
+        previousRightDevice = right;
         RightHandFlicked = ReadFlick(right);
     }
     bool ReadFlick(UnityEngine.XR.InputDevice right)

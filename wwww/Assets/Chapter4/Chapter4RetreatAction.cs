@@ -20,11 +20,14 @@ public sealed class Chapter4RetreatAction
     public float PartyLimit => Choice == RouteChoice.Undecided ? ForkStart - 1 : flow.RouteLength;
     public float MinimumPartyAdvance => Combat ? Combat.PartyAdvance : 12;
     public float PlayerLimit => Combat ? Combat.PlayerLimit : flow.RouteLength;
-    public string Objective => Combat && !string.IsNullOrEmpty(Combat.Objective) ? Combat.Objective :
+    public bool ShowForkButtons => ForkButtonsAvailable && flow.chapter.player.IsVR;
+    public string Objective => ShowForkButtons ? "繞過落石　左手 X 走左路　｜　右手 A 走右路" :
+        Combat && !string.IsNullOrEmpty(Combat.Objective) ? Combat.Objective :
         Rockfall && Choice == RouteChoice.Undecided ? "山道中央有巨石・從兩側繞行" :
         Choice != RouteChoice.Undecided && flow.PlayerProgress < ForkEnd ?
             (Choice == RouteChoice.Sheltered ? "沿左側岩後小路撤離" : "穿過右側暴露小路・留意落彈") :
         flow.PlayerProgress >= flow.ApproachLength - 30 ? "帶著同伴走進馬赫坡岩窟" : "接應同伴，往上坡撤離";
+    bool ForkButtonsAvailable => AtOpenFork && flow.PlayerProgress >= ForkStart - 3;
     public string Hint => Combat && !string.IsNullOrEmpty(Combat.Hint) ? Combat.Hint :
         Rockfall && Choice == RouteChoice.Undecided ? "左側貼岩：多繞幾步、有掩護　／　右側短路：較暴露・直接走入你選的路" :
         flow.chapter.contact && flow.chapter.contact.Responded && !flow.chapter.contact.Reunited ? "歐冰已回應・留在附近接應，她正沿剛才的路追上" :
@@ -64,7 +67,10 @@ public sealed class Chapter4RetreatAction
             Crossing = CrossingState.Clear;
         }
         if (player >= 58) Rockfall = true;
-        if (Rockfall && Choice == RouteChoice.Undecided && player >= 71.5f)
+        int forkChoice = ForkButtonsAvailable ? flow.chapter.player.ReadChoice() : 0;
+        if (forkChoice == 1) Choice = RouteChoice.Sheltered;
+        else if (forkChoice == 2) Choice = RouteChoice.Exposed;
+        else if (Rockfall && Choice == RouteChoice.Undecided && player >= 71.5f)
         {
             Vector3 feet = flow.chapter.player.transform.position;
             float side = Vector3.Dot(feet - flow.BasePoint(player), Right(player));

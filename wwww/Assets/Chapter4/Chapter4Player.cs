@@ -20,6 +20,15 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool IsVR { get; private set; }
     public bool MenuPressed { get; private set; }
     public bool SubmitPressed { get; private set; }
+    public ChapterVRButtons Buttons { get; } = new ChapterVRButtons();
+    int choiceFrame = -1;
+    public int ReadChoice()
+    {
+        if (choiceFrame == Time.frameCount) return 0;
+        int choice = Buttons.XPressed ? 1 : Buttons.APressed ? 2 : 0;
+        if (choice != 0) choiceFrame = Time.frameCount;
+        return choice;
+    }
     public bool InteractPressed { get; private set; }
     public bool RetryPressed { get; private set; }
     public bool ContactPressed { get; private set; }
@@ -35,7 +44,7 @@ public sealed class Chapter4Player : MonoBehaviour
     CharacterController motor;
     Vector3 desktopEyePosition;
     float pitch, verticalSpeed, nextSnapTime, collapseWeight, braceWeight;
-    bool focused = true, previousMenu, previousTrigger, previousLeftTrigger, previousPrimary, previousSecondary, floorTracking;
+    bool focused = true, previousMenu, previousTrigger, previousLeftTrigger, floorTracking;
     int ignoreLookThroughFrame;
     readonly List<XRInputSubsystem> xrSubsystems = new List<XRInputSubsystem>();
 
@@ -94,14 +103,12 @@ public sealed class Chapter4Player : MonoBehaviour
         bool menu = leftMenu || rightMenu;
         MenuPressed = focused && (Keyboard.current?.escapeKey.wasPressedThisFrame == true || (menu && !previousMenu));
         SubmitPressed = focused && trigger && !previousTrigger;
-        right.TryGetFeatureValue(XRUsages.primaryButton, out bool primary);
-        right.TryGetFeatureValue(XRUsages.secondaryButton, out bool secondary);
+        Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
-        InteractPressed = focused && (Keyboard.current?.eKey.wasPressedThisFrame == true || primary && !previousPrimary);
+        InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;
         FirePressed = focused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
-        ReloadPressed = focused && canMove && (Keyboard.current?.rKey.wasPressedThisFrame == true || secondary && !previousSecondary);
+        ReloadPressed = canMove && ((focused && Keyboard.current?.rKey.wasPressedThisFrame == true) || Buttons.BPressed);
         AimHeld = focused && canMove && !IsVR && Mouse.current?.rightButton.isPressed == true;
-        previousPrimary = primary; previousSecondary = secondary;
         RetryPressed = focused && Keyboard.current?.rKey.wasPressedThisFrame == true;
         ContactPressed = focused && (Keyboard.current?.fKey.wasPressedThisFrame == true || leftTrigger && !previousLeftTrigger);
         previousLeftTrigger = leftTrigger;

@@ -80,8 +80,9 @@ public sealed class Chapter3StationController : MonoBehaviour
         ui.ConfigureVR(player.IsVR);
         if(CurrentStage==Stage.WeaponChoice)
         {
-            if(Keyboard.current?.digit1Key.wasPressedThisFrame==true)ChooseWeapon(Chapter3Weapons.Weapon.Knife);
-            else if(Keyboard.current?.digit2Key.wasPressedThisFrame==true)ChooseWeapon(Chapter3Weapons.Weapon.Rifle);
+            int choice=player.ReadChoice(2);
+            if(choice==1)ChooseWeapon(Chapter3Weapons.Weapon.Knife);
+            else if(choice==2)ChooseWeapon(Chapter3Weapons.Weapon.Rifle);
         }
         else if(CurrentStage==Stage.Equipment && !equipmentBusy)
         {
@@ -136,7 +137,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         yield return Say(mona,"我們已經攻下這裡，打倒了駐在所的日本警察。",lineSeconds+1);
         yield return Say(mona,"選一個趁手的武器吧，帶著你的武器與達多會合，接下來還有一場硬仗。",lineSeconds+2);
         CurrentStage=Stage.WeaponChoice;player.canMove=player.canLook=false;ui.objective.text="選一把襯手的武器";
-        ui.hint.text=player.IsVR?"點選要領取的武器":"點選武器，或按數字 1／2";Choice.gameObject.SetActive(true);
+        ui.hint.text=player.IsVR?"左手 X 選獵刀　｜　右手 A 選步槍":"點選武器，或按數字 1／2";Choice.gameObject.SetActive(true);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool ChooseWeapon(Chapter3Weapons.Weapon weapon)

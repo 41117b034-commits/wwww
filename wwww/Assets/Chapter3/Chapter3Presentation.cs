@@ -26,6 +26,16 @@ public sealed class Chapter3Presentation : MonoBehaviour
     RectTransform expandedSubtitlePanel;
     Vector2 subtitlePanelSize;
     Vector3 subtitlePanelPosition;
+    public void GetEndingLabels(out Text title, out Text body)
+    {
+        title = body = null;
+        foreach (var label in ending.GetComponentsInChildren<Text>(true))
+        {
+            if (label.GetComponentInParent<Button>(true)) continue;
+            if (!title) title = label;
+            else { body = label; break; }
+        }
+    }
     void Awake(){GameDialogueOverlay.Ensure(canvas?canvas:GetComponent<Canvas>());if(progress)progress.gameObject.SetActive(false);}
     public void ConfigureVR(bool enabled)
     {

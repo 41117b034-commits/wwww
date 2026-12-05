@@ -1,5 +1,7 @@
 using UnityEngine;
 using TMPro;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 public class TaskTrigger : MonoBehaviour
 {
@@ -15,14 +17,19 @@ public class TaskTrigger : MonoBehaviour
     private bool taskStarted;
     private bool taskCompleted;
 
+    XRGrabInteractable targetGrab;
+
     void OnEnable()
     {
         PickupItem.OnItemPickedUp += CheckPickedItem;
+        targetGrab = targetItem ? targetItem.GetComponent<XRGrabInteractable>() : null;
+        if (targetGrab) targetGrab.selectEntered.AddListener(OnGrabbed);
     }
 
     void OnDisable()
     {
         PickupItem.OnItemPickedUp -= CheckPickedItem;
+        if (targetGrab) targetGrab.selectEntered.RemoveListener(OnGrabbed);
     }
 
     void Start()
@@ -54,6 +61,8 @@ public class TaskTrigger : MonoBehaviour
 
         Debug.Log("任務開始");
     }
+
+    void OnGrabbed(SelectEnterEventArgs args) => CheckPickedItem(targetItem);
 
     void CheckPickedItem(GameObject pickedItem)
     {

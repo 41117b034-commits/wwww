@@ -105,7 +105,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     }
     public void CompleteSchoolApproach()
     {
-        if(!Approach||!Approach.Active||Region!="Combat")return;
+        if(!Approach||!Approach.Active||Region!="Combat"||combat.CurrentStage==Chapter3Combat.Stage.Fallen)return;
         // The camera, player and both walking actors stay at their current
         // positions. The existing school cast takes over in the same poses.
         Vector3 leader=combat.bawan.transform.position,rear=combat.pihu.transform.position;
@@ -117,7 +117,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     }
     public void EnterSchool()
     {
-        if(station.RefusalCommitted)return;
+        if(station.RefusalCommitted||combat.CurrentStage==Chapter3Combat.Stage.Fallen)return;
         if(!school||!schoolRegion)return;
         LeaveCurrent();Region="School";Transitions++;schoolRegion.SetActive(true);school.Begin();
     }

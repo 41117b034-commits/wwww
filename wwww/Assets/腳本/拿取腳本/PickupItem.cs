@@ -5,6 +5,7 @@ public class PickupItem : MonoBehaviour
 {
     // 拿起物品時，通知其他腳本
     public static event Action<GameObject> OnItemPickedUp;
+    public static void NotifyPickedUp(GameObject item) => OnItemPickedUp?.Invoke(item);
 
     [Header("拿取設定")]
     public Transform holdPoint;
@@ -108,7 +109,7 @@ public class PickupItem : MonoBehaviour
         Debug.Log("拿起物品：" + heldObject.name);
 
         // 通知 TaskTrigger：玩家已經拿起這個物品
-        OnItemPickedUp?.Invoke(heldObject);
+        NotifyPickedUp(heldObject);
     }
 
     void HoldObject()

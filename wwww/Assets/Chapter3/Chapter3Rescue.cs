@@ -73,11 +73,12 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(CurrentStage==Stage.Advancing){AdvanceTogether();return;}
         if(CurrentStage==Stage.Choice)
         {
-            if(Keyboard.current?.digit1Key.wasPressedThisFrame==true)Choose(Decision.Rescue);
-            else if(Keyboard.current?.digit2Key.wasPressedThisFrame==true)Choose(Decision.Leave);
+            int choice=player.ReadChoice(2);
+            if(choice==1)Choose(Decision.Rescue);
+            else if(choice==2)Choose(Decision.Leave);
             return;
         }
-        if(CurrentStage==Stage.Down){if(Keyboard.current?.rKey.wasPressedThisFrame==true)Retry();return;}
+        if(CurrentStage==Stage.Down){if(battle.Menu.CanConfirmRetry&&player.ConsumeRetryPress())Retry();return;}
         if(!CombatActive)return;
         if(noticeUntil>0&&Time.time>=noticeUntil&&!ui.VoiceBusy){noticeUntil=0;ui.Say("",null);}
         combat.playerTarget.position=player.view.transform.position-Vector3.up*.38f;
@@ -99,12 +100,12 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(CurrentStage==Stage.AwaitingLift)
         {
             bool near=Flat(player.transform.position,school.pihu.transform.position)<=2;
-            WorkLift(Keyboard.current?.eKey.isPressed==true,Time.deltaTime);
+            WorkLift(player.HoldAction(CanLift),Time.deltaTime);
             if(!Supporting)
             {
                 player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
                 ui.objective.text="救援比胡 · 靠近並背起他";
-                ui.hint.text=Flat(player.transform.position,school.pihu.transform.position)<.65f?"退後半步，站到比胡身旁再按住 E 背起。":near?"按住 E 背起比胡 · 放開會中止 · "+combat.weapons.Controls:"靠近比胡 · 先處理掩體後的警察，再背他離開";
+                ui.hint.text=Flat(player.transform.position,school.pihu.transform.position)<.65f?"退後半步，站到比胡身旁再按住"+player.HoldKey+"背起。":near?"按住"+player.HoldKey+"背起比胡　"+Mathf.FloorToInt(LiftProgress*100)+"%":"靠近比胡 · 先處理掩體後的警察，再背他離開";
             }
         }
         else if(Supporting)
@@ -112,7 +113,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
             if(!CarryTransition)
             {UpdateSupport();if(player.ActionPressed)PutDown();}
             ui.objective.text="背著比胡前往林間接應處";
-            ui.hint.text=CarryTransition?"扶穩比胡，完成背起或放下的動作……":"WASD 背負移動 · 按住右鍵環視 · E 放下比胡後可使用武器";
+            ui.hint.text=CarryTransition?"扶穩比胡，完成背起或放下的動作……":(player.IsVR?"左搖桿移動 · 右扳機放下比胡":"WASD 背負移動 · 按住右鍵環視 · E 放下比胡後可使用武器");
         }
         else
         {player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;ui.objective.text="跟上巴萬，前往林間接應處";ui.hint.text="比胡留在林路轉折處 · "+combat.weapons.Controls;}
@@ -169,7 +170,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
         yield return Say(school.bawan,"比胡！前面還有警察。你背他，我替你看著路！",4.5f);
         yield return Say(school.tado,"我先到前面的接應棚。把他帶過來！",3.5f);
-        CurrentStage=Stage.Choice;ui.objective.text="決定是否救援比胡";ui.hint.text="選擇 1／2，或點選按鈕";
+        CurrentStage=Stage.Choice;ui.objective.text="決定是否救援比胡";ui.hint.text=player.IsVR?"左手 X 救援　｜　右手 A 留下比胡":"選擇 1／2，或點選按鈕";
         choicePanel.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Choose(Decision decision)
@@ -199,11 +200,19 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         else Notice(school.bawan.DisplayName,"……跟上。別再有人落在後面。",3.5f);
         if(Selected==Decision.Leave)FollowGuide.Show(player.transform.position,exit,player.transform,school.bawan.transform);
     }
+    public bool CanLift
+    {
+        get
+        {
+            if(CurrentStage!=Stage.AwaitingLift||combat.weapons.Reloading||Time.time<hurtAt+.5f)return false;
+            float distance=Flat(player.transform.position,school.pihu.transform.position);
+            return distance>=.65f&&distance<=2f;
+        }
+    }
     public bool WorkLift(bool held,float delta)
     {
         if(CurrentStage!=Stage.AwaitingLift)return false;
-        float distance=Flat(player.transform.position,school.pihu.transform.position);
-        if(!held||delta<=0||distance>2||distance<.65f||combat.weapons.Reloading||Time.time<hurtAt+.5f)
+        if(!held||delta<=0||!CanLift)
         {LiftProgress=0;Pose.SetSupported(0,player.transform);return false;}
         LiftProgress=Mathf.Clamp01(LiftProgress+delta/2);
         if(LiftProgress<1)return false;
@@ -240,7 +249,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         StopAllCoroutines();CarryTransition=false;
         CurrentStage=Stage.Down;combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;
         FollowGuide.Hide();
-        player.canMove=player.canLook=false;player.view.fieldOfView=60;ui.Say("",null);ui.hint.text="R 從林路檢查點重試";
+        player.canMove=player.canLook=false;player.view.fieldOfView=60;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 從林路檢查點重試":"R 從林路檢查點重試";
         Pose.SetSupported(0,player.transform);
         battle.Menu.ShowResult("你受傷倒下了",Selected==Decision.Rescue?"回到比胡受傷處。\n救援選擇與攜帶的武器會保留。\n先處理警察，再背比胡走向接應處。":"回到林路檢查點。\n留下比胡的選擇與攜帶的武器會保留。",true);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
@@ -285,7 +294,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {
         combat.healthText.text="生命值  "+Health+" / 100";
         var w=combat.weapons;combat.ammoText.text=Supporting?"正在背負比胡 · 武器收起":w.Selected==Chapter3Weapons.Weapon.Knife?"獵刀":"村田十八年式  "+(w.Loaded?1:0)+" / 1   備彈 "+w.Reserve;
-        combat.combatText.text=Supporting?"比胡在你背上\n前往接應棚 · E 可放下":CurrentStage==Stage.AwaitingLift?"背起比胡  "+Mathf.RoundToInt(LiftProgress*100)+"%":"沿林路前進，跟同伴保持距離";
+        combat.combatText.text=Supporting?"比胡在你背上\n前往接應棚 · "+player.InteractKey+" 可放下":CurrentStage==Stage.AwaitingLift?"背起比胡  "+Mathf.RoundToInt(LiftProgress*100)+"%":"沿林路前進，跟同伴保持距離";
         if(!Supporting)
         {
             if(w.Reloading)combat.combatText.text+="\n單發裝填  "+Mathf.CeilToInt(w.ReloadProgress*100)+"%";
@@ -395,9 +404,9 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {
         var panel=Panel(ui.canvas.transform,"比胡救援選擇",new Vector2(.14f,.27f),new Vector2(.86f,.74f));choicePanel=panel.gameObject;
         Label(panel,"比胡受傷，無法繼續行走",32,new Vector2(.05f,.76f),new Vector2(.95f,.97f));
-        ChoiceRescue=Button(panel,"1  救援比胡",new Vector2(.05f,.46f),new Vector2(.48f,.69f));
-        ChoiceLeave=Button(panel,"2  留下比胡，繼續前進",new Vector2(.52f,.46f),new Vector2(.95f,.69f));
-        Label(panel,"靠近後按住 E 背起，帶他到接應處。\n若途中倒下，重試仍保留救援選擇。",23,new Vector2(.055f,.10f),new Vector2(.475f,.42f));
+        ChoiceRescue=Button(panel,"1 / X　救援比胡",new Vector2(.05f,.46f),new Vector2(.48f,.69f));
+        ChoiceLeave=Button(panel,"2 / A　留下比胡",new Vector2(.52f,.46f),new Vector2(.95f,.69f));
+        Label(panel,"靠近後按住"+player.HoldKey+"背起，帶他到接應處。\n若途中倒下，重試仍保留救援選擇。",23,new Vector2(.055f,.10f),new Vector2(.475f,.42f));
         Label(panel,"讓比胡留在受傷處，\n跟巴萬走向接應棚。",23,new Vector2(.535f,.10f),new Vector2(.945f,.42f));
         ChoiceRescue.onClick.AddListener(()=>Choose(Decision.Rescue));ChoiceLeave.onClick.AddListener(()=>Choose(Decision.Leave));
     }

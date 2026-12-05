@@ -287,7 +287,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         else if (PlayerAtRefuge) objective = "已逃出岩窟";
         else if (PlayerInShelter) objective = CaveExit.Objective;
         else objective = Action.Objective;
-        chapter.presentation.SetObjective(objective);
+        chapter.presentation.SetObjective(objective, !PlayerInShelter && Action.ShowForkButtons);
     }
     public Vector3 PointOnRoute(float distance) => Action == null ? BasePoint(distance) : Action.MapPoint(distance, BasePoint(distance));
 

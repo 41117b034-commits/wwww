@@ -68,13 +68,13 @@ public sealed class Chapter4SceneController : MonoBehaviour
         if (ending && ending.CurrentStage == Chapter4Ending.Stage.SaveFailed)
         {
             if (player.RetryPressed) ending.RetrySave();
-            else if (player.IsVR) presentation.UpdateGaze(player.SubmitPressed);
+            else if (player.IsVR) presentation.UpdateMenuInput(player);
             return;
         }
         if (gas && gas.IsCollapsed)
         {
             if (gas.CanRetry && player.RetryPressed) gas.RetryCheckpoint();
-            else if (player.IsVR) presentation.UpdateGaze(player.SubmitPressed);
+            else if (player.IsVR) presentation.UpdateMenuInput(player);
             return;
         }
         if (player.MenuPressed)
@@ -84,7 +84,7 @@ public sealed class Chapter4SceneController : MonoBehaviour
         }
         if (IsPaused)
         {
-            if (player.IsVR) presentation.UpdateGaze(player.SubmitPressed);
+            if (player.IsVR) presentation.UpdateMenuInput(player);
             return;
         }
         if (ending && ending.HasStarted) return;

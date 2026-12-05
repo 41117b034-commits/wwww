@@ -143,7 +143,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     {
         if (!player || !ui) return;
         ui.ConfigureVR(player.IsVR);
-        if ((!exploration || !exploration.ChatOpen) && Chapter2Player.Key(Chapter2Player.KeyControlName.P)) SkipToMeeting();
+        if ((!exploration || !exploration.ChatOpen) && (Chapter2Player.Key(Chapter2Player.KeyControlName.P) || player.Buttons.SkipHeldLongEnough)) SkipToMeeting();
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
         if (CurrentStage == Stage.TreeChoice)
         {
@@ -155,7 +155,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             if (player.PrimaryPressed) SelectA();
             else if (player.SecondaryPressed) SelectB();
             raisedFor = player.HandRaised ? raisedFor + Time.deltaTime : 0;
-            if (raisedFor > 0.85f) SelectA();
+            if (readyToChoose && raisedFor > 0.85f) SelectA();
         }
         if (CurrentStage == Stage.Chopping && canChop) UpdateChopping();
         if (CurrentStage == Stage.Complete && player.ActionPressed) ReturnToMenu();
@@ -293,8 +293,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return new WaitForSeconds(3);
         yield return CouncilScript();
         yield return FrameCouncilOverview();
-        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = "1 支持／2 拒絕  |  VR 舉起右手支持，或按左手主按鈕拒絕";
-        ui.Choices("你願意跟隨莫那·魯道嗎？", "1  同意，跟隨起義", "2  拒絕，我想活下去"); readyToChoose = true;
+        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = player.IsVR ? "左手 X 或舉起右手支持　｜　右手 A 拒絕" : "按 1 支持，按 2 拒絕";
+        ui.Choices("你願意跟隨莫那·魯道嗎？", "1 / X　同意，跟隨起義", "2 / A　拒絕，我想活下去"); readyToChoose = true;
         while (MeetingDecision < 0) yield return null;
         SetStage(Stage.Ending); ui.hint.text = "";
         if (MeetingDecision == 0) yield return CouncilAgreement();

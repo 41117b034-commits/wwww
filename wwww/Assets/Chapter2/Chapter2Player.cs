@@ -14,8 +14,9 @@ public sealed class Chapter2Player : MonoBehaviour
     public Chapter2RouteGuide routeGuide;
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
-    public bool RightPrimaryPressed { get; private set; }
-    public bool LeftPrimaryPressed { get; private set; }
+    public ChapterVRButtons Buttons { get; } = new ChapterVRButtons();
+    public bool RightPrimaryPressed => Buttons.APressed;
+    public bool LeftPrimaryPressed => Buttons.XPressed;
     public Chapter2Exploration Exploration { private get; set; }
     public bool PrimaryPressed { get; private set; }
     public bool SecondaryPressed { get; private set; }
@@ -27,7 +28,7 @@ public sealed class Chapter2Player : MonoBehaviour
     Vector3 trackedHead;
     bool hasHeadPosition;
     float pitch, gravity, nextSnap;
-    bool previousTrigger, previousPrimary, previousSecondary;
+    bool previousTrigger;
     bool conversationView;
     Vector3 beforeChatPosition, beforeChatViewPosition;
     Quaternion beforeChatRotation, beforeChatViewRotation;
@@ -50,8 +51,7 @@ public sealed class Chapter2Player : MonoBehaviour
         // The player supplies the corrected pose for both game logic and stereo rendering.
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
-        UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand).TryGetFeatureValue(CommonUsages.primaryButton, out previousPrimary);
-        UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).TryGetFeatureValue(CommonUsages.primaryButton, out previousSecondary);
+        Buttons.Read(false, default, default);
     }
     void OnDisable()
     {
@@ -77,14 +77,11 @@ public sealed class Chapter2Player : MonoBehaviour
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         right.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);
-        right.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
-        left.TryGetFeatureValue(CommonUsages.primaryButton, out bool secondary);
-        RightPrimaryPressed = primary && !previousPrimary;
-        LeftPrimaryPressed = secondary && !previousSecondary;
-        PrimaryPressed = Key(KeyControlName.One) || RightPrimaryPressed;
-        SecondaryPressed = Key(KeyControlName.Two) || LeftPrimaryPressed;
+        Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
+        PrimaryPressed = Key(KeyControlName.One) || LeftPrimaryPressed;
+        SecondaryPressed = Key(KeyControlName.Two) || RightPrimaryPressed;
         ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
-        previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
+        previousTrigger = trigger;
         HandRaised = hasHeadPosition && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > trackedHead.y + 0.1f;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)

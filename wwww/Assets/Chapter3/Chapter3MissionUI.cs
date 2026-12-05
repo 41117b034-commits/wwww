@@ -15,10 +15,10 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         var ui=root.AddComponent<Chapter3MissionUI>();var font=presentation.subtitle.font;
         var choice=Panel(root.transform,"分工",new Vector2(.12f,.32f),new Vector2(.88f,.70f));ui.choice=choice.gameObject;
         Label(choice,"選擇你要跟隨的同伴",font,34,new Vector2(.04f,.73f),new Vector2(.96f,.95f));
-        ui.tado=Button(choice,"1  跟隨達多",font,new Vector2(.035f,.31f),new Vector2(.335f,.64f));
-        ui.bawan=Button(choice,"2  跟隨巴萬",font,new Vector2(.35f,.31f),new Vector2(.65f,.64f));
-        ui.pihu=Button(choice,"3  跟隨比胡",font,new Vector2(.665f,.31f),new Vector2(.965f,.64f));
-        Label(choice,"按 1／2／3，或點選同伴。",font,24,new Vector2(.04f,.05f),new Vector2(.96f,.24f));
+        ui.tado=Button(choice,"1 / X　達多",font,new Vector2(.035f,.31f),new Vector2(.335f,.64f));
+        ui.bawan=Button(choice,"2 / A　巴萬",font,new Vector2(.35f,.31f),new Vector2(.65f,.64f));
+        ui.pihu=Button(choice,"3 / B　比胡",font,new Vector2(.665f,.31f),new Vector2(.965f,.64f));
+        Label(choice,"左手 X　／　右手 A　／　右手 B",font,24,new Vector2(.04f,.05f),new Vector2(.96f,.24f));
         var action=Panel(root.transform,"目前操作提示",new Vector2(.29f,.32f),new Vector2(.79f,.46f));ui.actionPrompt=action.gameObject;
         ui.actionButton=action.gameObject.AddComponent<Button>();
         ui.actionButton.targetGraphic=action.GetComponent<Image>();
@@ -32,7 +32,7 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         var end=Panel(root.transform,"任務結果",new Vector2(.2f,.25f),new Vector2(.8f,.75f));ui.result=end.gameObject;
         ui.resultTitle=Label(end,"",font,34,new Vector2(.06f,.75f),new Vector2(.94f,.95f));
         ui.resultBody=Label(end,"",font,27,new Vector2(.06f,.30f),new Vector2(.94f,.72f));
-        ui.retry=Button(end,"R  重試目前任務",font,new Vector2(.06f,.08f),new Vector2(.49f,.25f));
+        ui.retry=Button(end,"R / A　重試目前任務",font,new Vector2(.06f,.08f),new Vector2(.49f,.25f));
         ui.replay=Button(end,"從頭重玩第三章",font,new Vector2(.53f,.08f),new Vector2(.94f,.25f));
         ui.Hide();return ui;
     }
@@ -44,8 +44,14 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         actionButton.enabled=clickable;actionButton.targetGraphic.raycastTarget=clickable;
         actionPrompt.SetActive(true);
     }
+    float resultOpenedAt;
+    public bool CanConfirmRetry => Time.unscaledTime >= resultOpenedAt + .35f;
     public void ShowResult(string title,string body,bool failed)
-    {choice.SetActive(false);HideAction();result.SetActive(true);resultTitle.text=title;resultBody.text=body;retry.gameObject.SetActive(failed);replay.gameObject.SetActive(!failed);}
+    {
+        resultOpenedAt=Time.unscaledTime;
+        choice.SetActive(false);HideAction();result.SetActive(true);resultTitle.text=title;resultBody.text=body;
+        retry.gameObject.SetActive(failed);replay.gameObject.SetActive(!failed);
+    }
     static RectTransform Panel(Transform parent,string name,Vector2 min,Vector2 max)
     {
         var g=new GameObject(name,typeof(RectTransform),typeof(Image));var r=(RectTransform)g.transform;r.SetParent(parent,false);

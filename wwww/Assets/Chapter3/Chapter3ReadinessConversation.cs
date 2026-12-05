@@ -34,7 +34,7 @@ public sealed class Chapter3ReadinessConversation : MonoBehaviour
         promptRect.anchorMin+=Vector2.up*.12f;promptRect.anchorMax+=Vector2.up*.12f;
         station.bawan.Face(station.player.transform.position);station.bawan.speaking=true;
         var face=station.bawan.GetComponent<Chapter2SpeechFace>();if(face)face.BeginLine(prompt,5,null);
-        ui.hint.text="點選「好了」或「還沒」 · 也可按 1／2";
+        ui.hint.text=station.player.IsVR?"左手 X　好了　｜　右手 A　還沒":"點選「好了」或「還沒」 · 也可按 1／2";
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
         panel.SetActive(true);ReadyButton.interactable=NotReadyButton.interactable=false;
         StartCoroutine(ReleaseOpeningAction());
@@ -47,8 +47,9 @@ public sealed class Chapter3ReadinessConversation : MonoBehaviour
         if(!Active)yield break;
         WaitingForOpeningRelease=false;ReadyButton.interactable=NotReadyButton.interactable=true;
     }
-    static bool OpeningActionHeld()
+    bool OpeningActionHeld()
     {
+        if(station.player.ChoiceHeld)return true;
         var keys=Keyboard.current;
         if(keys!=null&&(keys.eKey.isPressed||keys.digit1Key.isPressed||keys.digit2Key.isPressed))return true;
         var hand=UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.RightHand);
@@ -59,9 +60,9 @@ public sealed class Chapter3ReadinessConversation : MonoBehaviour
         if(!Active)return;
         if(station)station.bawan.speaking=ui.VoiceBusy;
         if(WaitingForOpeningRelease)return;
-        var keys=Keyboard.current;
-        if(keys?.digit1Key.wasPressedThisFrame==true)Choose(Decision.Ready);
-        else if(keys?.digit2Key.wasPressedThisFrame==true)Choose(Decision.NotReady);
+        int choice=station.player.ReadChoice(2);
+        if(choice==1)Choose(Decision.Ready);
+        else if(choice==2)Choose(Decision.NotReady);
     }
     public bool Choose(Decision decision)
     {
@@ -74,8 +75,8 @@ public sealed class Chapter3ReadinessConversation : MonoBehaviour
     {
         var row=Rect(ui.canvas.transform,"出發準備選擇",new Vector2(.14f,.085f),new Vector2(.86f,.195f));
         panel=row.gameObject;
-        ReadyButton=Choice(row,"好了",new Vector2(0,0),new Vector2(.47f,1),Decision.Ready);
-        NotReadyButton=Choice(row,"還沒",new Vector2(.53f,0),Vector2.one,Decision.NotReady);
+        ReadyButton=Choice(row,"1 / X　好了",new Vector2(0,0),new Vector2(.47f,1),Decision.Ready);
+        NotReadyButton=Choice(row,"2 / A　還沒",new Vector2(.53f,0),Vector2.one,Decision.NotReady);
     }
     Button Choice(Transform parent,string title,Vector2 min,Vector2 max,Decision decision)
     {

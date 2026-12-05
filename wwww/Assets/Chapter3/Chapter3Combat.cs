@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 public sealed partial class Chapter3Combat : MonoBehaviour
 {
-    public enum Stage { Inactive, Intro, Fighting, Down, Cleared, Complete }
+    public enum Stage { Inactive, Intro, Fighting, Fallen, Cleared, Complete }
     public Chapter3Flow flow;
     public Chapter3Player player;
     public Chapter3Presentation ui;
@@ -24,7 +24,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public Chapter3SchoolBattle SchoolEncounter {get;set;}
     public bool Fighting=>SchoolEncounter?SchoolEncounter.CombatActive:CurrentStage==Stage.Fighting;
     public int Health {get;private set;}=100;
-    public int Retries {get;private set;}
+    float deathShownAt;
     public int DefeatedCount {get;private set;}
     public bool Complete=>CurrentStage==Stage.Complete;
     readonly List<Chapter3Enemy> localEnemies=new List<Chapter3Enemy>();
@@ -42,13 +42,13 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public void Begin()
     {
         PrepareScenery();
-        SchoolEncounter=null;StopAllCoroutines();Retries=0;ResetCheckpoint();CurrentStage=Stage.Intro;
+        SchoolEncounter=null;StopAllCoroutines();ResetCheckpoint();CurrentStage=Stage.Intro;
         player.canMove=player.canLook=true;weapons.gameObject.SetActive(true);
         StartCoroutine(Introduction());
     }
     public void BeginFromStation(Vector3 leader,Vector3 rear,Vector3 leaderFacing,Vector3 rearFacing)
     {
-        PrepareScenery();SchoolEncounter=null;StopAllCoroutines();Retries=0;
+        PrepareScenery();SchoolEncounter=null;StopAllCoroutines();
         ResetCheckpoint(false);
         bawan.transform.position=leader;pihu.transform.position=rear;
         bawan.Face(leader+leaderFacing);pihu.Face(rear+rearFacing);
@@ -84,12 +84,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         if(relocate)player.Warp(WorldPoint(spawn),WorldPoint(new Vector3(0,1.55f,8)));player.view.fieldOfView=60;
         weapons.ResetEquipment();ui.chat.SetActive(false);ui.ending.SetActive(false);ui.Say("",null);ui.fade.color=Color.clear;
         hud.SetActive(true);downPanel.SetActive(false);hurtOverlay.color=Color.clear;
-        retry.onClick.RemoveAllListeners();retry.onClick.AddListener(()=>Retry());
-    }
-    public bool Retry()
-    {
-        if(CurrentStage!=Stage.Down)return false;
-        StopAllCoroutines();Retries++;ResetCheckpoint();CurrentStage=Stage.Intro;StartCoroutine(Introduction());return true;
+        retry.onClick.RemoveAllListeners();
     }
     public void Suspend()
     {
@@ -101,12 +96,20 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     void Update()
     {
         if(CurrentStage==Stage.Inactive)return;
+        ui.ConfigureVR(player.IsVR);
+        if(CurrentStage==Stage.Fallen)
+        {
+            if(Time.unscaledTime-deathShownAt>=1.5f)
+            {
+                ui.menu.interactable=true;
+                if(player.RightAPressed||Keyboard.current?.enterKey.wasPressedThisFrame==true)
+                    Chapter3Flow.ReturnToChapterSelection();
+            }
+            return;
+        }
         if(warningUntil>0&&Time.time>=warningUntil&&!ui.VoiceBusy){warningUntil=0;ui.Say("",null);}
         playerTarget.position=player.view.transform.position-Vector3.up*.38f;
         healthText.text="生命值  "+Health+" / 100";
-        if(CurrentStage==Stage.Down)
-        {if(Keyboard.current?.rKey.wasPressedThisFrame==true)Retry();return;}
-        ui.ConfigureVR(player.IsVR);
         ammoText.text=weapons.Selected==Chapter3Weapons.Weapon.Rifle ? "村田十八年式  "+(weapons.Loaded?"1":"0")+" / 1   備彈 "+weapons.Reserve : "獵刀";
         crosshair.text=Fighting?(weapons.Aiming?"·":"+"):"";
         string progress="前方巡警  "+DefeatedCount+" / "+enemyTemplates.Length;
@@ -150,8 +153,24 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         if(!Fighting)return;
         Health=Mathf.Max(0,Health-amount);hurtAt=Time.time;
         if(Health>0)return;
-        CurrentStage=Stage.Down;player.canMove=player.canLook=false;weapons.Suspend();player.view.fieldOfView=60;
-        downPanel.SetActive(true);ui.hint.text="R 從交戰前重試";ui.objective.text="你受傷倒下了";
+        CurrentStage=Stage.Fallen;
+        StopAllCoroutines();
+        if(flow && flow.Approach)flow.Approach.Suspend();
+        ClearCompanionCover();HideCoverGuide();
+        warningUntil=0;player.canMove=player.canLook=false;
+        weapons.Suspend();player.view.fieldOfView=60;
+        ui.Say("",null);hud.SetActive(false);downPanel.SetActive(false);hurtOverlay.color=Color.clear;
+        ui.objective.text="第三章結束";ui.hint.text="";
+        ui.GetEndingLabels(out var title,out var body);
+        title.text="你在戰鬥中陣亡了";
+        body.text="前往學校的途中，你在山路上中彈倒下。\n你的故事到此結束。";
+        ui.replay.gameObject.SetActive(false);
+        ui.menu.GetComponentInChildren<Text>().text=player.IsVR?"右手 A　返回章節選單":"返回章節選單　Enter";
+        ui.menu.gameObject.SetActive(true);ui.menu.interactable=false;
+        var exitRect=(RectTransform)ui.menu.transform;
+        exitRect.anchorMin=new Vector2(.24f,.09f);exitRect.anchorMax=new Vector2(.76f,.25f);
+        deathShownAt=Time.unscaledTime;
+        ui.ending.SetActive(true);ui.ending.transform.SetAsLastSibling();
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public void EnemyDefeated(){if(!SchoolEncounter)DefeatedCount++;}

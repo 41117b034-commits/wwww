@@ -304,14 +304,16 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         ui.Say(actor.DisplayName,line);actor.GetComponent<Chapter2SpeechFace>()?.BeginLine(line,duration,null);
         yield return Chapter3Flow.WaitForLine(duration);actor.speaking=false;ui.Say("",null);
     }
+    void Update()
+    {
+        if(CurrentStage!=Stage.Complete||Saved||!PersistResult||!retrySave||!retrySave.gameObject.activeInHierarchy)return;
+        int choice=player.ReadChoice(2);
+        if(choice==1)RetrySave();
+        else if(choice==2)Chapter3Flow.ReturnToChapterSelection();
+    }
     void ShowEnding()
     {
-        var labels=ui.ending.GetComponentsInChildren<Text>(true);
-        foreach(var label in labels)
-        {
-            if(label.GetComponentInParent<Button>())continue;
-            if(!endTitle)endTitle=label;else if(!endBody)endBody=label;
-        }
+        ui.GetEndingLabels(out endTitle,out endBody);
         if(endTitle&&endBody)
         {
             if(!endingLabelsChanged)
@@ -334,10 +336,11 @@ public sealed partial class Chapter3Ending : MonoBehaviour
             {
                 var button=Instantiate(ui.replay,ui.replay.transform.parent);
                 button.name="重試保存第三章結果";button.onClick=new Button.ButtonClickedEvent();
-                button.onClick.AddListener(()=>RetrySave());button.GetComponentInChildren<Text>().text="重試保存";
+                button.onClick.AddListener(()=>RetrySave());button.GetComponentInChildren<Text>().text="1 / X　重試保存";
                 retrySave=button;
             }
             ui.replay.gameObject.SetActive(false);retrySave.gameObject.SetActive(true);
+            ui.menu.GetComponentInChildren<Text>().text="2 / A　返回章節選單";
         }
         else {ui.replay.gameObject.SetActive(true);if(retrySave)retrySave.gameObject.SetActive(false);}
         ui.ending.SetActive(true);
