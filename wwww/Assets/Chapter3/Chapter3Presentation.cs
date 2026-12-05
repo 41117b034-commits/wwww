@@ -19,6 +19,10 @@ public sealed class Chapter3Presentation : MonoBehaviour
     Vector2 desktopAnchorMin, desktopAnchorMax, desktopPivot, desktopSizeDelta;
     Vector3 desktopAnchoredPosition, desktopScale;
     Quaternion desktopRotation;
+    Vector2 desktopObjectiveMin, desktopObjectiveMax;
+    Text chapterTitle;
+    TextAnchor desktopTitleAlignment, desktopObjectiveAlignment;
+    int desktopTitleSize, desktopObjectiveSize;
     RectTransform expandedSubtitlePanel;
     Vector2 subtitlePanelSize;
     Vector3 subtitlePanelPosition;
@@ -28,6 +32,7 @@ public sealed class Chapter3Presentation : MonoBehaviour
         if (vr == enabled || !canvas || (enabled && !canvas.worldCamera)) return;
         RestoreSubtitlePanel();
         var r = (RectTransform)canvas.transform;
+        var heading = (RectTransform)objective.transform.parent;
         if (enabled)
         {
             // Capture before switching render mode: Unity can resize/reposition
@@ -40,7 +45,21 @@ public sealed class Chapter3Presentation : MonoBehaviour
             desktopRotation = r.localRotation; desktopScale = r.localScale;
             canvas.renderMode = RenderMode.WorldSpace;
             r.SetParent(canvas.worldCamera.transform, false); r.sizeDelta = new Vector2(1600,900);
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(.5f, .5f);
             r.localPosition = new Vector3(0,0,2.7f); r.localRotation = Quaternion.identity; r.localScale = Vector3.one * .0023f;
+
+            desktopObjectiveMin = heading.anchorMin; desktopObjectiveMax = heading.anchorMax;
+            desktopObjectiveAlignment = objective.alignment; desktopObjectiveSize = objective.fontSize;
+            foreach (var label in heading.GetComponentsInChildren<Text>(true))
+                if (label != objective) { chapterTitle = label; break; }
+            if (chapterTitle)
+            {
+                desktopTitleAlignment = chapterTitle.alignment; desktopTitleSize = chapterTitle.fontSize;
+                chapterTitle.alignment = TextAnchor.MiddleCenter; chapterTitle.fontSize = 30;
+            }
+            // Keep the heading in the central binocular field, above the nearby speaker's face.
+            heading.anchorMin = new Vector2(.23f, .85f); heading.anchorMax = new Vector2(.77f, 1f);
+            objective.alignment = TextAnchor.MiddleCenter; objective.fontSize = 36;
         }
         else
         {
@@ -53,6 +72,9 @@ public sealed class Chapter3Presentation : MonoBehaviour
             r.anchoredPosition3D = desktopAnchoredPosition;
             r.localRotation = desktopRotation; r.localScale = desktopScale;
             canvas.renderMode = desktopRenderMode;
+            heading.anchorMin = desktopObjectiveMin; heading.anchorMax = desktopObjectiveMax;
+            objective.alignment = desktopObjectiveAlignment; objective.fontSize = desktopObjectiveSize;
+            if (chapterTitle) { chapterTitle.alignment = desktopTitleAlignment; chapterTitle.fontSize = desktopTitleSize; }
         }
         vr = enabled;
         FitMultilineSubtitle();

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 public sealed class Chapter3MissionUI : MonoBehaviour
 {
     public GameObject choice, result, actionPrompt;
-    public Button tado, bawan, pihu, retry, replay;
+    public Button tado, bawan, pihu, retry, replay, actionButton;
     public Text resultTitle, resultBody, actionKey, actionTitle, actionDetail;
     public static Chapter3MissionUI Build(Chapter3Presentation presentation)
     {
@@ -20,7 +20,9 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         ui.pihu=Button(choice,"3  跟隨比胡",font,new Vector2(.665f,.31f),new Vector2(.965f,.64f));
         Label(choice,"按 1／2／3，或點選同伴。",font,24,new Vector2(.04f,.05f),new Vector2(.96f,.24f));
         var action=Panel(root.transform,"目前操作提示",new Vector2(.29f,.32f),new Vector2(.79f,.46f));ui.actionPrompt=action.gameObject;
-        action.GetComponent<Image>().raycastTarget=false;
+        ui.actionButton=action.gameObject.AddComponent<Button>();
+        ui.actionButton.targetGraphic=action.GetComponent<Image>();
+        ui.actionButton.targetGraphic.raycastTarget=false;ui.actionButton.enabled=false;
         var key=Panel(action,"按鍵",new Vector2(.025f,.18f),new Vector2(.15f,.82f));
         key.GetComponent<Image>().color=new Color(.78f,.64f,.32f,1);key.GetComponent<Image>().raycastTarget=false;
         ui.actionKey=Label(key,"E",font,44,Vector2.zero,Vector2.one);ui.actionKey.alignment=TextAnchor.MiddleCenter;
@@ -36,8 +38,12 @@ public sealed class Chapter3MissionUI : MonoBehaviour
     }
     public void Hide(){choice.SetActive(false);result.SetActive(false);HideAction();}
     public void HideAction(){actionPrompt.SetActive(false);}
-    public void ShowAction(string key,string title,string detail)
-    {actionKey.text=key;actionTitle.text=title;actionDetail.text=detail;actionPrompt.SetActive(true);}
+    public void ShowAction(string key,string title,string detail,bool clickable=false)
+    {
+        actionKey.text=key;actionTitle.text=title;actionDetail.text=detail;
+        actionButton.enabled=clickable;actionButton.targetGraphic.raycastTarget=clickable;
+        actionPrompt.SetActive(true);
+    }
     public void ShowResult(string title,string body,bool failed)
     {choice.SetActive(false);HideAction();result.SetActive(true);resultTitle.text=title;resultBody.text=body;retry.gameObject.SetActive(failed);replay.gameObject.SetActive(!failed);}
     static RectTransform Panel(Transform parent,string name,Vector2 min,Vector2 max)

@@ -97,8 +97,13 @@ public sealed class Chapter3DialogueView : MonoBehaviour
     {
         if(framed&&flow&&flow.player)
         {
-            var player=flow.player;player.view.transform.localPosition=home;player.transform.rotation=homeHeading;player.view.transform.localRotation=homeLook;
-            player.FocusOn(player.view.transform.position+player.view.transform.forward*10);player.DialogueFraming=false;
+            var player=flow.player;
+            if(!player.IsVR)
+            {
+                player.view.transform.localPosition=home;player.transform.rotation=homeHeading;player.view.transform.localRotation=homeLook;
+                player.FocusOn(player.view.transform.position+player.view.transform.forward*10);
+            }
+            player.DialogueFraming=false;
         }
         framed=false;actor=null;ActualDistance=0;
     }

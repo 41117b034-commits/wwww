@@ -118,7 +118,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             if(near&&player.ActionPressed)weapons.Refill();
             string warning=Enemies.Exists(e=>e&&!e.Defeated&&e.Telegraphing)?"警察正在瞄準，移到岩石或木箱後！":"利用掩體接近敵人";
             combatText.text=weapons.Reloading?"單發裝填  "+Mathf.CeilToInt(weapons.ReloadProgress*100)+"%":!string.IsNullOrEmpty(weapons.Feedback)?weapons.Feedback:progress+"\n"+warning;
-            ui.hint.text=(near?"E 補充備彈   ｜   ":"WASD 移動 · ")+weapons.Controls;
+            string movement=player.IsVR?"左搖桿移動 · ":"WASD 移動 · ";
+            ui.hint.text=(near?(player.IsVR?"右手扳機補充備彈 · ":"E 補充備彈   ｜   "):movement)+weapons.Controls;
             if(DefeatedCount==enemyTemplates.Length&&!clearedRoutine){clearedRoutine=true;StartCoroutine(ClearEncounter());}
         }
         hurtOverlay.color=new Color(.6f,.025f,.01f,Mathf.Clamp01(1-(Time.time-hurtAt)/.7f)*.32f);

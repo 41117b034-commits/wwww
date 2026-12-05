@@ -9,9 +9,11 @@ public sealed class Chapter3YellowArrow : MonoBehaviour
     public const float BaseSize=1.05f,Height=.08f,Spacing=2.2f;
     public const float PulseAmount=.1f,PulseSpeed=4.5f,PhaseStep=.42f,Emission=2.4f;
     public const float StartDistance=1.2f,EndDistance=1.1f;
-    public static float ForwardExtent => (.31f+.375f*Mathf.Sqrt(.5f))*BaseSize*(1+PulseAmount);
+    static float TipZ => .31f+.375f*Mathf.Sqrt(.5f);
+    public static float ForwardExtent => TipZ*BaseSize*(1+PulseAmount);
     public static float RearExtent => .54f*BaseSize*(1+PulseAmount);
     public int PhaseIndex {get;private set;}
+    public float SizeMultiplier { private get; set; } = 1f;
     Material material;
 
     static readonly Vector3[] positions={new Vector3(0,0,-.16f),new Vector3(-.15f,0,.31f),new Vector3(.15f,0,.31f)};
@@ -24,17 +26,19 @@ public sealed class Chapter3YellowArrow : MonoBehaviour
 
     // Forward is local +Z. Set position/rotation on the returned root; its
     // scale is animated here with Chapter 1's unscaled-time pulse.
-    public static GameObject Create(Transform parent,string name,int phaseIndex=0)
+    public static GameObject Create(Transform parent,string name,int phaseIndex=0,bool anchorAtTip=false)
     {
         var root=new GameObject(name);root.transform.SetParent(parent,false);
         var arrow=root.AddComponent<Chapter3YellowArrow>();arrow.PhaseIndex=phaseIndex;
         for(int i=0;i<positions.Length;i++)
         {
             var part=GameObject.CreatePrimitive(PrimitiveType.Cube);part.name=partNames[i];
-            part.transform.SetParent(root.transform,false);part.transform.localPosition=positions[i];
+            part.transform.SetParent(root.transform,false);
+            part.transform.localPosition=positions[i]-(anchorAtTip?Vector3.forward*TipZ:Vector3.zero);
             part.transform.localRotation=Quaternion.Euler(0,angles[i],0);part.transform.localScale=sizes[i];
             var collider=part.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
             var renderer=part.GetComponent<Renderer>();
+            if(anchorAtTip){renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;}
             if(!arrow.material)
             {
                 // Use the same primitive default material as Chapter 1 rather
@@ -49,7 +53,7 @@ public sealed class Chapter3YellowArrow : MonoBehaviour
         }
         root.transform.localScale=Vector3.one*PulseScale(Time.unscaledTime,phaseIndex);return root;
     }
-    void LateUpdate(){transform.localScale=Vector3.one*PulseScale(Time.unscaledTime,PhaseIndex);}
+    void LateUpdate(){transform.localScale=Vector3.one*(SizeMultiplier*PulseScale(Time.unscaledTime,PhaseIndex));}
     void OnDestroy(){if(material)Destroy(material);}
 
     // Top-down projection of the same cubes onto UI, pointing local -Y.

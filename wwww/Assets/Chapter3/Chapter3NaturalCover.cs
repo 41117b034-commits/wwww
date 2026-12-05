@@ -12,8 +12,7 @@ public static class Chapter3NaturalCover
         if(!PrepareMesh())return null;
         var root=new GameObject("山路林木掩體 "+index,typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider)).transform;
         root.SetParent(parent,false);root.SetPositionAndRotation(position-Vector3.up*.025f,Quaternion.Euler(0,31+index*137.5f,0));
-        // Keep the source tree's trunk/crown proportions. Different ages are
-        // represented with uniform scale, never by inflating the lower bole.
+        // Vary the size of each instance around the calibrated tree.
         float[] scales={1.03f,.94f,1.09f,.86f,.80f,.98f};
         root.localScale=Vector3.one*scales[index%scales.Length];
         root.GetComponent<MeshFilter>().sharedMesh=visibleMesh;
@@ -61,9 +60,16 @@ public static class Chapter3NaturalCover
         Vector3 center=new Vector3(cross.center.x,0,cross.center.z);
         for(int i=0;i<vertices.Length;i++)
         {
-            // Recenter the existing chest section only. The old 1.5 m width
-            // target stretched branches into a wall beside the opening group.
-            vertices[i]-=center;
+            // Keep the planted trunk and its existing contact surface. Taper the upper branches to the forest scale.
+            const float trunkHeight=2.5f;
+            Vector3 point=vertices[i]-center;
+            if(point.y>trunkHeight)
+            {
+                float crown=Mathf.SmoothStep(1f,Chapter3SceneScale.TreeHeight/14f,Mathf.InverseLerp(trunkHeight,6f,point.y));
+                point.x*=crown;point.z*=crown;
+                point.y=trunkHeight+(point.y-trunkHeight)*(Chapter3SceneScale.TreeHeight-trunkHeight)/(14f-trunkHeight);
+            }
+            vertices[i]=point;
         }
         visibleMesh=Object.Instantiate(source);visibleMesh.name="Chapter3 walnut cover visible";
         visibleMesh.vertices=vertices;visibleMesh.RecalculateNormals();visibleMesh.RecalculateBounds();

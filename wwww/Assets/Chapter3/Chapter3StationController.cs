@@ -89,7 +89,7 @@ public sealed class Chapter3StationController : MonoBehaviour
             var other=ChosenWeapon==Chapter3Weapons.Weapon.Knife?rifleFocus:knifeFocus;
             string name=ChosenWeapon==Chapter3Weapons.Weapon.Knife?"獵刀":"村田十八年式步槍";
             bool near=Flat(player.transform.position,target.position)<=2;
-            ui.hint.text=near?"按 E 拿起"+name:Flat(player.transform.position,other.position)<=2?
+            ui.hint.text=near?(player.IsVR?"按右手扳機拿起":"按 E 拿起")+name:Flat(player.transform.position,other.position)<=2?
                 "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(ChosenWeapon==Chapter3Weapons.Weapon.Knife?"右":"左")+"側木桌領取"+name+"。";
             if(player.ActionPressed){if(ChosenWeapon==Chapter3Weapons.Weapon.Knife)TakeKnife();else TakeRifle();}
         }
@@ -136,7 +136,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         yield return Say(mona,"我們已經攻下這裡，打倒了駐在所的日本警察。",lineSeconds+1);
         yield return Say(mona,"選一個趁手的武器吧，帶著你的武器與達多會合，接下來還有一場硬仗。",lineSeconds+2);
         CurrentStage=Stage.WeaponChoice;player.canMove=player.canLook=false;ui.objective.text="選一把襯手的武器";
-        ui.hint.text="點選武器，或按數字 1／2";Choice.gameObject.SetActive(true);
+        ui.hint.text=player.IsVR?"點選要領取的武器":"點選武器，或按數字 1／2";Choice.gameObject.SetActive(true);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool ChooseWeapon(Chapter3Weapons.Weapon weapon)
@@ -145,8 +145,10 @@ public sealed class Chapter3StationController : MonoBehaviour
         if(weapon!=Chapter3Weapons.Weapon.Knife&&weapon!=Chapter3Weapons.Weapon.Rifle)return false;
         ChosenWeapon=weapon;Choice.gameObject.SetActive(false);CurrentStage=Stage.Equipment;
         player.canMove=player.canLook=true;ui.objective.text=weapon==Chapter3Weapons.Weapon.Knife?"到右側木桌領取獵刀":"到左側木桌領取步槍";
-        var target=weapon==Chapter3Weapons.Weapon.Knife?knifeFocus:rifleFocus;
-        Chapter3PickupArrow.Show(ui,target);player.FocusOn(target.position+Vector3.up*.2f);return true;
+        bool knife=weapon==Chapter3Weapons.Weapon.Knife;
+        var pickup=knife?knifePickup:riflePickup;
+        Chapter3PickupArrow.Show(ui,pickup,knife?"刀刃":"長槍管");
+        player.FocusOn(pickup.position+Vector3.up*.2f);return true;
     }
     public bool TakeRifle()=>TakeWeapon(Chapter3Weapons.Weapon.Rifle);
     public bool TakeKnife()=>TakeWeapon(Chapter3Weapons.Weapon.Knife);
@@ -161,7 +163,12 @@ public sealed class Chapter3StationController : MonoBehaviour
         if(CurrentStage!=Stage.Equipment||ChosenWeapon!=weapon||equipmentBusy||Flat(player.transform.position,target.position)>2)return false;
         HasKnife=weapon==Chapter3Weapons.Weapon.Knife;HasRifle=weapon==Chapter3Weapons.Weapon.Rifle;equipmentBusy=true;
         (HasKnife?knifePickup:riflePickup).gameObject.SetActive(false);
-        if(flow)flow.Carry(weapon);Chapter3PickupArrow.Hide(ui);
+        if(flow)
+        {
+            flow.Carry(weapon);
+            if(flow.combat && flow.combat.weapons)flow.combat.weapons.ResetEquipment();
+        }
+        Chapter3PickupArrow.Hide(ui);
         CurrentStage=Stage.Regroup;equipmentBusy=false;
         return ConfirmDeparture();
     }

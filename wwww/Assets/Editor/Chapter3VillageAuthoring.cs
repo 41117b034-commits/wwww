@@ -208,10 +208,10 @@ public static class Chapter3VillageAuthoring
     static void Player(Chapter3Controller c)
     {
         var go=new GameObject("玩家 · 鍵鼠與VR",typeof(CharacterController));var motor=go.GetComponent<CharacterController>();
-        motor.height=1.72f;motor.center=new Vector3(0,.9f,0);motor.radius=.24f;motor.stepOffset=.3f;
+        motor.height=1.72f;motor.center=Vector3.up*(motor.height*.5f+motor.skinWidth);motor.radius=.24f;motor.stepOffset=.3f;
         go.transform.position=new Vector3(0,.05f,1.05f);c.player=go.AddComponent<Chapter3Player>();c.player.chapter=c;
         var camera=new GameObject("Main Camera",typeof(Camera),typeof(AudioListener));camera.tag="MainCamera";camera.transform.SetParent(go.transform,false);camera.transform.localPosition=new Vector3(0,1.65f,0);
-        c.player.view=camera.GetComponent<Camera>();c.player.view.fieldOfView=64;c.player.view.nearClipPlane=.06f;c.player.view.farClipPlane=190;
+        c.player.view=camera.GetComponent<Camera>();c.player.view.fieldOfView=60;c.player.view.nearClipPlane=.06f;c.player.view.farClipPlane=190;
         c.player.view.allowHDR=true;c.player.view.backgroundColor=new Color(.48f,.54f,.55f);
     }
     static void Lighting()

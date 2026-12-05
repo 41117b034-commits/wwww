@@ -16,7 +16,11 @@ public sealed class Chapter3Flow : MonoBehaviour
     public bool startAtStation;
     public Chapter3Weapons.Weapon? CarriedWeapon { get; private set; }
     public void Carry(Chapter3Weapons.Weapon weapon) { CarriedWeapon=weapon; }
-    public void ClearEquipment() { CarriedWeapon=null; }
+    public void ClearEquipment()
+    {
+        CarriedWeapon=null;
+        if(combat && combat.weapons)combat.weapons.Suspend();
+    }
     public string Region { get; private set; } = "Village";
     public int Transitions { get; private set; }
     public Chapter3SchoolApproach Approach { get; private set; }

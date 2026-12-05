@@ -132,7 +132,7 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
         position.y=PlantGround(position);
         var wrapper=new GameObject(name).transform;wrapper.SetParent(Root,false);wrapper.position=position;
         var t=Instantiate(source.gameObject,wrapper).transform;t.name=source.name;t.gameObject.SetActive(true);
-        t.localScale*=.8f;
+        if(!solid)t.localScale*=.8f;
         foreach(var collider in t.GetComponentsInChildren<Collider>(true)){collider.enabled=false;Destroy(collider);}
         var renderers=t.GetComponentsInChildren<Renderer>(true);
         if(renderers.Length>0)
@@ -142,7 +142,7 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
         }
         if(solid)
         {
-            var c=wrapper.gameObject.AddComponent<CapsuleCollider>();c.radius=.30f;c.height=5;c.center=Vector3.up*2.5f;
+            var c=wrapper.gameObject.AddComponent<CapsuleCollider>();c.radius=.19f;c.height=3.1f;c.center=Vector3.up*(c.height*.5f);
         }
     }
     void ClearEntrancePlants()

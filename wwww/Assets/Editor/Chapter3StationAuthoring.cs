@@ -233,8 +233,15 @@ public static class Chapter3StationAuthoring
         Vector2[] outline={new Vector2(-.67f,.035f),new Vector2(-.67f,-.135f),new Vector2(-.47f,-.10f),new Vector2(-.28f,-.02f),new Vector2(.38f,-.012f),new Vector2(.38f,.035f),new Vector2(-.27f,.045f),new Vector2(-.39f,.015f)};
         var v=new List<Vector3>();foreach(float side in new[]{-.030f,.030f})foreach(var q in outline)v.Add(new Vector3(side,q.y,q.x));
         var tr=new List<int>();int n=outline.Length;
-        for(int i=1;i<n-1;i++){tr.AddRange(new[]{0,i+1,i,n,n+i,n+i+1});}
-        for(int i=0;i<n;i++){int j=(i+1)%n;tr.AddRange(new[]{i,j,n+i,j,n+j,n+i});}
+        // Triangulate the concave outline. Both side faces and the rim must
+        // face outwards so the wood occludes fingers on the far side.
+        int[] sideFaces={0,1,2, 0,2,7, 2,3,7, 3,6,7, 3,4,6, 4,5,6};
+        for(int i=0;i<sideFaces.Length;i+=3)
+        {
+            int a=sideFaces[i],b=sideFaces[i+1],c=sideFaces[i+2];
+            tr.AddRange(new[]{a,b,c,n+a,n+c,n+b});
+        }
+        for(int i=0;i<n;i++){int j=(i+1)%n;tr.AddRange(new[]{i,n+i,j,j,n+i,n+j});}
         Mesh("Murata18 interpreted stock",root,v.ToArray(),tr.ToArray(),boards);
         Cylinder("長槍管",root,new Vector3(0,.055f,.17f),new Vector3(.024f,.49f,.024f),Quaternion.Euler(90,0,0),metal);
         Cylinder("槍機",root,new Vector3(0,.061f,-.27f),new Vector3(.047f,.095f,.047f),Quaternion.Euler(90,0,0),metal);
@@ -255,6 +262,12 @@ public static class Chapter3StationAuthoring
         foreach(var script in a.GetComponentsInChildren<MonoBehaviour>(true))if(!(script is Chapter2Actor)&&!(script is Chapter2SpeechFace))Object.DestroyImmediate(script);
         foreach(var col in a.GetComponentsInChildren<Collider>(true))Object.DestroyImmediate(col);
         foreach(var t in a.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="賽德克佩刀").ToArray())Object.DestroyImmediate(t.gameObject);
+        var body=a.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r=>r.enabled).ToArray();
+        if(body.Length>0)
+        {
+            var height=BoundsOf(body).size.y;
+            if(height>.001f)a.transform.localScale*=(a.isChild?1.22f*Chapter3SceneScale.ChildScale:Chapter3SceneScale.AdultHeight)/height;
+        }
         a.name=a.DisplayName;a.transform.position=p;a.seated=a.fallen=a.speaking=false;a.facing=Vector3.back;
         var bones=a.GetComponentsInChildren<Transform>(true);var l=bones.FirstOrDefault(t=>t.name.EndsWith("L_Upperarm")||t.name.EndsWith("LeftArm"));var r=bones.FirstOrDefault(t=>t.name.EndsWith("R_Upperarm")||t.name.EndsWith("RightArm"));
         if(l&&r){var f=Vector3.Cross(r.position-l.position,Vector3.up).normalized;a.transform.rotation=Quaternion.AngleAxis(Vector3.SignedAngle(f,Vector3.back,Vector3.up),Vector3.up)*a.transform.rotation;}
@@ -290,6 +303,7 @@ public static class Chapter3StationAuthoring
         var shrubs=all.Where(t=>t.name.StartsWith("林下植被 ")).Take(14).ToArray();
         var rocks=all.Where(t=>t.name.StartsWith("路邊岩石")||t.name.StartsWith("自然苔石")).Take(6).ToArray();
         var root=new GameObject("山林包圍的駐在所").transform;var rand=new System.Random(3101);
+        var planted=new List<Transform>();
         for(int i=0;i<230;i++)
         {
             Vector3 p=new Vector3((float)rand.NextDouble()*100-40,0,(float)rand.NextDouble()*88-35);
@@ -297,6 +311,17 @@ public static class Chapter3StationAuthoring
             if(Distance(route,p)<4.7f)continue;
             p.y=GroundHeight(p);
             var t=Object.Instantiate(trees[i%trees.Length].gameObject,root).transform;t.name="駐在所林木 "+i;t.gameObject.SetActive(true);t.Rotate(0,(float)rand.NextDouble()*360,0,Space.World);Ground(t,p);
+            planted.Add(t);
+        }
+        // The hillside and school also clone these trees. Normalise once at the source.
+        var bounds=planted.Select(t=>BoundsOf(t.GetComponentsInChildren<Renderer>())).ToArray();
+        var heights=bounds.Select(b=>b.size.y).OrderBy(h=>h).ToArray();
+        float scale=Chapter3SceneScale.TreeHeight/((heights[(heights.Length-1)/2]+heights[heights.Length/2])*.5f);
+        for(int i=0;i<planted.Count;i++)
+        {
+            var tree=planted[i];
+            tree.position+=Vector3.up*((bounds[i].min.y-tree.position.y)*(1-scale));
+            tree.localScale*=scale;
         }
         for(int i=0;i<390&&shrubs.Length>0;i++)
         {
@@ -318,8 +343,14 @@ public static class Chapter3StationAuthoring
     }
     static float Distance(Vector3[] route,Vector3 p)
     {float best=999;for(int i=1;i<route.Length;i++){Vector3 a=route[i-1],b=route[i];float t=Vector3.Dot(p-a,b-a)/(b-a).sqrMagnitude;best=Mathf.Min(best,Vector3.Distance(p,Vector3.Lerp(a,b,Mathf.Clamp01(t))));}return best;}
+    static Bounds BoundsOf(Renderer[] renderers)
+    {
+        var bounds=renderers[0].bounds;
+        for(int i=1;i<renderers.Length;i++)bounds.Encapsulate(renderers[i].bounds);
+        return bounds;
+    }
     static void Ground(Transform t,Vector3 p)
-    {var rs=t.GetComponentsInChildren<Renderer>();if(rs.Length==0)return;Bounds b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);t.position+=p-new Vector3(b.center.x,b.min.y,b.center.z);}
+    {var rs=t.GetComponentsInChildren<Renderer>();if(rs.Length==0)return;var b=BoundsOf(rs);t.position+=p-new Vector3(b.center.x,b.min.y,b.center.z);}
     static void Lighting()
     {
         var sun=new GameObject("駐在所清晨光線").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(1,.86f,.68f);sun.intensity=1.35f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(29,-30,0);

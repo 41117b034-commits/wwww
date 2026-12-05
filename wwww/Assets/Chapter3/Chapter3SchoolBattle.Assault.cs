@@ -14,6 +14,11 @@ public sealed partial class Chapter3SchoolBattle
     public bool StragglerArrived => RetreatArrived;
     public Vector3 StragglerPosition => P(12,32);
     public bool TeacherSupportPending=>ambient&&!ambient.TeacherSupportComplete;
+    // Both input readers can query the completed encounter before the mission
+    // advances its step this frame. The same A press has exactly one owner.
+    public bool RetreatInputActive => Fighting && Selected == Mission.Tado &&
+        (RetreatCalled || (ambient && ambient.TeacherSupportComplete && !Enemies.Exists(e => e && !e.Defeated)));
+    int whistlePromptFrame = -1;
     public Vector3 AssaultObjective => Step == AssaultCombatStages && !StragglerCalled ?
         TeacherSupportPending?ambient.PendingTeacherSupportPosition:P(24.2f,45.4f)
         : activeRoute != null && activeRoute.Length > 0 ? activeRoute[activeRoute.Length - 1] : P(0, 76);
@@ -50,7 +55,7 @@ public sealed partial class Chapter3SchoolBattle
         Step = CheckpointStep; guideIndex = 0;
         Health = 100; EscortPressure = 0; WorkProgress = 0; hurtAt = -10; noticeUntil = 0;
         AtCrossing = Advancing = Returning = ThreatRevealing = CrossingArrived = false;
-        RetreatCalled = false; nextAssaultCall = 0;
+        RetreatCalled = false; whistlePromptFrame = -1; nextAssaultCall = 0;
         scenery.gameObject.SetActive(true); ResetBreakthrough(CheckpointStep);
         BuildAssaultProps(); assaultProps.gameObject.SetActive(true);
 
@@ -156,14 +161,14 @@ public sealed partial class Chapter3SchoolBattle
                 nextAssaultCall = Time.time + 12;
                 Notice(school.tado.DisplayName,"吹哨叫大家撤退！把會場裡的人都帶走，我們從校舍旁退出去。",5);
             }
-            ui.hint.text = "E 吹口哨，通知所有族人撤退";
+            ui.hint.text = "";
             combat.combatText.text = "發出信號後，全體族人會停手並跟隊撤出";
-            if (player.ActionPressed) CallRetreat();
+            if (player.IsVR ? player.RightAPressed : player.ActionPressed) WhistleFromPrompt();
             return;
         }
 
         MoveRetreatFollower();
-        ui.hint.text = "跟隨領隊撤退，其餘族人跟在你後方 · 沿黃色箭頭前進 · WASD 移動";
+        ui.hint.text = player.IsVR ? "用左搖桿沿黃色箭頭跟隨領隊撤退" : "跟隨領隊撤退，其餘族人跟在你後方 · 沿黃色箭頭前進 · WASD 移動";
         combat.combatText.text = "前往校後集合點，抵達後繼續沿林路撤離";
         if (ambient.PlayerAtWithdrawalAssembly)
         {
@@ -187,13 +192,17 @@ public sealed partial class Chapter3SchoolBattle
     }
 
     public bool CallStraggler()=>CallRetreat();
+    void WhistleFromPrompt()
+    {
+        // The press that made the signal available belongs to the previous action.
+        if (whistlePromptFrame >= 0 && Time.frameCount > whistlePromptFrame) CallRetreat();
+    }
     public bool CallRetreat()
     {
-        if (!Fighting || Selected != Mission.Tado || Step != AssaultCombatStages || StragglerCalled
-            || Enemies.Exists(e=>e&&!e.Defeated) || !ambient || !ambient.TeacherSupportComplete
-            || (combat.weapons.Selected==Chapter3Weapons.Weapon.Rifle&&Flat(player.transform.position,Ammo.position)<2)) return false;
+        if (!RetreatInputActive || Step != AssaultCombatStages || RetreatCalled) return false;
         if(!ambient.BeginWithdrawal(player.transform))return false;
-        RetreatCalled = true; guideMotor.Reset();
+        RetreatCalled = true; guideMotor.Reset(); Menu.HideAction();
+        if (!player.IsVR) { Cursor.lockState=CursorLockMode.Locked; Cursor.visible=false; }
         PlayRetreatWhistle();
         // The leader may still be walking old combat waypoints. Ground arrows
         // belong to the player's exit route, never that leader's catch-up path.

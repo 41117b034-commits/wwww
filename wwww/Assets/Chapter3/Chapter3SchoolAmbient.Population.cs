@@ -32,9 +32,9 @@ public sealed partial class Chapter3SchoolAmbient
         nativeChildTemplate=child; // Preserve the original Seediq tunic and texture.
         // Existing slots, new civilian clothes. The face/hand donor is only
         // geometry; its Indigenous clothes and accessories are not reused.
-        var boy=CampusTemplate("CampusBoy",1.25f);
-        var girl=CampusTemplate("CampusGirl",1.22f);
-        var teacher=CampusTemplate("CampusTeacher",1.72f);
+        var boy=CampusTemplate("CampusBoy",1.25f,Chapter3SceneScale.ChildScale);
+        var girl=CampusTemplate("CampusGirl",1.22f,Chapter3SceneScale.ChildScale);
+        var teacher=CampusTemplate("CampusTeacher",1.72f,Chapter3SceneScale.AdultScale);
         var people=new List<Transform>();int adultNumber=0,childNumber=0;
         for(int i=0;i<20;i++)
         {
@@ -54,12 +54,12 @@ public sealed partial class Chapter3SchoolAmbient
         foreach(var t in authoredSpectators)if(t)t.gameObject.SetActive(false);
         spectators=people.ToArray();return native;
     }
-    Transform CampusTemplate(string modelName,float height)
+    Transform CampusTemplate(string modelName,float height,float scale)
     {
         var asset=Resources.Load<GameObject>("Chapter3/CampusCharacters/"+modelName);
         if(!asset)return null;
         var root=Instantiate(asset,transform).transform;root.name=modelName+" · template";
-        root.localPosition=Vector3.zero;root.localRotation=Quaternion.identity;root.localScale=Vector3.one;
+        root.localPosition=Vector3.zero;root.localRotation=Quaternion.identity;root.localScale=Vector3.one*scale;
         populationObjects.Add(root.gameObject);
         var capsule=root.gameObject.AddComponent<CapsuleCollider>();
         capsule.height=height;capsule.center=Vector3.up*(height*.5f);capsule.radius=.23f;

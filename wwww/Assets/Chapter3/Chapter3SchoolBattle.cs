@@ -83,6 +83,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(!Menu)
         {
             Menu=Chapter3MissionUI.Build(ui);
+            Menu.actionButton.onClick.AddListener(WhistleFromPrompt);
             Menu.tado.onClick.AddListener(()=>Choose(Mission.Tado));Menu.bawan.onClick.AddListener(()=>Choose(Mission.Bawan));Menu.pihu.onClick.AddListener(()=>Choose(Mission.Pihu));
             Menu.retry.onClick.AddListener(()=>Retry());Menu.replay.onClick.AddListener(()=>UnityEngine.SceneManagement.SceneManager.LoadScene("第三章"));
         }
@@ -203,8 +204,11 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(!Fighting)return;
         MoveOtherSquad();
         bool supply=combat.weapons.Selected==Chapter3Weapons.Weapon.Rifle&&Flat(player.transform.position,Ammo.position)<2;
-        if(supply&&player.ActionPressed)combat.weapons.Refill();
-        if(supply)ui.hint.text="E 補充備彈   ·   R 單發裝填";
+        if(supply&&!RetreatInputActive)
+        {
+            if(player.ActionPressed)combat.weapons.Refill();
+            ui.hint.text=player.IsVR?"右手扳機補充備彈 · 右手 B 裝填":"E 補充備彈   ·   R 單發裝填";
+        }
         UpdateActionPrompt(supply);
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
         combat.healthText.text="生命值  "+Health+" / 100";
@@ -340,7 +344,20 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     }
     void UpdateActionPrompt(bool supply)
     {
-        if(Selected==Mission.Tado){Menu.HideAction();return;}
+        if(Selected==Mission.Tado)
+        {
+            if(RetreatInputActive&&!RetreatCalled&&Step==AssaultCombatStages)
+            {
+                if(whistlePromptFrame<0)
+                {
+                    whistlePromptFrame=Time.frameCount;
+                    if(!player.IsVR){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
+                }
+                Menu.ShowAction(player.IsVR?"A":"E",player.IsVR?"按下右手 A 吹口哨":"按 E 吹口哨","通知所有族人撤退",true);
+            }
+            else Menu.HideAction();
+            return;
+        }
         if(supply){Menu.ShowAction("E","補充備彈","離開補給箱後，再示意同伴行動");return;}
         if(Selected==Mission.Pihu)
         {

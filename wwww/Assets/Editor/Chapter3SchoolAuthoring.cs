@@ -479,7 +479,7 @@ public static class Chapter3SchoolAuthoring
             var wrapper=Group("林木 "+i,forest);wrapper.position=p;
             var t=Object.Instantiate(trees[i%trees.Length].gameObject,wrapper).transform;t.gameObject.SetActive(true);t.Rotate(0,(float)random.NextDouble()*360,0,Space.World);
             foreach(var c in t.GetComponentsInChildren<Collider>(true))Object.DestroyImmediate(c);
-            GroundObject(t,p);var capsule=wrapper.gameObject.AddComponent<CapsuleCollider>();capsule.height=5;capsule.radius=.31f;capsule.center=Vector3.up*2.5f;
+            GroundObject(t,p);var capsule=wrapper.gameObject.AddComponent<CapsuleCollider>();capsule.height=3.11f;capsule.radius=.193f;capsule.center=Vector3.up*(capsule.height*.5f);
         }
         var fixedTrees=new[]{P(-17,-12),P(17,-13),P(-13,69),P(22,83),P(-15,86),P(10,91)};
         for(int i=0;i<fixedTrees.Length;i++)
@@ -487,7 +487,7 @@ public static class Chapter3SchoolAuthoring
             var wrapper=Group("場邊遮蔭樹 "+i,forest);wrapper.position=fixedTrees[i];
             var t=Object.Instantiate(trees[i%trees.Length].gameObject,wrapper).transform;t.gameObject.SetActive(true);
             foreach(var c in t.GetComponentsInChildren<Collider>(true))Object.DestroyImmediate(c);GroundObject(t,fixedTrees[i]);
-            var c2=wrapper.gameObject.AddComponent<CapsuleCollider>();c2.height=5;c2.radius=.36f;c2.center=Vector3.up*2.5f;
+            var c2=wrapper.gameObject.AddComponent<CapsuleCollider>();c2.height=3.11f;c2.radius=.224f;c2.center=Vector3.up*(c2.height*.5f);
         }
         for(int i=0;i<52;i++)
         {
@@ -521,11 +521,13 @@ public static class Chapter3SchoolAuthoring
         foreach(var script in a.GetComponentsInChildren<MonoBehaviour>(true))if(!(script is Chapter2Actor)&&!(script is Chapter2SpeechFace))Object.DestroyImmediate(script);
         foreach(var t in a.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="賽德克佩刀").ToArray())Object.DestroyImmediate(t.gameObject);
         a.name=a.DisplayName;a.transform.position=position;a.seated=a.fallen=a.speaking=false;a.facing=Vector3.back;
-        AddPersonCollider(a.gameObject,a.isChild?1.2f:1.75f);return a;
+        AddPersonCollider(a.gameObject,a.isChild?1.2f:1.75f,a.isChild);return a;
     }
-    static void AddPersonCollider(GameObject go,float height)
+    static void AddPersonCollider(GameObject go,float height,bool child)
     {
-        var s=go.transform.lossyScale;var c=go.AddComponent<CapsuleCollider>();c.height=height/Mathf.Abs(s.y);c.radius=.27f/Mathf.Max(Mathf.Abs(s.x),Mathf.Abs(s.z));c.center=new Vector3(0,height*.5f/s.y,0);
+        float scale=child?Chapter3SceneScale.ChildScale:Chapter3SceneScale.AdultScale;
+        var s=go.transform.lossyScale;var c=go.AddComponent<CapsuleCollider>();
+        c.height=height*scale/Mathf.Abs(s.y);c.radius=.27f*scale/Mathf.Max(Mathf.Abs(s.x),Mathf.Abs(s.z));c.center=Vector3.up*(c.height*.5f);
     }
     static void Cast()
     {
@@ -554,7 +556,7 @@ public static class Chapter3SchoolAuthoring
             {
                 int kind=i<3?0:i%4;var person=Object.Instantiate(templates[kind],crowdRoot).transform;person.name=templates[kind].name+" "+(i+1);person.gameObject.SetActive(true);person.localPosition=seats[i];
                 person.rotation=Quaternion.LookRotation((P(-3,23)-seats[i]).normalized);
-                person.localScale*=.96f+(i%5)*.02f;AddPersonCollider(person.gameObject,kind==2?1.16f:1.70f);spectators.Add(person);
+                person.localScale*=.96f+(i%5)*.02f;AddPersonCollider(person.gameObject,kind==2?1.16f:1.70f,kind==2);spectators.Add(person);
             }
             ambient.spectators=spectators.ToArray();
             ambient.runners=new[]{Actor(child,crowdRoot,P(-6,10)),Actor(child,crowdRoot,P(-4,34))};
@@ -589,6 +591,7 @@ public static class Chapter3SchoolAuthoring
             var bounds=BoundsOf(result.transform);result.transform.localScale=Vector3.one*(height/bounds.size.y);
             // Bake local floor offset into child transforms, leaving a clean root
             // pivot for standing spectators and their world-sized capsules.
+            result.transform.localScale*=name.Contains("學童")?Chapter3SceneScale.ChildScale:Chapter3SceneScale.AdultScale;
             float floor=bounds.min.y;foreach(Transform part in result.transform)part.localPosition-=Vector3.up*floor;
             result.SetActive(false);return result;
         }
