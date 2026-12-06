@@ -93,7 +93,11 @@ public sealed class Chapter2Presentation : MonoBehaviour
     }
     Text locationCaption;
     CanvasGroup locationCaptionGroup;
-    void Awake(){GameDialogueOverlay.Ensure(canvas?canvas:GetComponent<Canvas>());}
+    void Awake()
+    {
+        GameDialogueOverlay.Ensure(canvas ? canvas : GetComponent<Canvas>());
+        GameViewFade.Attach(fade);
+    }
     public void ShowLocationCaption(string text, float alpha = 1)
     {
         if (!locationCaption)
@@ -231,6 +235,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
         var videoPanel=ui.Panel(go.transform,"Video",Vector2.zero,Vector2.one,Color.black).gameObject;Object.DestroyImmediate(videoPanel.GetComponent<Image>());
         ui.videoImage=videoPanel.AddComponent<RawImage>();ui.videoImage.color=Color.white;ui.videoImage.raycastTarget=false;
         ui.fade=ui.Panel(go.transform,"Fade",Vector2.zero,Vector2.one,new Color(0,0,0,0)).GetComponent<Image>();ui.fade.raycastTarget=false;
+        GameViewFade.Attach(ui.fade);
         ui.endingPanel=ui.Panel(go.transform,"Chapter complete",Vector2.zero,Vector2.one,Color.black).gameObject;
         ui.endText=ui.Label(ui.endingPanel.transform,"決戰的時刻，將至。",46,new Vector2(.1f,.4f),new Vector2(.9f,.6f),new Color(.93f,.84f,.65f),TextAnchor.MiddleCenter);
         Text buttonText;ui.continueButton=ui.MakeButton(ui.endingPanel.transform,new Vector2(.36f,.18f),new Vector2(.64f,.28f),out buttonText);buttonText.text="返回章節選單";

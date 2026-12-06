@@ -36,7 +36,12 @@ public sealed class Chapter3Presentation : MonoBehaviour
             else { body = label; break; }
         }
     }
-    void Awake(){GameDialogueOverlay.Ensure(canvas?canvas:GetComponent<Canvas>());if(progress)progress.gameObject.SetActive(false);}
+    void Awake()
+    {
+        GameDialogueOverlay.Ensure(canvas ? canvas : GetComponent<Canvas>());
+        GameViewFade.Attach(fade);
+        if (progress) progress.gameObject.SetActive(false);
+    }
     public void ConfigureVR(bool enabled)
     {
         if (vr == enabled || !canvas || (enabled && !canvas.worldCamera)) return;
@@ -148,6 +153,7 @@ public sealed class Chapter3Presentation : MonoBehaviour
         ui.depart = Button(chat,"跟巴萬出發",font,new Vector2(.67f,.14f),new Vector2(.965f,.32f));
         ui.status = Label(chat,"",font,20,new Vector2(.035f,.015f),new Vector2(.965f,.125f)); ui.status.color = new Color(.77f,.8f,.73f);
         ui.fade = Panel(go.transform,"淡入淡出",Vector2.zero,Vector2.one,Color.black).GetComponent<Image>(); ui.fade.raycastTarget = false;
+        GameViewFade.Attach(ui.fade);
         var end = Panel(go.transform,"山路銜接點",new Vector2(.19f,.26f),new Vector2(.81f,.74f),new Color(.025f,.04f,.035f,.98f));
         ui.ending = end.gameObject;
         Label(end,"部落與山林",font,35,new Vector2(.07f,.75f),new Vector2(.93f,.94f)).color = new Color(.94f,.81f,.54f);

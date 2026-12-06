@@ -459,8 +459,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         rifle.target = workers[0];
         for (float t = 0; t < 1; t += Time.deltaTime / 1.3f) { rifle.aim = Mathf.SmoothStep(0, 1, t); yield return null; }
         rifle.aim = 1;
-        yield return Say(officer, "日本警察", "退開！誰敢違抗命令？", 4, workers[0]);
-        yield return Say(workers[0], "族人", "這是祖靈守護的地方……我們不能退。 ", 1.2f, officer);
+        yield return Say(officer, "日本警察", "退開！誰敢違抗命令？", 4, workers[0], immediateReply: true);
+        yield return Say(workers[0], "族人", "這是祖靈守護的地方……我們不能退。", 1.2f, officer);
         rifle.Fire();
         if (threatAudio) effects.PlayOneShot(threatAudio, .45f);
         workers[0].BeginFall(officer.transform.position);
@@ -555,7 +555,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         ui.SetMeter(RhythmPhase, ValidCuts);
         if (chopAudio) effects.PlayOneShot(chopAudio, .7f);
     }
-    IEnumerator Say(Chapter2Actor actor, string name, string words, float seconds = 0, Chapter2Actor listener = null)
+    IEnumerator Say(Chapter2Actor actor, string name, string words, float seconds = 0, Chapter2Actor listener = null, bool immediateReply = false)
     {
         if (actor && CurrentStage >= Stage.Meeting && nightGroup.activeInHierarchy)
         { ui.Line("", ""); yield return FrameCouncilSpeaker(actor); }
@@ -567,7 +567,10 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             if (listener) { actor.Face(listener.transform.position); listener.Face(actor.transform.position); }
             if (actor.Rig) actor.Rig.conversationTarget = listener ? (listener.Rig.Head ? listener.Rig.Head : listener.transform) : player.view.transform;
         }
-        yield return WaitChapterVoice(BeginChapterVoice(actor, name, words, seconds > 0 ? seconds : lineSeconds));
+        float hold = BeginChapterVoice(actor, name, words, seconds > 0 ? seconds : lineSeconds);
+        // An immediate reply follows the last audio buffer. Subtitle-only lines keep their reading time.
+        if (immediateReply && chapterAudio && chapterAudio.VoicePlaying) hold = 0;
+        yield return WaitChapterVoice(hold);
         if (actor) actor.speaking = false;
     }
     float BeginChapterVoice(Chapter2Actor actor, string speaker, string words, float fallback)

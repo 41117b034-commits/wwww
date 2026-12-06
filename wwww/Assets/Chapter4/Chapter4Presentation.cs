@@ -215,58 +215,21 @@ public sealed class Chapter4Presentation : MonoBehaviour
         speakerName.text = name; speechText.text = text; speechPanel.SetActive(true);
     }
     public void HideSpeech() { if (speechPanel) speechPanel.SetActive(false); }
-    Canvas fadeCanvas;
     Image fadeImage;
     public float FadeAmount => fadeImage ? fadeImage.color.a : 0;
 
     public void SetFade(float amount)
     {
         if (!fadeImage && amount <= 0) return;
-        Transform parent = canvas.transform;
-        if (vr)
-        {
-            Camera view = canvas.worldCamera;
-            if (!fadeCanvas)
-            {
-                var obj = new GameObject("章末全視野淡出", typeof(RectTransform), typeof(Canvas));
-                fadeCanvas = obj.GetComponent<Canvas>();
-                fadeCanvas.renderMode = RenderMode.WorldSpace;
-                fadeCanvas.sortingOrder = 31000;
-            }
-            if (fadeCanvas.transform.parent != view.transform)
-            {
-                // Leave a generous margin around each eye, including during a head turn.
-                fadeCanvas.worldCamera = view;
-                float distance = Mathf.Max(.32f, view.nearClipPlane + .12f);
-                var rect = (RectTransform)fadeCanvas.transform;
-                rect.SetParent(view.transform, false);
-                rect.localPosition = Vector3.forward * distance;
-                rect.localRotation = Quaternion.identity;
-                rect.localScale = Vector3.one;
-                rect.sizeDelta = Vector2.one * (distance * 18f);
-            }
-            parent = fadeCanvas.transform;
-        }
-
         if (!fadeImage)
         {
-            fadeImage = Panel(parent, "黑幕", Vector2.zero, Vector2.one, Color.clear, false).GetComponent<Image>();
-            fadeImage.gameObject.AddComponent<GameDialogueOverlayGraphic>();
-        }
-        else if (fadeImage.transform.parent != parent)
-        {
-            var rect = fadeImage.rectTransform;
-            rect.SetParent(parent, false);
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
+            fadeImage = Panel(canvas.transform, "黑幕", Vector2.zero, Vector2.one, Color.clear, false).GetComponent<Image>();
+            GameViewFade.Attach(fadeImage);
         }
         fadeImage.transform.SetAsLastSibling();
         fadeImage.color = new Color(0, 0, 0, Mathf.Clamp01(amount));
         bool visible = amount > 0 && (!menuPanel || !menuPanel.activeSelf);
         fadeImage.gameObject.SetActive(visible);
-        if (fadeCanvas) fadeCanvas.enabled = vr && visible;
     }
 
     int menuOpenedFrame;

@@ -26,6 +26,7 @@ public partial class Chapter1PerformanceController
 
     private void PrepareChapterPresentation()
     {
+        EnsureFadeCanvas();
         if (!chapterObjective) return;
         chapterCanvas = chapterObjective.GetComponentInParent<Canvas>(true);
         chapterViewCamera = chapterCanvas && chapterCanvas.worldCamera ? chapterCanvas.worldCamera : Camera.main;

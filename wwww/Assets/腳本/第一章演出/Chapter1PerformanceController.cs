@@ -16069,6 +16069,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         if (fadeCanvas != null)
         {
+            GameViewFade.Attach(fadeCanvas.GetComponentInChildren<UnityEngine.UI.Image>(true));
             return;
         }
 
@@ -16109,6 +16110,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         blackImage.color = Color.black;
         blackImage.raycastTarget = false;
+        GameViewFade.Attach(blackImage, canvas);
     }
 
     private void EnsureHudStyles()

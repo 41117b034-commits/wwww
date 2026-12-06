@@ -114,6 +114,7 @@ public class Chapter1ToChapter2Transition : MonoBehaviour
 
         image.color = Color.black;
         image.raycastTarget = false;
+        GameViewFade.Attach(image, canvas);
     }
 
     private static async void RunTransitionAsync()

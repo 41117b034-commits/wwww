@@ -44,6 +44,7 @@ public sealed class GameChineseVoice:MonoBehaviour
     }
     public void Speak(string speaker,string line)
     {
+        line=line?.Trim();
         Stop();LastError=null;NeuralFailure=null;LastProvider=null;CurrentLine=line;
         if(!GameLanguageSettings.ChineseVoice||string.IsNullOrWhiteSpace(line))return;
         if(!output){output=gameObject.AddComponent<AudioSource>();output.playOnAwake=false;output.spatialBlend=0;}
