@@ -101,6 +101,39 @@ public sealed class Chapter2Player : MonoBehaviour
         next += Vector3.ProjectOnPlane(position - view.transform.position, Vector3.up); next.y = groundY;
         RestoreGroundPosition(next);
     }
+    // One owner for head pose: this component, never implicit XR plus a pose driver.
+    Camera ownedTrackingCamera;
+    readonly List<Behaviour> pausedPoseDrivers = new List<Behaviour>();
+    bool trackingUnavailable;
+    void AcquireHeadTracking()
+    {
+        if (!view || ownedTrackingCamera == view) return;
+        ReleaseHeadTracking();
+        ownedTrackingCamera = view;
+        foreach (var behaviour in view.GetComponents<Behaviour>())
+        {
+            if (!behaviour || !behaviour.enabled) continue;
+            string type = behaviour.GetType().FullName;
+            if (type == "UnityEngine.InputSystem.XR.TrackedPoseDriver" ||
+                type == "UnityEngine.SpatialTracking.TrackedPoseDriver" ||
+                type == "Valve.VR.SteamVR_Behaviour_Pose")
+            {
+                pausedPoseDrivers.Add(behaviour);
+                behaviour.enabled = false;
+            }
+        }
+        UnityEngine.XR.XRDevice.DisableAutoXRCameraTracking(ownedTrackingCamera, true);
+        Debug.Log("[Chapter2 VR] Head tracking owner: Chapter2Player. Implicit camera tracking disabled; paused pose drivers: " + pausedPoseDrivers.Count, this);
+    }
+    void ReleaseHeadTracking()
+    {
+        if (ownedTrackingCamera)
+            UnityEngine.XR.XRDevice.DisableAutoXRCameraTracking(ownedTrackingCamera, false);
+        foreach (var behaviour in pausedPoseDrivers)
+            if (behaviour) behaviour.enabled = true;
+        pausedPoseDrivers.Clear();
+        ownedTrackingCamera = null;
+    }
     void OnEnable()
     {
         Application.onBeforeRender += RefreshHeadPoseBeforeRender;
@@ -110,14 +143,26 @@ public sealed class Chapter2Player : MonoBehaviour
         if (!view) return;
         var head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
         if (!head.isValid) return;
-        if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return;
-        if (!head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) ||
-            !head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation)) return;
+        AcquireHeadTracking();
+        bool valid = !(head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked);
+        valid &= head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position);
+        valid &= head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation);
+        if (!valid)
+        {
+            if (!trackingUnavailable)
+                Debug.LogWarning("[Chapter2 VR] Head pose unavailable; retaining last valid pose.", this);
+            trackingUnavailable = true;
+            return;
+        }
+        if (trackingUnavailable) Debug.Log("[Chapter2 VR] Head tracking recovered.", this);
+        trackingUnavailable = false;
         view.transform.SetLocalPositionAndRotation(position + Vector3.up * (.05f + vrHeightOffset), rotation);
     }
     void OnDisable()
     {
         Application.onBeforeRender -= RefreshHeadPoseBeforeRender;
+        ReleaseHeadTracking();
+        trackingUnavailable = false;
         buttonState.Reset(); buttonFrame = -1;
         PrimaryPressed = SecondaryPressed = ActionPressed = HandRaised = false;
     }
@@ -148,7 +193,7 @@ public sealed class Chapter2Player : MonoBehaviour
         switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
     }
     public enum KeyControlName { One, Two, E, Space, P }
-    void Awake() { motor = GetComponent<CharacterController>(); }
+    void Awake() { motor = GetComponent<CharacterController>(); if (!view) view = GetComponentInChildren<Camera>(true); }
     void Start()
     {
         if (!worldBoundary) worldBoundary = GetComponent<Chapter2WorldBoundary>();
