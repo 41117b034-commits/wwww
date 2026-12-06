@@ -657,6 +657,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void BindLanguageButtons()
     {
+        var vrMenu = FindFirstObjectByType<SettingsMenuVR>();
         Button[] buttons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -686,6 +687,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
             GameSubtitleLanguage capturedLanguage = language;
             button.onClick.AddListener(() => SelectLanguage(capturedLanguage));
+            if (vrMenu) vrMenu.BindLanguageButton(language, button, label);
         }
         foreach(var label in FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include,FindObjectsSortMode.None))
         {

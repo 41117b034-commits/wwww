@@ -1028,6 +1028,7 @@ GameObject:
   - component: {fileID: 1172633964}
   - component: {fileID: 1172633963}
   - component: {fileID: 1172633962}
+  - component: {fileID: 1968442751}
   m_Layer: 0
   m_Name: EventSystem
   m_TagString: Untagged
@@ -1035,6 +1036,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &1968442751
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1172633961}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6899abbaf6b24685b2293f554e6430e4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  rigPrefab: {fileID: 1178791450436251564, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  menu: {fileID: 2008057286}
+  desktopCamera: {fileID: 704313139}
 --- !u!114 &1172633962
 MonoBehaviour:
   m_ObjectHideFlags: 0

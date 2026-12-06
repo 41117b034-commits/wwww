@@ -92,7 +92,8 @@ public sealed class Chapter3StationController : MonoBehaviour
             bool near=Flat(player.transform.position,target.position)<=2;
             ui.hint.text=near?(player.IsVR?"按右手扳機拿起":"拿起")+name:Flat(player.transform.position,other.position)<=2?
                 "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(ChosenWeapon==Chapter3Weapons.Weapon.Knife?"右":"左")+"側木桌領取"+name+"。";
-            if(player.ActionPressed){if(ChosenWeapon==Chapter3Weapons.Weapon.Knife)TakeKnife();else TakeRifle();}
+            if(player.ActionPressed&&ChosenWeapon.HasValue)
+                TakeWeapon(ChosenWeapon.Value,keyboardPickup:Keyboard.current?.eKey.wasPressedThisFrame==true);
         }
     }
     void LateUpdate()
@@ -153,7 +154,7 @@ public sealed class Chapter3StationController : MonoBehaviour
     }
     public bool TakeRifle()=>TakeWeapon(Chapter3Weapons.Weapon.Rifle);
     public bool TakeKnife()=>TakeWeapon(Chapter3Weapons.Weapon.Knife);
-    bool TakeWeapon(Chapter3Weapons.Weapon weapon)
+    bool TakeWeapon(Chapter3Weapons.Weapon weapon,bool keyboardPickup=false)
     {
         if(HasWeapon)
         {
@@ -161,7 +162,8 @@ public sealed class Chapter3StationController : MonoBehaviour
             return false;
         }
         var target=weapon==Chapter3Weapons.Weapon.Knife?knifeFocus:rifleFocus;
-        if(CurrentStage!=Stage.Equipment||ChosenWeapon!=weapon||equipmentBusy||Flat(player.transform.position,target.position)>2)return false;
+        if(CurrentStage!=Stage.Equipment||ChosenWeapon!=weapon||equipmentBusy)return false;
+        if(!keyboardPickup&&Flat(player.transform.position,target.position)>2)return false;
         HasKnife=weapon==Chapter3Weapons.Weapon.Knife;HasRifle=weapon==Chapter3Weapons.Weapon.Rifle;equipmentBusy=true;
         (HasKnife?knifePickup:riflePickup).gameObject.SetActive(false);
         if(flow)
