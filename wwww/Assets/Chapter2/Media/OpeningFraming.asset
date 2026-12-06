@@ -28,9 +28,13 @@ MonoBehaviour:
     insetPixels: {x: 0, y: 12}
   - firstFrame: 358
     insetPixels: {x: 0, y: 0}
+  - firstFrame: 402
+    insetPixels: {x: 0, y: 0}
+    centeredCaptionWidth: 0.52
   - firstFrame: 459
     insetPixels: {x: 0, y: 0}
     keepBottomCaption: 1
+    centeredCaptionWidth: 0.59
   - firstFrame: 512
     insetPixels: {x: 0, y: 0}
     showWholeCard: 1

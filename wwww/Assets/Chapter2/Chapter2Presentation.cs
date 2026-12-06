@@ -116,7 +116,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     public void ConfigureVR(bool value, bool conversationOpen = false, bool trackedPose = true)
     {
         readyToAnchor = trackedPose;
-        bool anchor = readyToAnchor && (filmViewActive || choicePanel.activeSelf || conversationOpen);
+        bool anchor = readyToAnchor && !filmViewActive && (choicePanel.activeSelf || conversationOpen);
         if (value == inVR)
         {
             if (inVR && worldAnchored != anchor) PlaceVRCanvas(anchor);

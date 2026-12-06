@@ -362,6 +362,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 Mathf.Max(1, Mathf.RoundToInt(height * scale)), 0) { wrapMode = TextureWrapMode.Clamp };
             videoTexture.Create();
             video.targetTexture = videoTexture;
+            var viewport = ui.videoImage.GetComponent<Chapter2FilmViewport>();
+            if (!viewport) viewport = ui.videoImage.gameObject.AddComponent<Chapter2FilmViewport>();
+            viewport.Bind(player.view, video, openingFraming);
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
             ShowOpeningControls();
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd;

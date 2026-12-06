@@ -12,7 +12,6 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
     Canvas screen;
     VideoPlayer video;
     Chapter2OpeningFraming framing;
-    float clipAspect;
     bool placedInVR;
     public static Chapter2OpeningScreen Build(Chapter2Presentation ui, string title, string subtitle)
     {
@@ -52,9 +51,6 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
         video = player;
         var clip = video.clip;
         framing = layout && layout.clip == clip ? layout : null;
-        float pixelAspect = clip.pixelAspectRatioDenominator > 0
-            ? (float)clip.pixelAspectRatioNumerator / clip.pixelAspectRatioDenominator : 1f;
-        clipAspect = clip.width * pixelAspect / clip.height;
         Film.texture = video.targetTexture;
     }
 
@@ -68,25 +64,7 @@ public sealed class Chapter2OpeningScreen : MonoBehaviour
         if (canvasSize.x <= 0 || canvasSize.y <= 0) return;
 
         var shot = framing ? framing.ShotAt(video.frame) : default;
-        var inset = new Vector2((float)shot.insetPixels.x / video.clip.width,
-                                (float)shot.insetPixels.y / video.clip.height);
-        Vector2 sourceSize = Vector2.one - 2f * inset;
-        float pictureAspect = clipAspect * sourceSize.x / sourceSize.y;
-        float canvasAspect = canvasSize.x / canvasSize.y;
-        if (shot.showWholeCard)
-        {
-            // The card edges are solid. Clamp extends that same color around the full text.
-            sourceSize.x *= Mathf.Max(1f, canvasAspect / pictureAspect);
-            sourceSize.y *= Mathf.Max(1f, pictureAspect / canvasAspect);
-        }
-        else
-        {
-            sourceSize.x *= Mathf.Min(1f, canvasAspect / pictureAspect);
-            sourceSize.y *= Mathf.Min(1f, pictureAspect / canvasAspect);
-        }
-        Vector2 origin = (Vector2.one - sourceSize) * .5f;
-        if (shot.keepBottomCaption) origin.y = inset.y;
-        Film.uvRect = new Rect(origin, sourceSize);
+        Film.uvRect = shot.SourceRect(video.clip, canvasSize.x / canvasSize.y);
     }
     RectTransform Rect(Transform parent, string name, Vector2 min, Vector2 max)
     {
