@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.Audio;
 
@@ -6,7 +5,7 @@ using UnityEngine.Audio;
 [DisallowMultipleComponent, DefaultExecutionOrder(9400)]
 public sealed class Chapter3BackgroundMusic : MonoBehaviour
 {
-    public enum Cue { Village, Station, Refusal, TrailCombat, SchoolApproach, SchoolCalm, Briefing, MissionChoice, SchoolBattle, RescueChoice, RescueEscort, LeaveCompanion, SurvivorEnding, LossEnding, RollCall, Complete }
+    public enum Cue { Village, Station, Refusal, TrailCombat, SchoolApproach, SchoolCalm, Briefing, MissionChoice, SchoolBattle, RescueChoice, RescueEscort, LeaveCompanion, SurvivorEnding, LossEnding, RollCall, Complete, Quiet }
     [Header("掛有 Chapter3Flow 的物件；同物件可留空自動尋找")]
     public Chapter3Flow flow;
     [Header("背景音樂（留空則該段淡出，可共用同一首）")]
@@ -14,6 +13,9 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
     public AudioClip stationMusic, refusalMusic, trailCombatMusic, schoolApproachMusic, schoolCalmMusic;
     public AudioClip briefingMusic, missionChoiceMusic, schoolBattleMusic, rescueChoiceMusic;
     public AudioClip rescueEscortMusic, leaveCompanionMusic, survivorEndingMusic, lossEndingMusic, rollCallMusic;
+    [Header("結局曲首靜音長度（秒）")]
+    [Min(0)] public float lossStartSeconds;
+    [Min(0)] public float rollCallStartSeconds;
     [Header("音量與轉場")]
     [Range(0,1)] public float musicVolume=.3f;
     [Tooltip("有人說話時的音樂倍率；1 表示不降低音量。")]
@@ -23,8 +25,6 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
     [SerializeField] Cue currentMusicCue;
     public Cue CurrentMusicCue=>currentMusicCue;
     AudioSource music;
-    AudioClip requestedMusic;
-    Coroutine transition;
     Chapter3Ending ending;
     float envelope,duck=1;
     void Awake()
@@ -42,12 +42,7 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
     void LateUpdate()
     {
         if(!flow||!music)return;
-        currentMusicCue=SelectCue();AudioClip clip=ClipFor(currentMusicCue);
-        if(requestedMusic!=clip||(music.clip!=clip&&transition==null))
-        {
-            requestedMusic=clip;if(transition!=null)StopCoroutine(transition);
-            transition=StartCoroutine(ChangeMusic(clip));
-        }
+        UpdateTrack(SelectCue());
         bool speaking=flow.ui&&flow.ui.voice&&(flow.ui.voice.Speaking||flow.ui.voice.Busy);
         duck=Mathf.MoveTowards(duck,speaking?duckFactor:1,Time.unscaledDeltaTime*4);
         music.volume=musicVolume*envelope*duck;music.outputAudioMixerGroup=musicOutput;
@@ -57,29 +52,39 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
         if(flow.Region=="Station")
         {
             var stage=flow.station.CurrentStage;
-            return stage==Chapter3StationController.Stage.Refused||stage==Chapter3StationController.Stage.Ended?Cue.Refusal:Cue.Station;
+            if(flow.station.RefusalCommitted)return Cue.Refusal;
+            if(stage==Chapter3StationController.Stage.Departure||stage==Chapter3StationController.Stage.SchoolHandoff)return Cue.Station;
+            return Cue.Quiet;
         }
         if(flow.Region=="Combat")
         {
             if(flow.Approach&&flow.Approach.Active)return Cue.SchoolApproach;
-            return Cue.TrailCombat;
+            return flow.combat.CurrentStage==Chapter3Combat.Stage.Fighting?Cue.TrailCombat:Cue.Quiet;
         }
         if(flow.Region!="School"||!flow.school)return Cue.Village;
         if(!ending)ending=flow.school.GetComponent<Chapter3Ending>();
         if(ending&&ending.Active)
         {
             if(ending.CurrentStage==Chapter3Ending.Stage.Complete)return Cue.Complete;
-            if(ending.CurrentStage==Chapter3Ending.Stage.RollCall||ending.CurrentStage==Chapter3Ending.Stage.MonaClosing)return Cue.RollCall;
-            return ending.Result!=null&&ending.Result.pihuSurvived?Cue.SurvivorEnding:Cue.LossEnding;
+            if(ending.Result!=null&&ending.Result.pihuSurvived)
+                return ending.RollCallCompleted?Cue.RollCall:Cue.SurvivorEnding;
+            return ending.LossReported?Cue.LossEnding:Cue.Quiet;
         }
         var battle=flow.school.Battle;
         if(!battle)return Cue.SchoolCalm;
         var rescue=battle.Rescue;
         if(rescue&&rescue.Active)
         {
-            if(rescue.CurrentStage==Chapter3Rescue.Stage.Injury||rescue.CurrentStage==Chapter3Rescue.Stage.Choice)return Cue.RescueChoice;
-            if(rescue.Selected==Chapter3Rescue.Decision.Leave)return Cue.LeaveCompanion;
-            return Cue.RescueEscort;
+            switch(rescue.CurrentStage)
+            {
+                case Chapter3Rescue.Stage.Advancing:
+                case Chapter3Rescue.Stage.Injury:return Cue.RescueEscort;
+                case Chapter3Rescue.Stage.InjuryDialogue:
+                case Chapter3Rescue.Stage.Choice:return Cue.RescueChoice;
+                case Chapter3Rescue.Stage.Supporting:return rescue.CarryTransition?Cue.Quiet:Cue.RescueEscort;
+                case Chapter3Rescue.Stage.Leaving:return Cue.LeaveCompanion;
+                default:return Cue.Quiet;
+            }
         }
         switch(battle.CurrentStage)
         {
@@ -106,23 +111,39 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
             case Cue.RollCall:return rollCallMusic;default:return null;
         }
     }
-    IEnumerator ChangeMusic(AudioClip clip)
+    void UpdateTrack(Cue next)
     {
-        float duration=Mathf.Max(.01f,musicFadeSeconds*.5f),start=envelope;
-        for(float t=0;t<duration;t+=Time.unscaledDeltaTime){envelope=Mathf.Lerp(start,0,t/duration);yield return null;}
-        envelope=0;music.Stop();music.clip=clip;
-        if(clip)
+        bool patrol=next==Cue.TrailCombat;
+        bool startPatrol=patrol&&currentMusicCue!=next;
+        currentMusicCue=next;
+        AudioClip clip=ClipFor(next);
+        float step=musicFadeSeconds>0?Time.unscaledDeltaTime/(musicFadeSeconds*.5f):1;
+        if(startPatrol||clip!=music.clip)
         {
-            music.Play();
-            for(float t=0;t<duration;t+=Time.unscaledDeltaTime){envelope=t/duration;yield return null;}
-            envelope=1;
+            // The patrol excerpt starts on the frame control returns and contains its own fades.
+            if(!patrol&&music.isPlaying)
+            {
+                envelope=Mathf.MoveTowards(envelope,0,step);
+                if(envelope>0)return;
+            }
+            music.Stop();
+            music.clip=clip;
+            music.loop=!patrol;
+            envelope=patrol?1:0;
+            if(clip)
+            {
+                music.Play();
+                float startSeconds=next==Cue.RollCall?rollCallStartSeconds:next==Cue.LossEnding?lossStartSeconds:0;
+                if(startSeconds>0)
+                    music.timeSamples=Mathf.Clamp(Mathf.RoundToInt(startSeconds*clip.frequency),0,clip.samples-1);
+            }
         }
-        transition=null;
+        if(clip&&music.isPlaying)envelope=Mathf.MoveTowards(envelope,1,step);
     }
     public void SetMusicVolume(float value){musicVolume=Mathf.Clamp01(value);}
     void OnDisable()
     {
-        StopAllCoroutines();transition=null;requestedMusic=null;envelope=0;duck=1;
+        currentMusicCue=Cue.Quiet;envelope=0;duck=1;
         if(music){music.Stop();music.clip=null;music.volume=0;}
     }
     void OnDestroy(){if(music)Destroy(music.gameObject);}

@@ -146619,20 +146619,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   flow: {fileID: 0}
   villageMusic: {fileID: 8300000, guid: 6f5c535a93210d44b8daebed635634c4, type: 3}
-  stationMusic: {fileID: 8300000, guid: b9db4be9ac8846547a630d075b2fe965, type: 3}
+  stationMusic: {fileID: 8300000, guid: 85211b6e65ae70841b36947771bf1449, type: 3}
   refusalMusic: {fileID: 8300000, guid: b9ef10f5b501a0546988706b8341b72d, type: 3}
-  trailCombatMusic: {fileID: 8300000, guid: 37f98aec23dea6f4d83516014c6cc050, type: 3}
+  trailCombatMusic: {fileID: 8300000, guid: f79a3c293e7247fe8d4dc4ba68e7c21e, type: 3}
   schoolApproachMusic: {fileID: 8300000, guid: 8bc3ccdd6964b9042b9b87af3b0188f0, type: 3}
   schoolCalmMusic: {fileID: 8300000, guid: 8bc3ccdd6964b9042b9b87af3b0188f0, type: 3}
   briefingMusic: {fileID: 8300000, guid: b9db4be9ac8846547a630d075b2fe965, type: 3}
   missionChoiceMusic: {fileID: 8300000, guid: b9db4be9ac8846547a630d075b2fe965, type: 3}
   schoolBattleMusic: {fileID: 8300000, guid: 37f98aec23dea6f4d83516014c6cc050, type: 3}
-  rescueChoiceMusic: {fileID: 8300000, guid: b9ef10f5b501a0546988706b8341b72d, type: 3}
+  rescueChoiceMusic: {fileID: 0}
   rescueEscortMusic: {fileID: 8300000, guid: b9db4be9ac8846547a630d075b2fe965, type: 3}
-  leaveCompanionMusic: {fileID: 8300000, guid: 064cd12eefabf0942a32006a588d5f4b, type: 3}
-  survivorEndingMusic: {fileID: 8300000, guid: 064cd12eefabf0942a32006a588d5f4b, type: 3}
+  leaveCompanionMusic: {fileID: 0}
+  survivorEndingMusic: {fileID: 0}
   lossEndingMusic: {fileID: 8300000, guid: 064cd12eefabf0942a32006a588d5f4b, type: 3}
   rollCallMusic: {fileID: 8300000, guid: 6f5c535a93210d44b8daebed635634c4, type: 3}
+  lossStartSeconds: 1.35
+  rollCallStartSeconds: 4.03
   musicVolume: 0.3
   duckFactor: 0.3
   musicFadeSeconds: 1

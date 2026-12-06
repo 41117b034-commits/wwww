@@ -15,6 +15,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
     public bool PersistResult=true;
     public bool Saved {get;private set;}
     public bool DeathConfirmed {get;private set;}
+    public bool LossReported {get;private set;}
     public bool RollCallCompleted {get;private set;}
     Chapter3SchoolController school;
     Chapter3Rescue rescue;
@@ -45,7 +46,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         Result=Chapter3ResultStore.Build(owner.Battle.Selected,branch.Selected,
             owner.flow.CarriedWeapon??Chapter3Weapons.Weapon.Rifle,CentralNpcCount(owner));
         if(Result==null)return;
-        Saved=DeathConfirmed=RollCallCompleted=false;
+        Saved=DeathConfirmed=LossReported=RollCallCompleted=false;
         player.canMove=false;player.canLook=true;player.view.fieldOfView=60;
         school.flow.combat.weapons.Suspend();school.flow.combat.hud.SetActive(false);
         owner.Battle.Menu.Hide();ui.chat.SetActive(false);ui.ending.SetActive(false);ui.Say("",null);
@@ -93,6 +94,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
             yield return Walk(school.tado,tadoMotor,new[]{approach,P(-1,94),P(0,98),P(8,103),P(14.2f,105)},3.2f);
             StopTrackingTado();
             yield return Say(school.tado,"我找到比胡了。他已經死了。",4.8f);
+            LossReported=true;
             yield return Say(school.bawan,"……記住他。我們一起出發，卻沒能一起回來。",4.8f);
         }
         yield return CloseWithMona();
@@ -370,7 +372,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
     public void Suspend()
     {
         StopAllCoroutines();StopTrackingTado();CancelReceptionStaging();if(Conversation)Conversation.Cancel();ReturnMona();RestoreEndingLabels();
-        CurrentStage=Stage.Inactive;Saved=DeathConfirmed=RollCallCompleted=false;Result=null;
+        CurrentStage=Stage.Inactive;Saved=DeathConfirmed=LossReported=RollCallCompleted=false;Result=null;
         if(school)school.bawan.speaking=school.pihu.speaking=school.tado.speaking=false;
         if(ui){ui.chat.SetActive(false);ui.ending.SetActive(false);ui.fade.color=Color.clear;}
     }
