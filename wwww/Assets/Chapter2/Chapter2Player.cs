@@ -7,9 +7,9 @@ using CommonUsages = UnityEngine.XR.CommonUsages;
 // Metre-scale player shared by keyboard/mouse and tracked XR devices.
 public sealed class Chapter2Player : MonoBehaviour
 {
-    [Header("VR 視角高度（先用 0 測試原高度）")]
+    [Header("VR 額外高度（公尺，可直接輸入）")]
     [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
-    [Range(-.5f, .75f)] public float vrHeightOffset = 0f;
+    [Min(-.5f)] public float vrHeightOffset = 0f;
     [Header("VR 長按快捷鍵")]
     [Min(.3f)] public float nightSkipHoldSeconds = 1.2f;
     public Chapter2Exploration Exploration { get; set; }
@@ -101,6 +101,56 @@ public sealed class Chapter2Player : MonoBehaviour
         next += Vector3.ProjectOnPlane(position - view.transform.position, Vector3.up); next.y = groundY;
         RestoreGroundPosition(next);
     }
+    // Measure without writing transforms or changing rendering/tracking settings.
+    float diagnosticStarted, diagnosticFrameTotal, diagnosticLongestFrame;
+    int diagnosticFrames, diagnosticSlowFrames;
+    bool diagnosticDone, diagnosticHasSample, diagnosticPoseWritten;
+    Vector3 diagnosticRootStart, diagnosticHeadStart, diagnosticExpectedPosition;
+    Quaternion diagnosticExpectedRotation;
+    float diagnosticRootSpan, diagnosticHeadSpan, diagnosticLatePosition, diagnosticLateAngle;
+    void OnEnable()
+    {
+        diagnosticStarted = Time.realtimeSinceStartup;
+        diagnosticFrameTotal = diagnosticLongestFrame = 0;
+        diagnosticFrames = diagnosticSlowFrames = 0;
+        diagnosticDone = diagnosticHasSample = diagnosticPoseWritten = false;
+        diagnosticRootSpan = diagnosticHeadSpan = diagnosticLatePosition = diagnosticLateAngle = 0;
+    }
+    void RecordTrackingSample(Vector3 rawHead)
+    {
+        if (diagnosticDone) return;
+        if (!diagnosticHasSample)
+        {
+            diagnosticRootStart = transform.position;
+            diagnosticHeadStart = rawHead;
+            diagnosticHasSample = true;
+        }
+        diagnosticRootSpan = Mathf.Max(diagnosticRootSpan, Vector3.Distance(transform.position, diagnosticRootStart));
+        diagnosticHeadSpan = Mathf.Max(diagnosticHeadSpan, Vector3.Distance(rawHead, diagnosticHeadStart));
+        diagnosticExpectedPosition = view.transform.localPosition;
+        diagnosticExpectedRotation = view.transform.localRotation;
+        diagnosticPoseWritten = true;
+    }
+    void LateUpdate()
+    {
+        if (diagnosticDone || !IsVR || !view) return;
+        float dt = Time.unscaledDeltaTime;
+        diagnosticFrameTotal += dt; diagnosticFrames++;
+        diagnosticLongestFrame = Mathf.Max(diagnosticLongestFrame, dt);
+        if (dt > 1f / 45f) diagnosticSlowFrames++;
+        if (diagnosticHasSample)
+            diagnosticRootSpan = Mathf.Max(diagnosticRootSpan, Vector3.Distance(transform.position, diagnosticRootStart));
+        if (diagnosticPoseWritten)
+        {
+            diagnosticLatePosition = Mathf.Max(diagnosticLatePosition, Vector3.Distance(view.transform.localPosition, diagnosticExpectedPosition));
+            diagnosticLateAngle = Mathf.Max(diagnosticLateAngle, Quaternion.Angle(view.transform.localRotation, diagnosticExpectedRotation));
+        }
+        diagnosticPoseWritten = false;
+        if (Time.realtimeSinceStartup - diagnosticStarted < 10f || diagnosticFrames < 30) return;
+        diagnosticDone = true;
+        float fps = diagnosticFrames / Mathf.Max(.001f, diagnosticFrameTotal);
+        Debug.Log($"[Chapter2 VR Report] FPS(avg)={fps:F1}; longestFrame={diagnosticLongestFrame * 1000:F1}ms; framesOver22ms={diagnosticSlowFrames}/{diagnosticFrames}; rootTravel={diagnosticRootSpan * 100:F2}cm; rawHeadTravel={diagnosticHeadSpan * 100:F2}cm; cameraChangeAfterPlayerUpdate={diagnosticLatePosition * 100:F2}cm/{diagnosticLateAngle:F2}deg; canMove={canMove}; boundaryRecoveries={(worldBoundary ? worldBoundary.Recoveries : 0)}. These are measurements, not a diagnosis.", this);
+    }
     void OnDisable()
     {
         buttonState.Reset(); buttonFrame = -1;
@@ -143,10 +193,12 @@ public sealed class Chapter2Player : MonoBehaviour
     {
         UnityEngine.XR.InputDevices.GetDevicesAtXRNode(XRNode.Head, devices);
         IsVR = devices.Count > 0 && devices[0].isValid;
+        diagnosticPoseWritten = false;
         if (IsVR)
         {
             if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) view.transform.localPosition = p + Vector3.up * (0.05f + vrHeightOffset);
             if (devices[0].TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) view.transform.localRotation = q;
+            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 diagnosticHead)) RecordTrackingSample(diagnosticHead);
         }
         SampleVRButtons();
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
