@@ -167,6 +167,14 @@ public sealed class Chapter3Presentation : MonoBehaviour
         body = Label(panel, "", font, 30, new Vector2(.035f,.08f), new Vector2(.965f,.67f));
         return panel;
     }
+    internal GameObject CreateRifleReloadPrompt(Transform combatHud)
+    {
+        var panel = Panel(combatHud, "步槍換彈提示", new Vector2(.41f, .57f), new Vector2(.59f, .64f), new Color(.025f, .04f, .035f, .9f));
+        panel.GetComponent<Image>().raycastTarget = false;
+        var label = Label(panel, "按右手 B 換子彈", hint.font, 34, Vector2.zero, Vector2.one);
+        label.alignment = TextAnchor.MiddleCenter;
+        return panel.gameObject;
+    }
     static RectTransform Panel(Transform parent,string name,Vector2 min,Vector2 max,Color color)
     {
         var g = new GameObject(name,typeof(RectTransform),typeof(Image)); var r = (RectTransform)g.transform;

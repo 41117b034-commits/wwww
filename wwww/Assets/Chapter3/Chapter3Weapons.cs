@@ -16,6 +16,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public AudioClip reloadClip;
     [Range(0f, 1f)] public float reloadVolume = .7f;
     AudioSource reloadAudioSource;
+    GameObject vrReloadPrompt;
     public Weapon Selected { get; private set; } = Weapon.Rifle;
     public bool Loaded { get; private set; } = true;
     public bool Reloading { get; private set; }
@@ -111,7 +112,11 @@ public sealed class Chapter3Weapons : MonoBehaviour
     // skipped across the entire buffer window. All interruption paths cancel it.
     void ClearInputBuffer() { queuedAttack = false; queuedReload = false; }
     void OnApplicationFocus(bool focus) { if (!focus) ClearInputBuffer(); }
-    void OnDisable() { ClearInputBuffer(); StopReloadAudio(); }
+    void OnDisable()
+    {
+        ClearInputBuffer(); StopReloadAudio();
+        if (vrReloadPrompt) vrReloadPrompt.SetActive(false);
+    }
     void PlayReloadAudio()
     {
         if (!reloadClip) return;
@@ -143,7 +148,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     {
         if (!Ready) { NoticeNotReady(); return false; }
         if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash()); return true; }
-        if (!Loaded) { Notice(Reserve > 0 ? $"空膛，{ReloadHint}。" : $"彈藥用盡，到身後木箱{SupplyHint}。"); busyUntil = Time.time + .25f; return false; }
+        if (!Loaded) { Notice(Reserve > 0 ? ReloadFeedback("空膛") : $"彈藥用盡，到身後木箱{SupplyHint}。"); busyUntil = Time.time + .25f; return false; }
         var camera = combat.player.view;
         // Bone-following hit zones and moved cover must be in the same physics
         // pose as the most recently rendered frame, even between fixed steps.
@@ -153,12 +158,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
         // Protected people still block the bullet and take no player damage;
         // they no longer silently cancel the weapon before its firing effects.
         Loaded = false; Shots++; firedAt = Time.time; busyUntil = Time.time + .48f;
-        Notice($"已射出一發，{ReloadHint}。");
+        Notice(ReloadFeedback("已射出一發"));
         if (audioSource && shotClip) audioSource.PlayOneShot(shotClip, .65f);
         if (traced && hit.collider.GetComponentInParent<Chapter3CompanionReaction>())
         {
             hit.collider.GetComponentInParent<Chapter3CompanionReaction>().WarnAgainstAttack();
-            Notice($"同伴擋住射線，未擊中警察。移開準星，{ReloadHint}。", 3); return true;
+            Notice(ReloadFeedback("同伴擋住射線，未擊中警察。移開準星"), 3); return true;
         }
         // The authored support teachers retain their crowd/bystander identity.
         // Resolve that specific encounter before the general crowd protection.
@@ -170,7 +175,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             { Notice(teacherDown ? "命中，交戰教師倒下" : "命中交戰教師"); return true; }
         }
         if (traced && hit.collider.GetComponentInParent<Chapter3Bystander>())
-        { Notice($"人群擋住射線，未擊中警察。移開準星，{ReloadHint}。", 3); return true; }
+        { Notice(ReloadFeedback("人群擋住射線，未擊中警察。移開準星"), 3); return true; }
         if (traced)
         {
             var enemy = hit.collider.GetComponentInParent<Chapter3Enemy>();
@@ -253,11 +258,11 @@ public sealed class Chapter3Weapons : MonoBehaviour
         StopReloadAudio(); Reloading = false; ReloadProgress = 0; if (bolt) bolt.localPosition = boltHome;
     }
     public bool Refill()
-    { if (!combat.Fighting || Selected != Weapon.Rifle || Reloading || Reserve >= 8) return false; Reserve = 8; Notice($"取得備用彈藥，{ReloadHint}。"); return true; }
-    string ReloadHint => combat.player.IsVR ? "按右手 B 裝填" : "裝填";
+    { if (!combat.Fighting || Selected != Weapon.Rifle || Reloading || Reserve >= 8) return false; Reserve = 8; Notice(ReloadFeedback("取得備用彈藥")); return true; }
+    string ReloadFeedback(string message) => message + (combat.player.IsVR ? "。" : "，裝填。");
     string SupplyHint => combat.player.IsVR ? "按右手扳機補給" : "補給";
     public string Controls => combat.player.IsVR
-        ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "右手 A 射擊 · 按住左手 X 瞄準 · 右手 B 裝填")
+        ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "右手 A 射擊 · 按住左手 X 瞄準")
         : (Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶");
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }
     void LateUpdate() { Present(); }
@@ -265,6 +270,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public void Present()
     {
         if (!combat || !gameObject.activeInHierarchy) return;
+        bool showReloadPrompt = combat.player.IsVR && Selected == Weapon.Rifle && !Loaded && Reserve > 0 &&
+            combat.Fighting && (Reloading || !combat.SchoolEncounter || !combat.SchoolEncounter.RetreatInputActive);
+        if (showReloadPrompt && !vrReloadPrompt)
+            vrReloadPrompt = combat.ui.CreateRifleReloadPrompt(combat.hud.transform);
+        if (vrReloadPrompt && vrReloadPrompt.activeSelf != showReloadPrompt)
+            vrReloadPrompt.SetActive(showReloadPrompt);
         if (Time.time > feedbackUntil) Feedback = "";
         float aimTarget = Aiming ? 1 : 0; aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, Time.deltaTime * 6);
         if (combat.Fighting && !combat.player.IsVR) combat.player.view.fieldOfView = Mathf.Lerp(60, 43, aimWeight);

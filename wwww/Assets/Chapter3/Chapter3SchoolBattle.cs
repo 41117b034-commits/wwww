@@ -208,7 +208,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(supply&&!RetreatInputActive)
         {
             if(player.ActionPressed)combat.weapons.Refill();
-            ui.hint.text=player.IsVR?"右手扳機補充備彈 · 右手 B 裝填":"在箱子旁補充備彈";
+            ui.hint.text=player.IsVR?"右手扳機補充備彈":"在箱子旁補充備彈";
         }
         UpdateActionPrompt(supply);
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
