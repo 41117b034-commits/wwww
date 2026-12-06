@@ -171,6 +171,15 @@ public sealed class Chapter2Player : MonoBehaviour
     public bool canMove;
     public bool canLook = true;
     public float speed = 2.6f;
+    [Header("VR ∑n±Ï√≠©w")]
+    [Range(.05f, .5f)] public float moveDeadzone = .2f;
+    public static Vector2 FilterMoveAxis(Vector2 axis, float deadzone)
+    {
+        float magnitude = Mathf.Clamp01(axis.magnitude);
+        deadzone = Mathf.Clamp(deadzone, .05f, .5f);
+        if (magnitude <= deadzone) return Vector2.zero;
+        return axis.normalized * ((magnitude - deadzone) / (1f - deadzone));
+    }
     public Chapter2RouteGuide routeGuide;
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
@@ -230,12 +239,19 @@ public sealed class Chapter2Player : MonoBehaviour
             var k = Keyboard.current;
             move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
         }
-        if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) move += axis;
+        if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) move += FilterMoveAxis(axis, moveDeadzone);
         if (IsVR && right.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 turn) && Mathf.Abs(turn.x) > 0.75f && Time.unscaledTime > nextSnap)
         { transform.Rotate(0, Mathf.Sign(turn.x) * 30, 0); nextSnap = Time.unscaledTime + 0.35f; }
         Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
         Vector3 velocity = (forward * move.y + Vector3.Cross(Vector3.up, forward) * move.x);
         velocity = Vector3.ClampMagnitude(velocity, 1) * speed;
+        // Neutral input on solid ground must not repeatedly push the capsule.
+        // Gravity remains active while airborne.
+        if (motor.isGrounded && move.sqrMagnitude < .000001f)
+        {
+            gravity = 0;
+            return;
+        }
         gravity = motor.isGrounded ? -1 : Mathf.Max(-15, gravity - 15 * Time.deltaTime);
         velocity.y = gravity; Move(velocity * Time.deltaTime);
     }
@@ -249,9 +265,11 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     public void RestoreGroundPosition(Vector3 position)
     {
-        if (motor) motor.enabled = false;
+        if ((position - transform.position).sqrMagnitude < .000001f) return;
+        bool wasEnabled = motor && motor.enabled;
+        if (wasEnabled) motor.enabled = false;
         transform.position = position; gravity = 0;
-        if (motor) motor.enabled = true;
+        if (wasEnabled) motor.enabled = true;
     }
     public void Warp(Vector3 position, Vector3 lookAt)
     {

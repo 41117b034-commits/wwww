@@ -13,10 +13,17 @@ public sealed class Chapter2WorldBoundary : MonoBehaviour
     CharacterController motor;
     Vector3 lastSafe;
     bool hasSafe;
+    float unsupportedSince = -1;
+    const float EdgeTolerance = .05f;
+    const float UnsupportedGrace = .2f;
+    bool OutsideRecoveryMargin(Vector3 point) =>
+        point.x < SafeBounds.min.x - EdgeTolerance || point.x > SafeBounds.max.x + EdgeTolerance ||
+        point.z < SafeBounds.min.z - EdgeTolerance || point.z > SafeBounds.max.z + EdgeTolerance;
 
     public void Initialize(Chapter2Player owner)
     {
         player = owner; motor = owner.GetComponent<CharacterController>();
+        hasSafe = false; unsupportedSince = -1;
         foreach (var root in gameObject.scene.GetRootGameObjects())
             if (root.name == "Forest ground") { ground = root.GetComponent<Collider>(); break; }
         if (!ground) { enabled = false; return; }
@@ -69,17 +76,26 @@ public sealed class Chapter2WorldBoundary : MonoBehaviour
     }
     void LateUpdate()
     {
-        if (!ground || !player || !player.canMove) return;
+        if (!ground || !player || !player.canMove) { unsupportedSince = -1; return; }
         var p = player.transform.position;
         bool supported = GroundHeight(p, out float y);
-        if (!Inside(p) || !supported || p.y < y - .8f)
+        if (supported) unsupportedSince = -1;
+        else if (unsupportedSince < 0) unsupportedSince = Time.unscaledTime;
+        bool missingGround = !supported && Time.unscaledTime - unsupportedSince >= UnsupportedGrace;
+        bool fallen = supported && p.y < y - .8f;
+        // Movement still enforces exact bounds; recovery tolerates tiny errors.
+        if (OutsideRecoveryMargin(p) || missingGround || fallen)
         {
             // Recovery also handles old/out-of-map positions without changing the view direction.
             var safe = Clamp(p);
             if (GroundHeight(safe, out float safeY)) safe.y = safeY + .08f;
             else if (hasSafe) safe = lastSafe;
             else return;
-            player.RestoreGroundPosition(safe); Recoveries++;
+            if ((safe - p).sqrMagnitude > .000001f)
+            {
+                player.RestoreGroundPosition(safe); Recoveries++;
+            }
+            unsupportedSince = -1;
         }
         RememberSafe();
     }
