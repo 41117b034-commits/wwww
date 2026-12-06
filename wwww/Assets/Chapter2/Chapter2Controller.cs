@@ -106,7 +106,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         text.text = OpeningSkipHint;
     }
 
-    float chopStarted, nextCut, raisedFor;
+    float chopStarted, nextCut;
+    float handRaisedSince = -1f;
     Coroutine flow;
     readonly string[] introLines = {
         "警察要求族人集合，宣讀新的伐木與搬運規定。",
@@ -157,18 +158,18 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             if (player.LeftPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.One)) SelectA();
             else if (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.Two)) SelectB();
         }
-        if (CurrentStage == Stage.Vote)
+        if (CurrentStage == Stage.Vote && readyToChoose)
         {
-            if (player.PrimaryPressed) SelectA();
-            else if (player.SecondaryPressed) SelectB();
-            raisedFor = player.HandRaised ? raisedFor + Time.deltaTime : 0;
-            if (readyToChoose && raisedFor > 0.85f) SelectA();
+            if (player.LeftPrimaryPressed || (!player.IsVR && Chapter2Player.Key(Chapter2Player.KeyControlName.X))) Choose(1);
+            else if (!player.HandRaised) handRaisedSince = -1f;
+            else if (handRaisedSince < 0f) handRaisedSince = Time.unscaledTime;
+            else if (Time.unscaledTime - handRaisedSince >= .85f) Choose(0);
         }
         if (CurrentStage == Stage.Chopping && canChop) UpdateChopping();
         if (CurrentStage == Stage.Complete && player.ActionPressed) ReturnToMenu();
     }
-    public void SelectA() { Choose(0); }
-    public void SelectB() { Choose(1); }
+    public void SelectA() { if (CurrentStage != Stage.Vote || !player.IsVR) Choose(0); }
+    public void SelectB() { if (CurrentStage != Stage.Vote) Choose(1); }
     public bool TryGetChopContact(out RaycastHit contact)
     {
         contact = default;
@@ -277,8 +278,10 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return new WaitForSeconds(3);
         yield return CouncilScript();
         yield return FrameCouncilOverview();
-        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = player.IsVR ? "左手 X 或舉起右手支持　｜　右手 A 拒絕" : "";
-        ui.Choices("你願意跟隨莫那·魯道嗎？", "左手 X　同意，跟隨起義", "右手 A　拒絕，我想活下去"); readyToChoose = true;
+        SetStage(Stage.Vote); ui.objective.text = "表達你的立場"; ui.hint.text = "";
+        handRaisedSince = -1f;
+        ui.ShowCouncilVote();
+        readyToChoose = true;
         while (MeetingDecision < 0) yield return null;
         SetStage(Stage.Ending); ui.hint.text = "";
         if (MeetingDecision == 0) yield return CouncilAgreement();

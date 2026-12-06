@@ -13,7 +13,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     public RawImage videoImage;
     public Image fade, meter, cursor;
     public RectTransform safeZone;
-    bool inVR;
+    bool inVR, showingCouncilVote;
     RectTransform statusArea;
     Transform desktopParent;
     int desktopSibling;
@@ -165,6 +165,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
         }
         status.offsetMin = status.offsetMax = Vector2.zero;
         cursor.transform.parent.gameObject.SetActive(!inVR);
+        if (showingCouncilVote) ShowCouncilVote();
     }
     void PlaceVRCanvas(bool anchor)
     {
@@ -197,7 +198,22 @@ public sealed class Chapter2Presentation : MonoBehaviour
         choicePanel.SetActive(true);
         if (inVR && readyToAnchor && !worldAnchored) PlaceVRCanvas(true);
     }
-    public void HideChoices() { choicePanel.SetActive(false); }
+    public void ShowCouncilVote()
+    {
+        showingCouncilVote = true;
+        Choices("你願意跟隨莫那·魯道嗎？", inVR ? "舉起右手　同意起義" : "舉手同意起義",
+            inVR ? "按左手 X　拒絕起義" : "按鍵盤 X　拒絕起義");
+        // In a headset the two labels are instructions. A desktop click represents raising a hand.
+        buttonA.enabled = !inVR;
+        buttonB.enabled = false;
+    }
+    public void HideChoices()
+    {
+        choicePanel.SetActive(false);
+        if (!showingCouncilVote) return;
+        showingCouncilVote = false;
+        buttonA.enabled = buttonB.enabled = true;
+    }
     public void SetMeter(float phase,int hits)
     {
         int progress=Mathf.Clamp(hits*20,0,100);

@@ -2584,6 +2584,14 @@
       "variants": []
     },
     {
+      "chinese": "現在開始你可以自由探索，了解這裡的環境。",
+      "source": "Chapter2:Chapter2Controller.Performance.cs",
+      "resource": "ChineseVoice/Audio/f738e295ebc3fd1b3582_m",
+      "femaleResource": "",
+      "provider": "Neural Mandarin; mature four-character delivery v1",
+      "variants": []
+    },
+    {
       "chinese": "沿著這條小徑，跟我來。不要離隊太遠。",
       "source": "Chapter2:Chapter2AudioManager.cs",
       "resource": "ChineseVoice/Audio/4192c2eb72b65d2402da_m",

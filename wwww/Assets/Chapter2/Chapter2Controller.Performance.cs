@@ -63,7 +63,7 @@ public sealed partial class Chapter2Controller
         yield return CameraShot(player.view.transform.position, guide.transform.position + Vector3.up * .9f, .65f);
         CameraBeat = "introduction";
         yield return Say(guide, "族人", "前面就是西仔希克。這片森林，守護著我們的生活。", 6);
-        yield return Say(guide, "族人", "現在開始你可以自由探索，了解這裡的環境", 5);
+        yield return Say(guide, "族人", "現在開始你可以自由探索，了解這裡的環境。", 5);
         ui.Line("", "");
         player.Warp(player.transform.position, guide.transform.position);
         player.canMove = true; player.canLook = true;

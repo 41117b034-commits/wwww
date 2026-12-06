@@ -186,7 +186,7 @@ public sealed class Chapter2Player : MonoBehaviour
         RestoreDesktopView();
         if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
         buttonState.Reset(); buttonFrame = -1;
-        PrimaryPressed = SecondaryPressed = ActionPressed = HandRaised = false;
+        PrimaryPressed = SecondaryPressed = ActionPressed = false;
     }
 
     public Camera view;
@@ -199,7 +199,19 @@ public sealed class Chapter2Player : MonoBehaviour
     public bool PrimaryPressed { get; private set; }
     public bool SecondaryPressed { get; private set; }
     public bool ActionPressed { get; private set; }
-    public bool HandRaised { get; private set; }
+    public bool HandRaised => IsVR
+        && TryGetTrackedPosition(head, out Vector3 headPosition)
+        && TryGetTrackedPosition(UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand), out Vector3 handPosition)
+        && handPosition.y > headPosition.y + .15f;
+
+    static bool TryGetTrackedPosition(UnityEngine.XR.InputDevice device, out Vector3 position)
+    {
+        position = default;
+        if (!device.isValid || (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked)) return false;
+        if (device.TryGetFeatureValue(CommonUsages.trackingState, out var state) && (state & InputTrackingState.Position) == 0) return false;
+        return device.TryGetFeatureValue(CommonUsages.devicePosition, out position);
+    }
+
     CharacterController motor;
     float pitch, gravity, nextSnap;
     bool previousTrigger, previousPrimary, previousSecondary;
@@ -260,9 +272,16 @@ public sealed class Chapter2Player : MonoBehaviour
     {
         var b = Keyboard.current;
         if (b == null) return false;
-        switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
+        switch (k)
+        {
+            case KeyControlName.One: return b.digit1Key.wasPressedThisFrame;
+            case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame;
+            case KeyControlName.E: return b.eKey.wasPressedThisFrame;
+            case KeyControlName.X: return b.xKey.wasPressedThisFrame;
+            default: return b.spaceKey.wasPressedThisFrame;
+        }
     }
-    public enum KeyControlName { One, Two, E, Space }
+    public enum KeyControlName { One, Two, E, Space, X }
     void Awake()
     {
         motor = GetComponent<CharacterController>();
@@ -287,7 +306,6 @@ public sealed class Chapter2Player : MonoBehaviour
         SecondaryPressed = Key(KeyControlName.Two) || Buttons.APressed;
         ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
         previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
-        HandRaised = IsVR && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y + vrHeightOffset > view.transform.localPosition.y + 0.1f;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)
         {
