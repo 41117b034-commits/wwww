@@ -59,6 +59,9 @@ public sealed class Chapter4SceneController : MonoBehaviour
         Retreat.Initialize(this);
         RearGuard = gameObject.AddComponent<Chapter4RearGuard>();
         RearGuard.Initialize(this);
+        var music = new GameObject("第四章背景配樂");
+        music.transform.SetParent(transform, false);
+        music.AddComponent<Chapter4Music>().Initialize(this);
     }
 
     void Update()

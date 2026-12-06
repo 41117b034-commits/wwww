@@ -84,7 +84,7 @@ public sealed class Chapter4Contact : MonoBehaviour
             }
         }
         bool canCall = !Responded && opportunity > 0;
-        chapter.presentation.SetContactStatus(chapter.player.IsVR ? "<color=#FFD474>左扳機</color>　呼喊歐冰" : "<color=#FFD474>F</color>　呼喊歐冰", canCall);
+        chapter.presentation.SetContactStatus(chapter.player.IsVR ? "<color=#FFD474>左手 Y</color>　呼喊歐冰" : "<color=#FFD474>Y</color>　呼喊歐冰", canCall);
     }
 
     public void NotifySignal(int leg)

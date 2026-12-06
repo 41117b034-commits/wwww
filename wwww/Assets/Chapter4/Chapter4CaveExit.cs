@@ -26,6 +26,7 @@ public sealed class Chapter4CaveExit
     Vector3 liftFrom;
 
     public bool Open { get; private set; }
+    public bool FallInProgress => fall.Started && !fall.Settled;
     public bool Carrying => carried >= 0;
     public Transform HeldStone => Carrying ? loose[carried] : null;
     public float BlockedAt { get; }

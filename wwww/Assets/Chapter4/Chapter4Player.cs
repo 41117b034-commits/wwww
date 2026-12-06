@@ -54,7 +54,7 @@ public sealed class Chapter4Player : MonoBehaviour
     CharacterController motor;
     Vector3 desktopEyePosition;
     float pitch, verticalSpeed, nextSnapTime, collapseWeight, braceWeight;
-    bool focused = true, previousMenu, previousTrigger, previousLeftTrigger;
+    bool focused = true, previousMenu, previousTrigger;
     int ignoreLookThroughFrame;
     UnityEngine.XR.InputDevice head;
     XRInputSubsystem trackingSubsystem;
@@ -152,7 +152,6 @@ public sealed class Chapter4Player : MonoBehaviour
         left.TryGetFeatureValue(XRUsages.menuButton, out bool leftMenu);
         right.TryGetFeatureValue(XRUsages.menuButton, out bool rightMenu);
         right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger);
-        left.TryGetFeatureValue(XRUsages.triggerButton, out bool leftTrigger);
         bool menu = leftMenu || rightMenu;
         MenuPressed = focused && (Keyboard.current?.escapeKey.wasPressedThisFrame == true || (menu && !previousMenu));
         SubmitPressed = focused && trigger && !previousTrigger;
@@ -165,8 +164,8 @@ public sealed class Chapter4Player : MonoBehaviour
             (keyboard.bKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame));
         AimHeld = focused && canMove && !IsVR && Mouse.current?.rightButton.isPressed == true;
         RetryPressed = focused && Keyboard.current?.rKey.wasPressedThisFrame == true;
-        ContactPressed = focused && (Keyboard.current?.fKey.wasPressedThisFrame == true || leftTrigger && !previousLeftTrigger);
-        previousLeftTrigger = leftTrigger;
+        ContactPressed = canMove && (IsVR ? Buttons.YPressed : focused &&
+            (Gamepad.current?.buttonNorth.wasPressedThisFrame == true || keyboard?.yKey.wasPressedThisFrame == true));
         previousMenu = menu;
         previousTrigger = trigger;
         if (!focused || !view) return;
