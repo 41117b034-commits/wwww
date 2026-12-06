@@ -31,65 +31,119 @@ public sealed class Chapter2Axe : MonoBehaviour
         visuals = GetComponent<Chapter2AxeVisuals>();
         if (addImprovedVisuals && !visuals) visuals = gameObject.AddComponent<Chapter2AxeVisuals>();
     }
-    // Read the virtual tip in tracking space, before locomotion or snap turns.
+    struct HandSample
+    {
+        public Vector3 grip, tip, head;
+        public float time;
+    }
+
     struct HandStroke
     {
-        Vector3 lastTip, lastRelative, travel;
-        float lastTime, returnDistance;
-        bool sampled, returning;
-        int strokeAxis;
-        public float Travel => Mathf.Max(travel.x, Mathf.Max(travel.y, travel.z));
+        const float MinTipTravel = .22f, MinGripTravel = .08f, MinInwardTravel = .06f, ReturnTravel = .16f;
+        HandSample last, start;
+        Vector3 impactTip, impactHead, returnAxis, outward;
+        float lastMotionTime;
+        int movingSamples;
+        bool sampled, waitingForReturn;
+        public float Travel => movingSamples > 0 ? Vector3.Distance(last.tip, start.tip) : 0f;
 
-        public bool Sample(Pose pose, Vector3 head, bool left, float now)
+        // Use motion present both in tracking space and relative to the head.
+        static float IndependentTravelAlong(Vector3 movement, Vector3 headMovement, Vector3 direction)
         {
-            Vector3 tip = pose.position - pose.rotation * GripRotation * GripFromTip;
-            Vector3 relative = tip - head;
-            Vector3 step = tip - lastTip, relativeStep = relative - lastRelative;
-            float dt = now - lastTime;
-            bool gap = !sampled || dt <= 0 || dt > .45f || step.sqrMagnitude > .65f * .65f;
-            sampled = true; lastTip = tip; lastRelative = relative; lastTime = now;
-            if (gap) { travel = Vector3.zero; returning = false; return false; }
+            return Mathf.Min(Vector3.Dot(movement, direction), Vector3.Dot(movement - headMovement, direction));
+        }
+        static float IndependentTravel(Vector3 movement, Vector3 headMovement)
+        {
+            float length = movement.magnitude;
+            return length < .00001f ? 0f : IndependentTravelAlong(movement, headMovement, movement / length);
+        }
 
-            // Count the part the hand moved independently of the head.
-            for (int i = 0; i < 3; i++)
+        public bool Sample(HandSample current, Transform origin, Collider trunk, out RaycastHit contact, out float impactTime)
+        {
+            contact = default; impactTime = 0f;
+            HandSample previous = last;
+            last = current;
+            float dt = current.time - previous.time;
+            Vector3 step = current.tip - previous.tip, headStep = current.head - previous.head;
+            if (!sampled || dt <= 0f || dt > .15f || step.magnitude > .07f + 5.5f * dt ||
+                headStep.magnitude > .06f + 3f * dt || Vector3.Distance(current.grip, previous.grip) > .05f + 4f * dt)
             {
-                float d = step[i], r = relativeStep[i];
-                step[i] = d * r > 0 ? Mathf.Sign(d) * Mathf.Min(Mathf.Abs(d), Mathf.Abs(r)) : 0;
-            }
-            step.x *= left ? 1 : -1;
-            step.y = -step.y;
-            if (returning)
-            {
-                returnDistance = Mathf.Max(0, returnDistance - step[strokeAxis]);
-                if (returnDistance >= .09f) returning = false;
+                sampled = true; movingSamples = 0; waitingForReturn = false;
                 return false;
             }
-            for (int i = 0; i < 3; i++)
+            if (waitingForReturn)
             {
-                float distance = step[i];
-                if (distance >= 0 && distance < .18f * dt) distance = -.22f * dt;
-                travel[i] = Mathf.Max(0, travel[i] + distance);
+                Vector3 away = current.tip - impactTip;
+                Vector3 headMovement = current.head - impactHead;
+                if (IndependentTravelAlong(away, headMovement, returnAxis) >= ReturnTravel ||
+                    IndependentTravelAlong(away, headMovement, outward) >= ReturnTravel)
+                    waitingForReturn = false;
+                return false;
             }
-            if (Travel < .15f) return false;
-            // A return along the stroke axis re-arms this hand for the next swing.
-            strokeAxis = travel.x >= travel.y && travel.x >= travel.z ? 0 : (travel.y >= travel.z ? 1 : 2);
-            travel = Vector3.zero; returning = true; returnDistance = 0;
+            float advance = IndependentTravel(step, headStep);
+            if (advance < .18f * dt)
+            {
+                if (current.time - lastMotionTime > .09f) movingSamples = 0;
+                return false;
+            }
+            Vector3 path = previous.tip - start.tip;
+            if (movingSamples == 0 || current.time - lastMotionTime > .09f || current.time - start.time > .50f ||
+                Vector3.Dot(step, path) < -.2f * step.magnitude * path.magnitude)
+            { start = previous; movingSamples = 0; }
+            lastMotionTime = current.time;
+            movingSamples++;
+            if (!trunk || movingSamples < 3 || advance < .45f * dt) return false;
+
+            // Transform both ends with the same origin. Locomotion or a snap turn
+            // cannot sweep a stationary controller through the tree.
+            Vector3 from = origin.TransformPoint(previous.tip);
+            Vector3 sweep = origin.TransformVector(step);
+            float length = sweep.magnitude;
+            if (length <= .00001f || !trunk.Raycast(new Ray(from, sweep / length), out var hit, length)) return false;
+            Vector3 inward = -origin.InverseTransformDirection(hit.normal);
+            if (IndependentTravelAlong(step, headStep, inward) < .18f * dt) return false;
+            float fraction = Mathf.Clamp01(hit.distance / length);
+            Vector3 tip = previous.tip + fraction * step;
+            Vector3 grip = Vector3.Lerp(previous.grip, current.grip, fraction);
+            Vector3 head = previous.head + fraction * headStep;
+            float elapsed = previous.time + dt * fraction - start.time;
+            if (elapsed < .06f || IndependentTravel(tip - start.tip, head - start.head) < MinTipTravel ||
+                IndependentTravel(grip - start.grip, head - start.head) < MinGripTravel ||
+                IndependentTravelAlong(tip - start.tip, head - start.head, inward) < MinInwardTravel) return false;
+
+            contact = hit;
+            impactTime = Time.time - (1f - fraction) * Time.deltaTime;
+            impactTip = tip; impactHead = head;
+            returnAxis = (start.tip - tip).normalized;
+            outward = -inward;
+            waitingForReturn = true; movingSamples = 0;
             return true;
         }
     }
-    public bool TrackHands(Chapter2Player player)
+
+    HandSample Hand(Pose pose, Vector3 head, float now) => new HandSample
     {
+        grip = pose.position, head = head, time = now,
+        tip = pose.position - pose.rotation * GripRotation * Vector3.Scale(GripFromTip, transform.localScale)
+    };
+
+    public bool TrackHands(Chapter2Player player, Collider trunk, out RaycastHit contact, out float impactTime)
+    {
+        contact = default; impactTime = 0f;
         float now = Time.unscaledTime;
-        Vector3 head = player.view.transform.localPosition;
+        if (!player.TryGetTrackedHeadPosition(out var head)) { leftStroke = rightStroke = default; return false; }
         bool left = player.TryGetHandPose(XRNode.LeftHand, out Pose l);
         bool right = player.TryGetHandPose(XRNode.RightHand, out Pose r);
         if (!left) leftStroke = default;
         if (!right) rightStroke = default;
         if (!left && !right) return false;
-        bool hitLeft = left && leftStroke.Sample(l, head, true, now);
-        bool hitRight = right && rightStroke.Sample(r, head, false, now);
+        RaycastHit leftContact = default, rightContact = default;
+        float leftTime = 0f, rightTime = 0f;
+        bool hitLeft = left && leftStroke.Sample(Hand(l, head, now), player.transform, trunk, out leftContact, out leftTime);
+        bool hitRight = right && rightStroke.Sample(Hand(r, head, now), player.transform, trunk, out rightContact, out rightTime);
         if (!right || !left) heldLeft = left;
         else if (hitLeft != hitRight) heldLeft = hitLeft;
+        else if (hitLeft && leftTime != rightTime) heldLeft = leftTime < rightTime;
         else if (Mathf.Abs(leftStroke.Travel - rightStroke.Travel) > .04f) heldLeft = leftStroke.Travel > rightStroke.Travel;
 
         Pose hand = heldLeft ? l : r;
@@ -98,15 +152,19 @@ public sealed class Chapter2Axe : MonoBehaviour
         transform.SetLocalPositionAndRotation(hand.position - rotation * Vector3.Scale(localGrip, transform.localScale), rotation);
         if (visuals) visuals.SetHeldLeft(heldLeft);
         if ((!hitLeft && !hitRight) || now < nextMotionHit) return false;
-        nextMotionHit = now + .23f;
+        contact = heldLeft ? leftContact : rightContact;
+        impactTime = heldLeft ? leftTime : rightTime;
+        nextMotionHit = now + .38f;
         return true;
     }
     public void RestoreDesktopGrip()
     {
-        if (transform.parent == homeParent) return;
-        transform.SetParent(homeParent, false);
-        transform.SetLocalPositionAndRotation(homePosition, homeRotation);
-        if (visuals) visuals.SetHeldLeft(false);
+        if (transform.parent != homeParent)
+        {
+            transform.SetParent(homeParent, false);
+            transform.SetLocalPositionAndRotation(homePosition, homeRotation);
+            if (visuals) visuals.SetHeldLeft(false);
+        }
         leftStroke = rightStroke = default;
         nextMotionHit = 0; heldLeft = false;
     }

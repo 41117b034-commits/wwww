@@ -59,11 +59,15 @@ public sealed class Chapter2Player : MonoBehaviour
         pose = default;
         if (handNode != XRNode.LeftHand && handNode != XRNode.RightHand) return false;
         var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(handNode);
-        if (!device.isValid) return false;
-        if (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return false;
-        if (!device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p) ||
-           !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r)) return false;
+        if (!TryGetTrackedPosition(device, out Vector3 p, InputTrackingState.Position | InputTrackingState.Rotation) ||
+            !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r)) return false;
         pose = new Pose(p + Vector3.up * (.05f + vrHeightOffset), r);
+        return true;
+    }
+    public bool TryGetTrackedHeadPosition(out Vector3 position)
+    {
+        if (!TryGetTrackedPosition(head, out position)) return false;
+        position.y += .05f + vrHeightOffset;
         return true;
     }
     // Place the tracked viewer at a shot's horizontal location, while keeping its
@@ -204,11 +208,11 @@ public sealed class Chapter2Player : MonoBehaviour
         && TryGetTrackedPosition(UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand), out Vector3 handPosition)
         && handPosition.y > headPosition.y + .15f;
 
-    static bool TryGetTrackedPosition(UnityEngine.XR.InputDevice device, out Vector3 position)
+    static bool TryGetTrackedPosition(UnityEngine.XR.InputDevice device, out Vector3 position, InputTrackingState required = InputTrackingState.Position)
     {
         position = default;
         if (!device.isValid || (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked)) return false;
-        if (device.TryGetFeatureValue(CommonUsages.trackingState, out var state) && (state & InputTrackingState.Position) == 0) return false;
+        if (device.TryGetFeatureValue(CommonUsages.trackingState, out var state) && (state & required) != required) return false;
         return device.TryGetFeatureValue(CommonUsages.devicePosition, out position);
     }
 

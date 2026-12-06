@@ -58,7 +58,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         Vector3[] offsets = { new Vector3(-1.8f, 0, -2.1f), new Vector3(2.3f, 0, -2.4f), new Vector3(-2.9f, 0, -1.3f) };
         var p = sacredTree.position + offsets[index % offsets.Length]; p.y = workers[index].transform.position.y; return p;
     }
-    public float RhythmPhase => Mathf.PingPong((Time.time - chopStarted) / rhythmPeriod, 1);
+    float ChopBeatAt(float time) => Mathf.Max(0f, time - chopStarted) / Mathf.Max(.1f, rhythmPeriod);
+    public float RhythmPhase => Mathf.PingPong(ChopBeatAt(Time.time), 1);
     public event Action<Stage> StageChanged;
     VideoPlayer video;
     AudioSource filmAudio;
@@ -107,6 +108,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
 
     float chopStarted, nextCut;
+    int lastVRChopBeat = -1;
     float handRaisedSince = -1f;
     Coroutine flow;
     readonly string[] introLines = {
@@ -199,14 +201,14 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (!TryGetChopContact(out RaycastHit contact))
         { ui.hint.text = "再靠近樹幹正面的黃色位置，讓斧刃能碰到木頭。"; return false; }
         nextCut = Time.time + .85f;
-        float phase = RhythmPhase;
-        StartCoroutine(SwingAxe(tool, contact, phase >= .32f && phase <= .68f));
+        StartCoroutine(SwingAxe(tool, contact, ui.InChopWindow(RhythmPhase)));
         return true;
     }
     void ShowChoppingInstructions()
     {
         choppingInVR = player.IsVR;
-        ui.Line("伐木", choppingInVR ? "用左手或右手朝巨木揮動手把，揮五次就能完成。" : "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
+        ui.objective.text = choppingInVR ? "在綠色區間砍中樹幹五次" : "對準樹幹，小心落斧";
+        ui.Line("伐木", choppingInVR ? "用任一手揮斧。白色游標在綠區時砍中樹幹，收手後等下一次。" : "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
         ui.hint.text = choppingInVR ? "" : DesktopChopHint;
         ui.SetMeter(RhythmPhase, ValidCuts);
     }
@@ -214,19 +216,25 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     {
         if (!choppingAxe || ValidCuts >= 5) return;
         if (choppingInVR != player.IsVR) ShowChoppingInstructions();
+        ui.SetRhythmCursor(RhythmPhase);
         if (!player.IsVR)
         {
             choppingAxe.RestoreDesktopGrip();
-            ui.SetMeter(RhythmPhase, ValidCuts);
             if (player.ActionPressed && !choppingAxe.IsSwinging) TryChop();
             return;
         }
-        if (choppingAxe.IsSwinging || !choppingAxe.TrackHands(player)) return;
-        if (!TryGetChopContact(out var contact))
-        { ui.hint.text = "靠近巨木後再揮動手把。"; return; }
+        if (choppingAxe.IsSwinging || !choppingAxe.TrackHands(player, trunkSurface, out var contact, out float impactTime)) return;
+        float beat = ChopBeatAt(impactTime);
+        bool accurate = ui.InChopWindow(Mathf.PingPong(beat, 1));
+        if (accurate)
+        {
+            int pass = Mathf.FloorToInt(beat);
+            if (pass == lastVRChopBeat) { ui.hint.text = "每次綠區只算一下，收手後等下一次。"; return; }
+            lastVRChopBeat = pass;
+        }
         choppingAxe.TrackedImpact(contact);
         ui.hint.text = "";
-        RecordCut(true);
+        RecordCut(accurate);
     }
     IEnumerator Run()
     {
@@ -503,8 +511,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return RestoreChoppingView();
         SetStage(Stage.Chopping); canChop = true; player.canMove = true; axe.SetActive(true); chopStarted = Time.time;
         if (TryGetChopContact(out RaycastHit focus)) player.FocusOn(focus.point);
-        ShowChoppingInstructions();
-        ui.objective.text = "對準樹幹，小心落斧"; ui.meterPanel.SetActive(true);
+        lastVRChopBeat = -1;
+        ShowChoppingInstructions(); ui.meterPanel.SetActive(true);
         while (ValidCuts < 5)
         {
             if (ConsecutiveFailedCuts >= 3)
@@ -514,6 +522,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 yield return Say(officer, "日本警察", "木材不能再受損！放慢動作，重新找準落點。", 4);
                 yield return RestoreChoppingView(); axe.SetActive(true);
                 Integrity = 100; ValidCuts = 0; ConsecutiveFailedCuts = 0; chopStarted = Time.time; canChop = true; player.canMove = true;
+                lastVRChopBeat = -1;
                 ShowChoppingInstructions(); ui.meterPanel.SetActive(true);
             }
             yield return null;
@@ -522,7 +531,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         // Leave the full meter visible and the axe attached through the last impact.
         float completedAt = Time.unscaledTime;
         while (player.IsVR && Time.unscaledTime - completedAt < .65f)
-        { choppingAxe.TrackHands(player); yield return null; }
+        { choppingAxe.TrackHands(player, null, out _, out _); yield return null; }
         SetStage(Stage.Consequence); ui.meterPanel.SetActive(false); ui.hint.text = "";
         axe.SetActive(false); ui.objective.text = "巨木倒下";
         yield return FallingTreeWarning();
@@ -556,7 +565,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         else
         {
             FailedCuts++; ConsecutiveFailedCuts++; Integrity = Mathf.Max(0, Integrity - 20);
-            ui.Line("伐木", "落斧偏了，木材受到損傷。等游標進入綠色區域，再落斧。");
+            ui.Line("伐木", player.IsVR ? "這一下沒對上節奏，木材受損了。等游標進入綠區再砍中樹幹。" : "落斧偏了，木材受到損傷。等游標進入綠色區域，再落斧。");
         }
         ui.SetMeter(RhythmPhase, ValidCuts);
         if (chopAudio) effects.PlayOneShot(chopAudio, .7f);

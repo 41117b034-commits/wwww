@@ -164,7 +164,6 @@ public sealed class Chapter2Presentation : MonoBehaviour
             progress.anchorMin = desktopMeterMin;
         }
         status.offsetMin = status.offsetMax = Vector2.zero;
-        cursor.transform.parent.gameObject.SetActive(!inVR);
         if (showingCouncilVote) ShowCouncilVote();
     }
     void PlaceVRCanvas(bool anchor)
@@ -222,6 +221,11 @@ public sealed class Chapter2Presentation : MonoBehaviour
         // This solid-color Image has no sprite, so Filled alone does not clip it.
         var bar=meter.rectTransform;
         bar.anchorMax=new Vector2(Mathf.Lerp(.06f,.94f,meter.fillAmount),bar.anchorMax.y);
+        SetRhythmCursor(phase);
+    }
+    public bool InChopWindow(float phase) => phase >= safeZone.anchorMin.x && phase <= safeZone.anchorMax.x;
+    public void SetRhythmCursor(float phase)
+    {
         cursor.rectTransform.anchorMin=new Vector2(phase,0); cursor.rectTransform.anchorMax=new Vector2(phase,1);
     }
     public static Chapter2Presentation Build(Camera camera,Font font)
