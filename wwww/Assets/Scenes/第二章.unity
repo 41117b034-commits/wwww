@@ -140177,7 +140177,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 43badb4abeb918547aaf85bd28ef11f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  vrHeightOffset: 0.4
+  vrHeightOffset: 0
   nightSkipHoldSeconds: 1.2
   view: {fileID: 2114516367}
   canMove: 0
