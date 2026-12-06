@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using CommonUsages = UnityEngine.XR.CommonUsages;
 
 // Metre-scale player shared by keyboard/mouse and tracked XR devices.
-[DefaultExecutionOrder(-200)]
 public sealed class Chapter2Player : MonoBehaviour
 {
     [Header("VR µø¨¤°ª«×")]
@@ -102,8 +101,23 @@ public sealed class Chapter2Player : MonoBehaviour
         next += Vector3.ProjectOnPlane(position - view.transform.position, Vector3.up); next.y = groundY;
         RestoreGroundPosition(next);
     }
+    void OnEnable()
+    {
+        Application.onBeforeRender += RefreshHeadPoseBeforeRender;
+    }
+    void RefreshHeadPoseBeforeRender()
+    {
+        if (!view) return;
+        var head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        if (!head.isValid) return;
+        if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return;
+        if (!head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) ||
+            !head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation)) return;
+        view.transform.SetLocalPositionAndRotation(position + Vector3.up * (.05f + vrHeightOffset), rotation);
+    }
     void OnDisable()
     {
+        Application.onBeforeRender -= RefreshHeadPoseBeforeRender;
         buttonState.Reset(); buttonFrame = -1;
         PrimaryPressed = SecondaryPressed = ActionPressed = HandRaised = false;
     }
@@ -145,11 +159,7 @@ public sealed class Chapter2Player : MonoBehaviour
     {
         UnityEngine.XR.InputDevices.GetDevicesAtXRNode(XRNode.Head, devices);
         IsVR = devices.Count > 0 && devices[0].isValid;
-        if (IsVR)
-        {
-            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) view.transform.localPosition = p + Vector3.up * (0.05f + vrHeightOffset);
-            if (devices[0].TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) view.transform.localRotation = q;
-        }
+        if (IsVR) RefreshHeadPoseBeforeRender();
         SampleVRButtons();
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
