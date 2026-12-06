@@ -1,12 +1,113 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
+using System.Collections.Generic;
 using CommonUsages = UnityEngine.XR.CommonUsages;
 
 // Metre-scale player shared by keyboard/mouse and tracked XR devices.
-[DefaultExecutionOrder(-100)]
+[DefaultExecutionOrder(-200)]
 public sealed class Chapter2Player : MonoBehaviour
 {
+    [Header("VR 視角高度")]
+    [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
+    [Range(-.5f, .75f)] public float vrHeightOffset = .15f;
+    [Header("VR 長按快捷鍵")]
+    [Min(.3f)] public float nightSkipHoldSeconds = 1.2f;
+    public Chapter2Exploration Exploration { get; set; }
+    public bool LeftPrimaryPressed => Buttons.XPressed;
+    public bool RightPrimaryPressed => Buttons.APressed;
+    readonly VRButtonState buttonState = new VRButtonState();
+    int buttonFrame = -1;
+    public VRButtonState Buttons
+    {
+        get { SampleVRButtons(); return buttonState; }
+    }
+    public sealed class VRButtonState
+    {
+        public bool APressed { get; private set; }
+        public bool BPressed { get; private set; }
+        public bool XPressed { get; private set; }
+        public bool YPressed { get; private set; }
+        public bool AHeld { get; private set; }
+        public bool BHeld { get; private set; }
+        public bool XHeld { get; private set; }
+        public bool YHeld { get; private set; }
+        public bool SkipHeldLongEnough { get; private set; }
+        float yStarted = -1;
+        bool skipSent;
+        internal void Sample(bool a, bool b, bool x, bool y, float holdSeconds)
+        {
+            APressed = a && !AHeld; BPressed = b && !BHeld; XPressed = x && !XHeld; YPressed = y && !YHeld;
+            AHeld = a; BHeld = b; XHeld = x; YHeld = y; SkipHeldLongEnough = false;
+            if (!y) { yStarted = -1; skipSent = false; return; }
+            if (yStarted < 0) yStarted = Time.unscaledTime;
+            if (!skipSent && Time.unscaledTime - yStarted >= Mathf.Max(.3f, holdSeconds))
+            { SkipHeldLongEnough = true; skipSent = true; }
+        }
+        internal void Reset()
+        {
+            APressed = BPressed = XPressed = YPressed = false;
+            AHeld = BHeld = XHeld = YHeld = SkipHeldLongEnough = false; yStarted = -1; skipSent = false;
+        }
+    }
+    void SampleVRButtons()
+    {
+        if (buttonFrame == Time.frameCount) return;
+        buttonFrame = Time.frameCount;
+        var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        bool a = right.isValid && right.TryGetFeatureValue(CommonUsages.primaryButton, out bool av) && av;
+        bool b = right.isValid && right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool bv) && bv;
+        bool x = left.isValid && left.TryGetFeatureValue(CommonUsages.primaryButton, out bool xv) && xv;
+        bool y = left.isValid && left.TryGetFeatureValue(CommonUsages.secondaryButton, out bool yv) && yv;
+        buttonState.Sample(a, b, x, y, nightSkipHoldSeconds);
+    }
+    // Local tracking-space pose: shared by the head and Chapter2Axe.TrackHands.
+    public bool TryGetHandPose(XRNode handNode, out Pose pose)
+    {
+        pose = default;
+        if (handNode != XRNode.LeftHand && handNode != XRNode.RightHand) return false;
+        var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(handNode);
+        if (!device.isValid) return false;
+        if (device.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return false;
+        if (!device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p) ||
+           !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r)) return false;
+        pose = new Pose(p + Vector3.up * (.05f + vrHeightOffset), r);
+        return true;
+    }
+    // Place the tracked viewer at a shot's horizontal location, while keeping its
+    // measured eye height above a walkable surface and retaining head pitch/roll.
+    public void WarpViewToGround(Vector3 position, Vector3 lookAt)
+    {
+        if (!view) return;
+        if (!IsVR) { Warp(position, lookAt); return; }
+        float groundY = transform.position.y;
+        float highest = float.NegativeInfinity;
+        foreach (var hit in Physics.RaycastAll(position + Vector3.up * 5f, Vector3.down, 100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<Chapter2Actor>()) continue;
+            if (hit.normal.y < .65f) continue;
+            if (hit.point.y > highest) { highest = hit.point.y; groundY = hit.point.y + .02f; }
+        }
+        Vector3 flatTarget = Vector3.ProjectOnPlane(lookAt - position, Vector3.up);
+        Vector3 currentForward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up);
+        if (flatTarget.sqrMagnitude > .0001f && currentForward.sqrMagnitude > .0001f)
+        {
+            float yaw = Vector3.SignedAngle(currentForward, flatTarget, Vector3.up);
+            bool enabledBefore = motor && motor.enabled; if (enabledBefore) motor.enabled = false;
+            transform.RotateAround(view.transform.position, Vector3.up, yaw);
+            if (enabledBefore) motor.enabled = true;
+        }
+        Vector3 next = transform.position;
+        next += Vector3.ProjectOnPlane(position - view.transform.position, Vector3.up); next.y = groundY;
+        RestoreGroundPosition(next);
+    }
+    void OnDisable()
+    {
+        buttonState.Reset(); buttonFrame = -1;
+        PrimaryPressed = SecondaryPressed = ActionPressed = HandRaised = false;
+    }
+
     public Camera view;
     public bool canMove;
     public bool canLook = true;
@@ -14,50 +115,26 @@ public sealed class Chapter2Player : MonoBehaviour
     public Chapter2RouteGuide routeGuide;
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
-    public ChapterVRButtons Buttons { get; } = new ChapterVRButtons();
-    public bool RightPrimaryPressed => Buttons.APressed;
-    public bool LeftPrimaryPressed => Buttons.XPressed;
-    public Chapter2Exploration Exploration { private get; set; }
     public bool PrimaryPressed { get; private set; }
     public bool SecondaryPressed { get; private set; }
     public bool ActionPressed { get; private set; }
     public bool HandRaised { get; private set; }
     CharacterController motor;
-    Vector3 desktopEye;
-    UnityEngine.XR.InputDevice head;
-    Vector3 trackedHead;
-    bool hasHeadPosition;
     float pitch, gravity, nextSnap;
-    bool previousTrigger;
+    bool previousTrigger, previousPrimary, previousSecondary;
     bool conversationView;
     Vector3 beforeChatPosition, beforeChatViewPosition;
     Quaternion beforeChatRotation, beforeChatViewRotation;
     float beforeChatPitch;
+    readonly List<UnityEngine.XR.InputDevice> devices = new List<UnityEngine.XR.InputDevice>();
     public static bool Key(KeyControlName k)
     {
         var b = Keyboard.current;
         if (b == null) return false;
-        switch(k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
+        switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
     }
     public enum KeyControlName { One, Two, E, Space, P }
-    void Awake()
-    {
-        motor = GetComponent<CharacterController>();
-        if (!view) view = GetComponentInChildren<Camera>();
-        desktopEye = view.transform.localPosition;
-    }
-    void OnEnable()
-    {
-        // The player supplies the corrected pose for both game logic and stereo rendering.
-        XRDevice.DisableAutoXRCameraTracking(view, true);
-        Application.onBeforeRender += ApplyHeadPose;
-        Buttons.Read(false, default, default);
-    }
-    void OnDisable()
-    {
-        Application.onBeforeRender -= ApplyHeadPose;
-        if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
-    }
+    void Awake() { motor = GetComponent<CharacterController>(); }
     void Start()
     {
         if (!worldBoundary) worldBoundary = GetComponent<Chapter2WorldBoundary>();
@@ -66,23 +143,24 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     void Update()
     {
-        head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        if (IsVR != head.isValid)
+        UnityEngine.XR.InputDevices.GetDevicesAtXRNode(XRNode.Head, devices);
+        IsVR = devices.Count > 0 && devices[0].isValid;
+        if (IsVR)
         {
-            IsVR = head.isValid;
-            view.transform.localPosition = desktopEye;
-            view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
+            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) view.transform.localPosition = p + Vector3.up * (0.05f + vrHeightOffset);
+            if (devices[0].TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) view.transform.localRotation = q;
         }
-        ApplyHeadPose();
+        SampleVRButtons();
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         right.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);
-        Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
-        PrimaryPressed = Key(KeyControlName.One) || LeftPrimaryPressed;
-        SecondaryPressed = Key(KeyControlName.Two) || RightPrimaryPressed;
+        right.TryGetFeatureValue(CommonUsages.primaryButton, out bool primary);
+        left.TryGetFeatureValue(CommonUsages.primaryButton, out bool secondary);
+        PrimaryPressed = Key(KeyControlName.One) || Buttons.XPressed;
+        SecondaryPressed = Key(KeyControlName.Two) || Buttons.APressed;
         ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
-        previousTrigger = trigger;
-        HandRaised = hasHeadPosition && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y > trackedHead.y + 0.1f;
+        previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
+        HandRaised = IsVR && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) && hand.y + vrHeightOffset > view.transform.localPosition.y + 0.1f;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)
         {
@@ -95,9 +173,7 @@ public sealed class Chapter2Player : MonoBehaviour
         if (Keyboard.current != null)
         {
             var k = Keyboard.current;
-            bool aSkips = Exploration && Exploration.Active && Exploration.allowSkipExploration;
-            bool moveLeft = k.leftArrowKey.isPressed || (k.aKey.isPressed && !aSkips);
-            move = new Vector2((k.dKey.isPressed?1:0)-(moveLeft?1:0), (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
+            move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
         }
         if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) move += axis;
         if (IsVR && right.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 turn) && Mathf.Abs(turn.x) > 0.75f && Time.unscaledTime > nextSnap)
@@ -108,78 +184,37 @@ public sealed class Chapter2Player : MonoBehaviour
         gravity = motor.isGrounded ? -1 : Mathf.Max(-15, gravity - 15 * Time.deltaTime);
         velocity.y = gravity; Move(velocity * Time.deltaTime);
     }
-    void ApplyHeadPose()
-    {
-        hasHeadPosition = false;
-        if (!IsVR || !head.isValid) return;
-        if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return;
-        bool hasState = head.TryGetFeatureValue(CommonUsages.trackingState, out var state);
-        if ((!hasState || (state & InputTrackingState.Rotation) != 0) &&
-            head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
-            view.transform.localRotation = rotation;
-
-        var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
-        if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
-            !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
-        // Floor poses already include the wearer's height. Device poses are offsets from the headset origin.
-        trackedHead = position;
-        hasHeadPosition = true;
-        if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
-        view.transform.localPosition = position;
-    }
-    public bool TryGetHandPose(XRNode node, out Pose pose)
-    {
-        pose = Pose.identity;
-        if (!hasHeadPosition) return false;
-        var hand = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
-        if (!hand.isValid || (hand.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked))
-            return false;
-        bool hasState = hand.TryGetFeatureValue(CommonUsages.trackingState, out var state);
-        if ((hasState && (state & InputTrackingState.Position) == 0) ||
-            !hand.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return false;
-        pose.position = position + (view.transform.localPosition - trackedHead);
-        if ((!hasState || (state & InputTrackingState.Rotation) != 0) &&
-            hand.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation)) pose.rotation = rotation;
-        return true;
-    }
     public void Move(Vector3 motion)
     {
-        if(!motor||!motor.enabled||!canMove)return;
-        Vector3 next=transform.position+motion;
-        if(routeGuide)next=routeGuide.Constrain(transform.position,next);
-        if(worldBoundary && worldBoundary.enabled)next=worldBoundary.Constrain(transform.position,next);
-        motor.Move(next-transform.position);
+        if (!motor || !motor.enabled || !canMove) return;
+        Vector3 next = transform.position + motion;
+        if (routeGuide) next = routeGuide.Constrain(transform.position, next);
+        if (worldBoundary && worldBoundary.enabled) next = worldBoundary.Constrain(transform.position, next);
+        motor.Move(next - transform.position);
     }
     public void RestoreGroundPosition(Vector3 position)
     {
         if (motor) motor.enabled = false;
-        if (IsVR && worldBoundary && worldBoundary.GroundHeight(position, out float floor)) position.y = floor;
         transform.position = position; gravity = 0;
         if (motor) motor.enabled = true;
     }
     public void Warp(Vector3 position, Vector3 lookAt)
     {
-        Vector3 forward = Vector3.ProjectOnPlane(lookAt-position, Vector3.up);
+        if (motor) motor.enabled = false;
+        transform.position = position;
+        Vector3 forward = Vector3.ProjectOnPlane(lookAt - position, Vector3.up);
         if (forward.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(forward);
-        if (!IsVR) { pitch = 0; view.transform.localPosition = desktopEye; view.transform.localRotation = Quaternion.identity; }
-        RestoreGroundPosition(position);
-    }
-    public void WarpViewToGround(Vector3 eyePoint, Vector3 lookAt)
-    {
-        // A film camera may be below a standing person's eyes. Place the rig on the forest floor.
-        // Account for room-scale movement so re-framing from the current eyes never adds the head offset twice.
-        Vector3 forward = Vector3.ProjectOnPlane(lookAt - eyePoint, Vector3.up);
-        if (forward.sqrMagnitude > .01f) transform.rotation = Quaternion.LookRotation(forward);
-        Vector3 eyeOffset = Vector3.ProjectOnPlane(view.transform.position - transform.position, Vector3.up);
-        RestoreGroundPosition(eyePoint - eyeOffset);
+        if (!IsVR) { pitch = 0; view.transform.localPosition = new Vector3(0, 1.65f, 0); view.transform.localRotation = Quaternion.identity; }
+        gravity = 0;
+        if (motor) motor.enabled = true;
     }
     public void FocusOn(Vector3 target)
     {
-        if(IsVR)return;
-        Vector3 direction=target-view.transform.position;
-        transform.rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(direction,Vector3.up));
-        pitch=-Mathf.Atan2(direction.y,new Vector2(direction.x,direction.z).magnitude)*Mathf.Rad2Deg;
-        view.transform.localRotation=Quaternion.Euler(pitch,0,0);
+        if (IsVR) return;
+        Vector3 direction = target - view.transform.position;
+        transform.rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(direction, Vector3.up));
+        pitch = -Mathf.Atan2(direction.y, new Vector2(direction.x, direction.z).magnitude) * Mathf.Rad2Deg;
+        view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
     }
 
     // A temporary conversation shot. Keep the exploration position and restore it
@@ -187,44 +222,41 @@ public sealed class Chapter2Player : MonoBehaviour
     public void BeginConversationView(Transform person, float eyeHeight)
     {
         EndConversationView();
-        beforeChatPosition=transform.position; beforeChatRotation=transform.rotation;
-        beforeChatViewPosition=view.transform.localPosition; beforeChatViewRotation=view.transform.localRotation;
-        beforeChatPitch=pitch; conversationView=true;
-        Vector3 away=Vector3.ProjectOnPlane(view.transform.position-person.position,Vector3.up).normalized;
-        if(away.sqrMagnitude<.01f)away=-Vector3.ProjectOnPlane(view.transform.forward,Vector3.up).normalized;
-        Vector3 eyes=person.position+Vector3.up*eyeHeight;
-        Vector3 shot=eyes+away*2.35f;
+        beforeChatPosition = transform.position; beforeChatRotation = transform.rotation;
+        beforeChatViewPosition = view.transform.localPosition; beforeChatViewRotation = view.transform.localRotation;
+        beforeChatPitch = pitch; conversationView = true;
+        Vector3 away = Vector3.ProjectOnPlane(view.transform.position - person.position, Vector3.up).normalized;
+        if (away.sqrMagnitude < .01f) away = -Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
+        Vector3 eyes = person.position + Vector3.up * eyeHeight;
+        Vector3 shot = eyes + away * 2.35f;
         // Keep a consistent distance, selecting another side if a tree blocks it.
-        foreach(float angle in new[]{0f,30f,-30f,60f,-60f,90f,-90f,180f})
+        foreach (float angle in new[] { 0f, 30f, -30f, 60f, -60f, 90f, -90f, 180f })
         {
-            Vector3 direction=Quaternion.AngleAxis(angle,Vector3.up)*away;
-            Vector3 candidate=eyes+direction*2.35f;
-            bool blocked=false;
-            foreach(var hit in Physics.SphereCastAll(eyes+direction*.45f,.16f,direction,1.9f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                if(!hit.transform.IsChildOf(person)&&!hit.transform.IsChildOf(transform)){blocked=true;break;}
-            if(blocked)continue;
-            shot=candidate;break;
+            Vector3 direction = Quaternion.AngleAxis(angle, Vector3.up) * away;
+            Vector3 candidate = eyes + direction * 2.35f;
+            bool blocked = false;
+            foreach (var hit in Physics.SphereCastAll(eyes + direction * .45f, .16f, direction, 1.9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!hit.transform.IsChildOf(person) && !hit.transform.IsChildOf(transform)) { blocked = true; break; }
+            if (blocked) continue;
+            shot = candidate; break;
         }
-        if(IsVR)
+        if (IsVR)
         {
             // Move the rig origin, while preserving the tracked head orientation.
-            RestoreGroundPosition(transform.position+Vector3.ProjectOnPlane(shot-view.transform.position,Vector3.up));
+            RestoreGroundPosition(transform.position + Vector3.ProjectOnPlane(shot - view.transform.position, Vector3.up));
         }
         else
         {
-            view.transform.position=shot;
-            view.transform.rotation=Quaternion.LookRotation(eyes-Vector3.up*.40f-shot);
+            view.transform.position = shot;
+            view.transform.rotation = Quaternion.LookRotation(eyes - Vector3.up * .40f - shot);
         }
     }
     public void EndConversationView()
     {
-        if(!conversationView)return;
-        conversationView=false;
-        RestoreGroundPosition(beforeChatPosition);transform.rotation=beforeChatRotation;
-        if (!IsVR)
-        {
-            view.transform.localPosition=beforeChatViewPosition;view.transform.localRotation=beforeChatViewRotation;
-        }
-        pitch=beforeChatPitch;
+        if (!conversationView) return;
+        conversationView = false;
+        RestoreGroundPosition(beforeChatPosition); transform.rotation = beforeChatRotation;
+        if (!IsVR) { view.transform.localPosition = beforeChatViewPosition; view.transform.localRotation = beforeChatViewRotation; }
+        pitch = beforeChatPitch;
     }
 }
