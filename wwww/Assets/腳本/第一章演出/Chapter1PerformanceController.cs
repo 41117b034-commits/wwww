@@ -1360,37 +1360,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (!weddingElder) DrawPickupLocationIndicators();
 
-        // 左上只放簡潔任務進度，不再塞長句。
-        string displayMission = chapterObjective ? null : GetCleanMissionDisplayText();
-        if (!string.IsNullOrEmpty(displayMission))
-        {
-            float missionWidth = Mathf.Min(Screen.width - 40f, 430f);
-            float missionHeight = IsFreeExplorationActive() ? 78f : 92f;
-
-            Rect missionBox = new Rect(20f, 20f, missionWidth, missionHeight);
-            GUI.Box(missionBox, GUIContent.none, hudBoxStyle);
-
-            string title = IsFreeExplorationActive() ? "婚禮任務" : "目前目標";
-
-            GUI.Label(
-                new Rect(
-                    missionBox.x + 18f,
-                    missionBox.y + 10f,
-                    missionBox.width - 36f,
-                    24f),
-                title,
-                hudTitleStyle);
-
-            GUI.Label(
-                new Rect(
-                    missionBox.x + 18f,
-                    missionBox.y + 35f,
-                    missionBox.width - 36f,
-                    missionBox.height - 40f),
-                displayMission,
-                hudBodyStyle);
-        }
-
         // 互動提示只在底部中央顯示一個小框。
         if (!weddingElder && ShouldShowCenterInteractionMenu())
         {
@@ -1585,34 +1554,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             true);
         GUI.matrix = previousMatrix;
         GUI.color = previousColor;
-    }
-
-    private string GetCleanMissionDisplayText()
-    {
-        if (!IsFreeExplorationActive())
-        {
-            return missionText;
-        }
-
-        int wineTarget = Mathf.Max(1, wineTargetCount);
-        int foodTarget = Mathf.Max(1, foodTargetCount);
-
-        string wine =
-            deliveredWineCount >= wineTarget
-                ? "送酒 " + wineTarget + "/" + wineTarget + " ✓"
-                : "送酒 " + deliveredWineCount + "/" + wineTarget;
-
-        string food =
-            sharedFoodCount >= foodTarget
-                ? "食物 " + foodTarget + "/" + foodTarget + " ✓"
-                : "食物 " + sharedFoodCount + "/" + foodTarget;
-
-        string dance =
-            danceFinished
-                ? "舞蹈 ✓"
-                : (AreWineAndFoodTasksComplete() ? "舞蹈 可進行" : "舞蹈 未開放");
-
-        return wine + "　｜　" + food + "　｜　" + dance;
     }
 
     private void DrawFallbackDialogue()
@@ -15490,7 +15431,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     private void SetMission(string text)
     {
         missionText = text;
-        RefreshChapterObjective();
         Debug.Log("[Chapter1 Mission] " + text);
     }
 

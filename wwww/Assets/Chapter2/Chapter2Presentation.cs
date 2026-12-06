@@ -18,7 +18,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     Transform desktopParent;
     int desktopSibling;
     RenderMode desktopMode;
-    Vector2 desktopHeadingMax, desktopMeterMin;
+    Vector2 desktopMeterMin;
     CanvasScaler scaler;
     float desktopPixelsPerUnit;
     bool worldAnchored, readyToAnchor;
@@ -79,14 +79,12 @@ public sealed class Chapter2Presentation : MonoBehaviour
         get
         {
             if (statusArea) return statusArea;
-            var heading = chapter.rectTransform.parent;
             statusArea = new GameObject("Chapter status", typeof(RectTransform)).GetComponent<RectTransform>();
             statusArea.SetParent(canvas.transform, false);
-            statusArea.SetSiblingIndex(heading.GetSiblingIndex());
+            statusArea.SetSiblingIndex(chapter.rectTransform.parent.GetSiblingIndex());
             statusArea.anchorMin = Vector2.zero;
             statusArea.anchorMax = Vector2.one;
             statusArea.offsetMin = statusArea.offsetMax = Vector2.zero;
-            heading.SetParent(statusArea, false);
             meterPanel.transform.SetParent(statusArea, false);
             return statusArea;
         }
@@ -95,6 +93,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     CanvasGroup locationCaptionGroup;
     void Awake()
     {
+        if (chapter) chapter.transform.parent.gameObject.SetActive(false);
         GameDialogueOverlay.Ensure(canvas ? canvas : GetComponent<Canvas>());
         GameViewFade.Attach(fade);
     }
@@ -125,7 +124,6 @@ public sealed class Chapter2Presentation : MonoBehaviour
         inVR = value;
         var r = (RectTransform)canvas.transform;
         var status = StatusArea;
-        var heading = (RectTransform)chapter.transform.parent;
         var progress = (RectTransform)meterPanel.transform;
         if(value)
         {
@@ -145,9 +143,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
             // Keep status text in the binocular centre without shrinking its glyphs or the film.
             status.anchorMin = new Vector2(.22f, .06f);
             status.anchorMax = new Vector2(.78f, .84f);
-            desktopHeadingMax = heading.anchorMax;
             desktopMeterMin = progress.anchorMin;
-            heading.anchorMax = new Vector2(.635f, desktopHeadingMax.y);
             progress.anchorMin = new Vector2(.65f, desktopMeterMin.y);
         }
         else
@@ -160,7 +156,6 @@ public sealed class Chapter2Presentation : MonoBehaviour
             canvas.worldCamera = view;
             status.anchorMin = Vector2.zero;
             status.anchorMax = Vector2.one;
-            heading.anchorMax = desktopHeadingMax;
             progress.anchorMin = desktopMeterMin;
         }
         status.offsetMin = status.offsetMax = Vector2.zero;
@@ -238,6 +233,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
         var header=ui.Panel(go.transform,"Chapter heading",new Vector2(.025f,.84f),new Vector2(.42f,.975f),new Color(.025f,.045f,.04f,.85f));
         ui.chapter=ui.Label(header,"第二章  /  新規定與秘密會議",24,new Vector2(.045f,.54f),new Vector2(.96f,.96f),new Color(.83f,.73f,.5f));
         ui.objective=ui.Label(header,"",28,new Vector2(.045f,.03f),new Vector2(.96f,.58f),Color.white);
+        header.gameObject.SetActive(false);
         ui.hint=ui.Label(go.transform,"",24,new Vector2(.04f,.24f),new Vector2(.96f,.30f),Color.white,TextAnchor.MiddleCenter);
         ui.dialoguePanel=ui.Panel(go.transform,"Subtitles",new Vector2(.1f,.055f),new Vector2(.9f,.23f),new Color(.018f,.027f,.024f,.92f)).gameObject;
         ui.speaker=ui.Label(ui.dialoguePanel.transform,"",24,new Vector2(.035f,.64f),new Vector2(.965f,.96f),new Color(.89f,.76f,.48f));

@@ -283,11 +283,16 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     void UpdateHUD()
     {
         string objective;
+        bool showActionHint = false;
         if (PartyGathered) objective = "族人已逃出岩窟";
         else if (PlayerAtRefuge) objective = "已逃出岩窟";
-        else if (PlayerInShelter) objective = CaveExit.Objective;
-        else objective = Action.Objective;
-        chapter.presentation.SetObjective(objective, !PlayerInShelter && Action.ShowForkButtons);
+        else if (PlayerInShelter) objective = CaveExit.GetObjective(out showActionHint);
+        else
+        {
+            objective = Action.Objective;
+            showActionHint = Action.ShowForkButtons;
+        }
+        chapter.presentation.SetObjective(objective, showActionHint);
     }
     public Vector3 PointOnRoute(float distance) => Action == null ? BasePoint(distance) : Action.MapPoint(distance, BasePoint(distance));
 

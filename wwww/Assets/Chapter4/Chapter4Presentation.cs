@@ -39,22 +39,16 @@ public sealed class Chapter4Presentation : MonoBehaviour
     GraphicRaycaster raycaster;
     readonly List<RaycastResult> gazeHits = new List<RaycastResult>();
 
-    string currentObjective;
-    string contactPrompt;
-    bool showObjectiveWithContact;
-    void RefreshObjective()
+    void Awake()
     {
-        if (!objective) return;
-        if (string.IsNullOrEmpty(contactPrompt)) objective.text = currentObjective;
-        else if (showObjectiveWithContact) objective.text = currentObjective + "\n" + contactPrompt;
-        else objective.text = contactPrompt;
+        if (objective) objective.transform.parent.gameObject.SetActive(false);
     }
-    public void SetObjective(string text, bool keepWithContact = false)
+    public void SetObjective(string text, bool showActionHint = false)
     {
-        if (currentObjective == text && showObjectiveWithContact == keepWithContact) return;
-        currentObjective = text;
-        showObjectiveWithContact = keepWithContact;
-        RefreshObjective();
+        if (objective) objective.text = text;
+        if (!navigation) return;
+        if (showActionHint) navigation.text = text;
+        if (navigation.gameObject.activeSelf != showActionHint) navigation.gameObject.SetActive(showActionHint);
     }
 
     public void EnsureCombatUI()
@@ -104,19 +98,20 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (!contactButton) return;
         if (!contactStyleConfigured)
         {
-            contactButton.transform.SetParent(objective.transform.parent,false);
-            Place(contactButton.transform,.035f,.08f,.97f,.53f);
-            contactButton.targetGraphic.color=Color.clear;
-            contactText.gameObject.SetActive(false);
-            contactStyleConfigured=true;
+            contactButton.transform.SetParent(canvas.transform, false);
+            Place(contactButton.transform, .37f, .30f, .63f, .37f);
+            var background = contactButton.GetComponent<Image>();
+            background.color = Color.clear;
+            background.raycastTarget = false;
+            StyleActionHint(contactText);
+            contactButton.targetGraphic = contactText;
+            contactText.gameObject.SetActive(true);
+            contactStyleConfigured = true;
         }
         contactButton.gameObject.SetActive(ready);
         contactButton.interactable=ready;
         contactButton.targetGraphic.raycastTarget=ready;
-        string next=ready ? prompt : null;
-        if (contactPrompt == next) return;
-        contactPrompt=next;
-        RefreshObjective();
+        if (ready) contactText.text = prompt;
     }
 
     public void ShowEnding(Chapter4SceneController chapter, string title, string body, string footer = null)
@@ -175,19 +170,30 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (controls) controls.transform.parent.gameObject.SetActive(false);
         if (carryover) carryover.transform.parent.gameObject.SetActive(false);
         if (gasStatus) gasStatus.transform.parent.gameObject.SetActive(false);
-        if (navigation) navigation.gameObject.SetActive(false);
+        if (!navigation) navigation = Label(canvas.transform, "", objective.font, 24, Vector2.zero, Vector2.one);
+        Place(navigation.transform, .17f, .225f, .83f, .29f);
+        StyleActionHint(navigation);
+        navigation.gameObject.SetActive(false);
         if (signalButton) signalButton.gameObject.SetActive(false);
         if (retreatWarning) retreatWarning.transform.parent.gameObject.SetActive(false);
         if (impactTarget) impactTarget.transform.parent.gameObject.SetActive(false);
-        Place(objective.transform.parent,.025f,.865f,.40f,.975f);
-        foreach(var label in objective.transform.parent.GetComponentsInChildren<Text>()) label.fontSize=21;
-        objective.fontSize=23;
-        objective.resizeTextForBestFit=true;
-        objective.resizeTextMinSize=15;
-        objective.resizeTextMaxSize=23;
         Place(speechPanel.transform,.16f,.075f,.84f,.21f);
         speechPanel.GetComponent<Image>().color=new Color(.035f,.047f,.04f,.78f);
         speakerName.fontSize=20; speechText.fontSize=25;
+    }
+
+    static void StyleActionHint(Text label)
+    {
+        label.alignment = TextAnchor.MiddleCenter;
+        label.fontSize = 24;
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 18;
+        label.resizeTextMaxSize = 24;
+        label.raycastTarget = false;
+        if (!label.TryGetComponent<Outline>(out var outline)) outline = label.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(0, 0, 0, .9f);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+        if (!label.GetComponent<GameDialogueOverlayGraphic>()) label.gameObject.AddComponent<GameDialogueOverlayGraphic>();
     }
 
     static void Place(Transform item, float left, float bottom, float right, float top)
@@ -353,6 +359,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         var heading = Panel(go.transform, "章節目標", new Vector2(.025f, .835f), new Vector2(.48f, .97f), new Color(.035f, .047f, .04f, .86f), false);
         Label(heading, "第四章　日軍鎮壓與毒氣攻擊", font, 25, new Vector2(.035f, .56f), new Vector2(.97f, .96f)).color = new Color(.92f, .81f, .58f);
         ui.objective = Label(heading, "沿山路前往岩窟", font, 29, new Vector2(.035f, .08f), new Vector2(.97f, .53f));
+        heading.gameObject.SetActive(false);
         var dim = Panel(go.transform, "選單遮罩", Vector2.zero, Vector2.one, new Color(0, 0, 0, .52f), true);
         ui.menuPanel = dim.gameObject;
         var panel = Panel(dim, "選單", new Vector2(.29f, .26f), new Vector2(.71f, .74f), new Color(.055f, .075f, .06f, .98f), true);
