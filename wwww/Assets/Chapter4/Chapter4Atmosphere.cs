@@ -190,6 +190,25 @@ public sealed class Chapter4Atmosphere : MonoBehaviour
         debris.Emit(emit, 3);
     }
 
+    public void CaveDustAt(Vector3 position, bool impact)
+    {
+        if (!debris) return;
+        int count = impact ? 16 : 12;
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * 2.39996f;
+            var spread = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+            var puff = new ParticleSystem.EmitParams {
+                position = position + spread * (impact ? .33f : .6f),
+                velocity = spread * (impact ? .8f : .18f) + Vector3.up * (impact ? .45f : -.95f),
+                startSize = (impact ? .85f : .34f) + (i % 4) * .13f,
+                startLifetime = 1.2f + (i % 3) * .28f,
+                startColor = new Color(.60f, .54f, .44f, .62f)
+            };
+            debris.Emit(puff, 1);
+        }
+    }
+
     public void ResetSmoke(float front)
     {
         if (banks == null) return;

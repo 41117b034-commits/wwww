@@ -66,11 +66,13 @@ public sealed class Chapter4Presentation : MonoBehaviour
     public void SetCombatStatus(Chapter4Rifle gun, bool visible)
     {
         if (!rifleStatus) return;
-        bool showAmmo = visible && (gun.Reloading || gun.Aiming);
+        bool showAmmo = visible && (!gun.Loaded || gun.Aiming);
         rifleStatus.transform.parent.gameObject.SetActive(showAmmo);
         rifleReticle.gameObject.SetActive(visible && !vr && gun.Aiming);
         if (!showAmmo) return;
-        rifleStatus.text = "步槍　" + (gun.Loaded ? "1" : "0") + "／1　備彈 " + gun.Reserve + (gun.Reloading ? "　裝填中" : "");
+        if (gun.Reloading) rifleStatus.text = "換彈中　備彈 " + gun.Reserve;
+        else if (!gun.Loaded) rifleStatus.text = gun.Reserve <= 0 ? "備彈用盡" : vr ? "按右手 B 換彈" : "按 B 或 R 換彈";
+        else rifleStatus.text = "步槍　1／1　備彈 " + gun.Reserve;
     }
 
     public void EnsureEndingUI()

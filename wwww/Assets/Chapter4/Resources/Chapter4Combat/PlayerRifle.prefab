@@ -559,7 +559,6 @@ GameObject:
   - component: {fileID: 1730806371023406979}
   - component: {fileID: 2179357923290451581}
   - component: {fileID: 4063852730505037142}
-  - component: {fileID: 2163826517683854235}
   m_Layer: 0
   m_Name: "\u539F\u73A9\u5BB6\u624B\u6A21\u578B \xB7 \u63E1\u6301\u59FF\u52E2"
   m_TagString: Untagged
@@ -589,7 +588,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1246665857962540792}
-  m_Mesh: {fileID: 4300000, guid: 41a261aac4848e444a3a37bad77b7ef3, type: 2}
+  m_Mesh: {fileID: 4300000, guid: 789bf5a7210e4fedb2d881759e182fb1, type: 2}
 --- !u!23 &4063852730505037142
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -635,20 +634,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &2163826517683854235
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1246665857962540792}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6ffc71845d87022498527ee43a84e57b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  view: {fileID: 0}
-  left: 0
 --- !u!1 &1292070888047135529
 GameObject:
   m_ObjectHideFlags: 0
@@ -2415,7 +2400,6 @@ GameObject:
   - component: {fileID: 4940280960261040882}
   - component: {fileID: 8072725983989890013}
   - component: {fileID: 6575938943983183744}
-  - component: {fileID: 4959264320914675019}
   m_Layer: 0
   m_Name: "\u539F\u73A9\u5BB6\u624B\u6A21\u578B \xB7 \u63E1\u6301\u59FF\u52E2"
   m_TagString: Untagged
@@ -2445,7 +2429,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8748510847173883130}
-  m_Mesh: {fileID: 4300000, guid: 41a261aac4848e444a3a37bad77b7ef3, type: 2}
+  m_Mesh: {fileID: 4300000, guid: 789bf5a7210e4fedb2d881759e182fb1, type: 2}
 --- !u!23 &6575938943983183744
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -2491,20 +2475,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!114 &4959264320914675019
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8748510847173883130}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6ffc71845d87022498527ee43a84e57b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  view: {fileID: 0}
-  left: 1
 --- !u!1 &8861881052232051687
 GameObject:
   m_ObjectHideFlags: 0

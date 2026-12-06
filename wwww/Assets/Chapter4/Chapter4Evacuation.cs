@@ -112,7 +112,10 @@ public sealed class Chapter4Evacuation : MonoBehaviour
 
     void Update()
     {
-        if (!initialized || chapter.IsPaused || chapter.gas.IsCollapsed) return;
+        if (!initialized) return;
+        bool paused = chapter.IsPaused || chapter.gas.IsCollapsed;
+        CaveExit.SetPaused(paused);
+        if (paused) return;
         if (chapter.ending && chapter.ending.HasStarted)
         {
             // The player has crossed the lip. The remaining survivors keep the

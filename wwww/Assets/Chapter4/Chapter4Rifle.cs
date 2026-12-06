@@ -16,14 +16,18 @@ public sealed class Chapter4Rifle : MonoBehaviour
     public int Reloads { get; private set; }
     public string Feedback { get; private set; } = "跟著隊伍撤離・必要時回身射擊";
     public bool Aiming { get; private set; }
-    public bool Ready => owner && !owner.Frozen && owner.Chapter.player.canMove &&
-        !owner.Chapter.evacuation.CaveExit.Carrying && busy <= 0 && !Reloading;
+    bool CanUse => owner && !owner.Frozen && owner.Chapter.player.canMove &&
+        !owner.Chapter.evacuation.CaveExit.Carrying && !Reloading;
+    public bool Ready => CanUse && busy <= 0;
     public Ray AimRay { get; private set; }
     Chapter4RearGuard owner;
     float busy, reloadClock, recoil, aim, feedbackClock = 5;
     Vector3 boltHome;
     bool pausedAudio;
     const float ReloadSeconds = 2.2f;
+    static readonly Vector3 Grip = new Vector3(.015f, -.055f, -.30f);
+    static readonly Quaternion RightPalm = Quaternion.Euler(-30, 0, 0);
+    static readonly Quaternion LeftPalm = Quaternion.Euler(-18, 0, 75);
 
     public void Initialize(Chapter4RearGuard combat)
     {
@@ -47,41 +51,38 @@ public sealed class Chapter4Rifle : MonoBehaviour
             if (!Reloading) { Reserve--; Loaded = true; Reloads++; Notice("已裝入一發"); }
         }
         Aiming = p.AimHeld && !Reloading;
-        UpdateAim();
         if (p.ReloadPressed) Reload();
         if (p.FirePressed) Fire();
     }
-    void UpdateAim()
+    bool TrackGrip()
     {
         var p = owner.Chapter.player;
         var camera = p.view.transform;
         AimRay = new Ray(camera.position, camera.forward);
-        if (!p.IsVR) { transform.SetParent(camera, false); transform.localPosition = Vector3.zero; transform.localRotation = Quaternion.identity; return; }
-        var device = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        if (device.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position) &&
-            device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
+        if (!p.IsVR)
         {
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-            head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 headPosition);
-            Vector3 trackingOffset = camera.localPosition - headPosition;
-            transform.SetParent(p.transform, false);
-            transform.localPosition = position + trackingOffset;
-            transform.localRotation = rotation;
-            AimRay = new Ray(transform.position, transform.forward);
+            if (transform.parent != camera) transform.SetParent(camera, false);
+            transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            return true;
         }
+        if (!p.TryGetHandPose(XRNode.RightHand, out var hand)) return false;
+        if (transform.parent != p.transform) transform.SetParent(p.transform, false);
+        transform.SetPositionAndRotation(hand.position, hand.rotation);
+        AimRay = new Ray(hand.position, transform.forward);
+        return true;
     }
     public bool Fire()
     {
-        if (!Ready) return false;
+        if (!Ready || !TrackGrip()) return false;
         if (!Loaded) { Notice(Reserve > 0 ? "空膛・請裝填" : "彈藥用盡・到備彈木箱補充"); return false; }
-        UpdateAim(); Loaded = false; Shots++; recoil = .24f; busy = .42f;
+        Loaded = false; Shots++; recoil = .24f; busy = .42f;
         audioSource.PlayOneShot(shotClip, .65f);
         Notice(owner.ResolveShot(AimRay), 2.2f);
         return true;
     }
     public bool Reload()
     {
-        if (!Ready || Loaded || Reserve <= 0) return false;
+        if (!CanUse || Loaded || Reserve <= 0) return false;
         reloadClock = ReloadSeconds; Aiming = false; Notice("正在裝填……", ReloadSeconds); return true;
     }
     public bool Refill()
@@ -95,13 +96,23 @@ public sealed class Chapter4Rifle : MonoBehaviour
         if (!owner || !rifle) return;
         var p = owner.Chapter.player;
         bool visible = !owner.Chapter.ending.HasStarted && !owner.Chapter.gas.IsCollapsed;
+        bool rightTracked = TrackGrip();
+        bool leftTracked = p.TryGetHandPose(XRNode.LeftHand, out var leftPose);
         Transform stone = owner.Chapter.evacuation.CaveExit?.HeldStone;
-        rifle.gameObject.SetActive(visible && !stone);
-        rightHand.gameObject.SetActive(visible);
-        leftHand.gameObject.SetActive(visible);
+        rifle.gameObject.SetActive(visible && rightTracked && !stone);
+        rightHand.gameObject.SetActive(visible && rightTracked);
+        leftHand.gameObject.SetActive(visible && (!p.IsVR || leftTracked));
         if (!visible) return;
+        if (p.IsVR)
+        {
+            // Each rigid palm follows its own controller, including inside the
+            // shelter where the combat simulation is paused.
+            if (rightTracked) rightHand.SetPositionAndRotation(transform.position, transform.rotation * RightPalm);
+            if (leftTracked) leftHand.SetPositionAndRotation(leftPose.position, leftPose.rotation * LeftPalm);
+        }
         if (stone)
         {
+            if (p.IsVR) return;
             var facing = Quaternion.Euler(0, p.view.transform.eulerAngles.y, 0);
             var side = facing * Vector3.right * .18f;
             var underside = stone.position - Vector3.up * .075f - facing * Vector3.forward * .045f;
@@ -114,10 +125,10 @@ public sealed class Chapter4Rifle : MonoBehaviour
         if (!p.IsVR) p.view.fieldOfView = Mathf.Lerp(60, 46, aim);
         float progress = Reloading ? 1 - reloadClock / ReloadSeconds : 0;
         float tilt = Mathf.Sin(progress * Mathf.PI), kick = recoil / .24f;
-        rifle.localPosition = p.IsVR ? new Vector3(0, -.065f, .32f) :
-            Vector3.Lerp(new Vector3(.27f, -.32f, .85f), new Vector3(0, -.115f, .95f), aim);
-        rifle.localPosition += new Vector3(0, -tilt * .08f, -kick * .065f);
         rifle.localRotation = Quaternion.Euler(-kick * 3, -tilt * 13, tilt * 18);
+        rifle.localPosition = p.IsVR ? -(rifle.localRotation * Vector3.Scale(Grip, rifle.localScale)) :
+            Vector3.Lerp(new Vector3(.27f, -.32f, .85f), new Vector3(0, -.115f, .95f), aim) +
+            new Vector3(0, -tilt * .08f, -kick * .065f);
         if (flash) flash.SetActive(recoil > .185f && !owner.Frozen);
         if (bolt)
         {
@@ -136,9 +147,10 @@ public sealed class Chapter4Rifle : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && progress > .22f && progress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f);
         }
-        Vector3 grip = rifle.TransformPoint(new Vector3(.015f, -.055f, -.30f));
-        rightHand.SetPositionAndRotation(Vector3.Lerp(grip, rifle.TransformPoint(new Vector3(.085f, .06f, -.26f)), tilt), rifle.rotation * Quaternion.Euler(-78, 0, 0));
-        leftHand.SetPositionAndRotation(rifle.TransformPoint(new Vector3(0, -.045f, .14f)), rifle.rotation * Quaternion.Euler(-90, 0, 90));
+        if (p.IsVR) return;
+        Vector3 grip = rifle.TransformPoint(Grip);
+        rightHand.SetPositionAndRotation(Vector3.Lerp(grip, rifle.TransformPoint(new Vector3(.085f, .06f, -.26f)), tilt), rifle.rotation * RightPalm);
+        leftHand.SetPositionAndRotation(rifle.TransformPoint(new Vector3(0, -.045f, .14f)), rifle.rotation * LeftPalm);
     }
     [Serializable] public sealed class Snapshot { public bool loaded; public int reserve, shots, reloads; public float reload, busy; }
     public Snapshot Capture() => new Snapshot { loaded = Loaded, reserve = Reserve, shots = Shots, reloads = Reloads, reload = reloadClock, busy = busy };

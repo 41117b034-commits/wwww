@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -30,6 +29,7 @@ public sealed class Chapter4Player : MonoBehaviour
         return choice;
     }
     public bool InteractPressed { get; private set; }
+    public bool MoveStonePressed { get; private set; }
     public bool RetryPressed { get; private set; }
     public bool ContactPressed { get; private set; }
     public bool FirePressed { get; private set; }
@@ -37,6 +37,16 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool AimHeld { get; private set; }
     public bool IsGrounded => motor && motor.enabled && motor.isGrounded;
     public CharacterController Motor => motor;
+    public Vector3 InteractionFeet
+    {
+        get
+        {
+            Vector3 feet = transform.position;
+            if (!IsVR || !view || calibratedOrigin == TrackingOriginModeFlags.Unknown) return feet;
+            Vector3 eye = view.transform.position;
+            return new Vector3(eye.x, feet.y, eye.z);
+        }
+    }
     public Chapter4Evacuation Evacuation { get; set; }
     public bool IsBracing { get; private set; }
     public float CurrentSpeed => speed * (Evacuation ? 1.15f : 1) * (IsBracing ? .55f : 1);
@@ -44,9 +54,12 @@ public sealed class Chapter4Player : MonoBehaviour
     CharacterController motor;
     Vector3 desktopEyePosition;
     float pitch, verticalSpeed, nextSnapTime, collapseWeight, braceWeight;
-    bool focused = true, previousMenu, previousTrigger, previousLeftTrigger, floorTracking;
+    bool focused = true, previousMenu, previousTrigger, previousLeftTrigger;
     int ignoreLookThroughFrame;
-    readonly List<XRInputSubsystem> xrSubsystems = new List<XRInputSubsystem>();
+    UnityEngine.XR.InputDevice head;
+    XRInputSubsystem trackingSubsystem;
+    TrackingOriginModeFlags calibratedOrigin;
+    float trackingHeightOffset;
 
     void Awake()
     {
@@ -61,41 +74,81 @@ public sealed class Chapter4Player : MonoBehaviour
         ReleasePointer();
     }
 
+    void OnEnable()
+    {
+        if (view) XRDevice.DisableAutoXRCameraTracking(view, true);
+        Application.onBeforeRender += ApplyHeadPose;
+    }
+
+    void RefreshHead()
+    {
+        head = XRInputDevices.GetDeviceAtXRNode(XRNode.Head);
+        var subsystem = head.isValid ? head.subsystem : null;
+        if (subsystem != trackingSubsystem)
+        {
+            if (trackingSubsystem != null) trackingSubsystem.trackingOriginUpdated -= ResetOrigin;
+            trackingSubsystem = subsystem;
+            if (subsystem != null) subsystem.trackingOriginUpdated += ResetOrigin;
+            ResetOrigin(subsystem);
+        }
+        if (IsVR != head.isValid)
+        {
+            IsVR = head.isValid;
+            ReleasePointer();
+            if (!IsVR && view)
+                view.transform.SetLocalPositionAndRotation(desktopEyePosition, Quaternion.Euler(pitch, 0, 0));
+        }
+        ApplyHeadPose();
+    }
+
+    void ResetOrigin(XRInputSubsystem subsystem) => calibratedOrigin = TrackingOriginModeFlags.Unknown;
+
+    void ApplyHeadPose()
+    {
+        if (!view || !head.isValid || (head.TryGetFeatureValue(XRUsages.isTracked, out bool tracked) && !tracked)) return;
+        bool hasState = head.TryGetFeatureValue(XRUsages.trackingState, out var state);
+        if ((!hasState || (state & InputTrackingState.Rotation) != 0) &&
+            head.TryGetFeatureValue(XRUsages.deviceRotation, out var rotation))
+            view.transform.localRotation = rotation;
+        var origin = trackingSubsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+        if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
+            !head.TryGetFeatureValue(XRUsages.devicePosition, out var position)) return;
+        if (origin != calibratedOrigin)
+        {
+            if ((origin & TrackingOriginModeFlags.Floor) != 0 && position.y < .25f) return;
+            // Calibrate once. A seated start gets standing eye level, and
+            // subsequent leaning and crouching keep their real displacement.
+            trackingHeightOffset = desktopEyePosition.y - position.y;
+            if ((origin & TrackingOriginModeFlags.Floor) != 0)
+                trackingHeightOffset = Mathf.Max(0, trackingHeightOffset);
+            calibratedOrigin = origin;
+        }
+        view.transform.localPosition = position + Vector3.up * trackingHeightOffset;
+    }
+
+    public bool TryGetHandPose(XRNode node, out Pose pose)
+    {
+        pose = default;
+        if (!IsVR || calibratedOrigin == TrackingOriginModeFlags.Unknown) return false;
+        var device = XRInputDevices.GetDeviceAtXRNode(node);
+        const InputTrackingState required = InputTrackingState.Position | InputTrackingState.Rotation;
+        if (!device.isValid || (device.TryGetFeatureValue(XRUsages.isTracked, out bool tracked) && !tracked) ||
+            (device.TryGetFeatureValue(XRUsages.trackingState, out var state) && (state & required) != required) ||
+            !device.TryGetFeatureValue(XRUsages.devicePosition, out var p) ||
+            !device.TryGetFeatureValue(XRUsages.deviceRotation, out var r)) return false;
+        pose = new Pose(transform.TransformPoint(p + Vector3.up * trackingHeightOffset), transform.rotation * r);
+        return true;
+    }
+
     void Update()
     {
-        var head = XRInputDevices.GetDeviceAtXRNode(XRNode.Head);
-        bool wasVR = IsVR;
-        IsVR = head.isValid;
-        if (IsVR != wasVR)
-        {
-            ReleasePointer();
-            floorTracking = false;
-            xrSubsystems.Clear();
-            SubsystemManager.GetSubsystems(xrSubsystems);
-            foreach (var subsystem in xrSubsystems)
-                if (subsystem.running && subsystem.GetTrackingOriginMode() == TrackingOriginModeFlags.Floor)
-                    floorTracking = true;
-            if (!IsVR && view)
-            {
-                view.transform.localPosition = desktopEyePosition;
-                view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
-            }
-        }
-
-        // Tracking remains active while the menu is open; never aim the headset
-        // at a target or apply a scripted camera rotation.
-        if (IsVR && view)
-        {
-            if (head.TryGetFeatureValue(XRUsages.devicePosition, out Vector3 position))
-                view.transform.localPosition = position + (floorTracking ? Vector3.zero : desktopEyePosition);
-            if (head.TryGetFeatureValue(XRUsages.deviceRotation, out Quaternion rotation))
-                view.transform.localRotation = rotation;
-        }
-        else if (view)
+        RefreshHead();
+        if (!IsVR && view)
             view.transform.localPosition = desktopEyePosition - Vector3.up * (desktopEyePosition.y * .62f * collapseWeight + .36f * braceWeight);
 
         var left = XRInputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         var right = XRInputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        var keyboard = Keyboard.current;
         left.TryGetFeatureValue(XRUsages.menuButton, out bool leftMenu);
         right.TryGetFeatureValue(XRUsages.menuButton, out bool rightMenu);
         right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger);
@@ -106,8 +159,11 @@ public sealed class Chapter4Player : MonoBehaviour
         Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;
+        MoveStonePressed = canMove && (IsVR ? Buttons.XPressed : focused && keyboard != null &&
+            (keyboard.xKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame));
         FirePressed = focused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
-        ReloadPressed = canMove && ((focused && Keyboard.current?.rKey.wasPressedThisFrame == true) || Buttons.BPressed);
+        ReloadPressed = canMove && (IsVR ? Buttons.BPressed : focused && keyboard != null &&
+            (keyboard.bKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame));
         AimHeld = focused && canMove && !IsVR && Mouse.current?.rightButton.isPressed == true;
         RetryPressed = focused && Keyboard.current?.rKey.wasPressedThisFrame == true;
         ContactPressed = focused && (Keyboard.current?.fKey.wasPressedThisFrame == true || leftTrigger && !previousLeftTrigger);
@@ -142,7 +198,6 @@ public sealed class Chapter4Player : MonoBehaviour
         }
 
         Vector2 input = Vector2.zero;
-        var keyboard = Keyboard.current;
         right.TryGetFeatureValue(XRUsages.gripButton, out bool grip);
         IsBracing = keyboard?.leftCtrlKey.isPressed == true || keyboard?.rightCtrlKey.isPressed == true || IsVR && grip;
         braceWeight = Mathf.MoveTowards(braceWeight, IsBracing ? 1 : 0, Time.deltaTime * 5);
@@ -215,5 +270,13 @@ public sealed class Chapter4Player : MonoBehaviour
         ReleasePointer();
     }
 
-    void OnDisable() { ReleasePointer(); }
+    void OnDisable()
+    {
+        Application.onBeforeRender -= ApplyHeadPose;
+        if (trackingSubsystem != null) trackingSubsystem.trackingOriginUpdated -= ResetOrigin;
+        trackingSubsystem = null;
+        calibratedOrigin = TrackingOriginModeFlags.Unknown;
+        if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
+        ReleasePointer();
+    }
 }

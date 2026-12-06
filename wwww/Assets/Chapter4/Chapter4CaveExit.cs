@@ -13,8 +13,8 @@ public sealed class Chapter4CaveExit
     readonly BoxCollider seal;
     readonly Transform slab;
     readonly MeshCollider slabSurface;
+    readonly Chapter4CaveFall fall;
     readonly Transform[] loose = new Transform[2];
-    readonly Vector3[] home = new Vector3[2];
     readonly Vector3[] deposit = new Vector3[2];
     readonly bool[] placed = new bool[2];
     readonly Quaternion[] rest = new Quaternion[2];
@@ -59,14 +59,14 @@ public sealed class Chapter4CaveExit
 
         Stone("左壁崩岩", -2.48f, .36f, 0, new Vector3(2.65f, 2.02f, 2.02f), -13);
         Stone("左壁斷石", -2.17f, .66f, 1.15f, new Vector3(1.96f, 1.42f, 1.63f), 19);
-        Stone("左壁石冠", -2.66f, .82f, 2.10f, new Vector3(1.52f, 1.05f, 1.26f), -28);
+        var leftCrown = Stone("左壁石冠", -2.66f, .82f, 2.10f, new Vector3(1.52f, 1.05f, 1.26f), -28);
         Stone("左側碎塊", -1.79f, -.37f, 0, new Vector3(1.12f, .86f, .98f), 27);
         Stone("斜靠洞壁的碎岩", -3.08f, -.43f, .08f, new Vector3(2.1f, 1.68f, 1.62f), 42);
         Stone("左壁石腳", -1.74f, .95f, .06f, new Vector3(1.34f, 1.25f, 1.42f), -33);
         Stone("左壁石腳", -2.14f, -.89f, 0, new Vector3(.78f, .48f, .63f), 4);
         Stone("右壁崩岩", 2.60f, 1.15f, 0, new Vector3(2.68f, 2.24f, 1.9f), 9);
         Stone("右壁斷石", 2.34f, 1.36f, 1.35f, new Vector3(1.91f, 1.42f, 1.55f), -18);
-        Stone("右壁石冠", 2.76f, 1.46f, 2.34f, new Vector3(1.30f, .89f, 1.22f), 32);
+        var rightCrown = Stone("右壁石冠", 2.76f, 1.46f, 2.34f, new Vector3(1.30f, .89f, 1.22f), 32);
         Stone("右側碎塊", 1.78f, 1.2f, 0, new Vector3(1.02f, .75f, 1.24f), -24);
         Stone("右壁石腳", 3.12f, .18f, .05f, new Vector3(1.87f, 1.84f, 1.43f), -37);
         Stone("右壁石腳", 1.85f, 1.82f, 0, new Vector3(1.40f, .88f, .90f), 14);
@@ -85,7 +85,7 @@ public sealed class Chapter4CaveExit
             Vector3 spot = stone.position;
             if (!slabSurface.Raycast(new Ray(spot + Vector3.up * 3, Vector3.down), out var hit, 5))
                 throw new InvalidOperationException("Loose stone has no support on the cave slab.");
-            home[i] = stone.position = new Vector3(spot.x, hit.point.y + halfHeight - .045f, spot.z);
+            stone.position = new Vector3(spot.x, hit.point.y + halfHeight - .045f, spot.z);
             rest[i] = stone.rotation;
             deposit[i] = Ground(-1.83f - i * .13f, -1.55f - i * .78f) + Vector3.up * (halfHeight - .025f);
         }
@@ -95,6 +95,8 @@ public sealed class Chapter4CaveExit
         seal = barrier.AddComponent<BoxCollider>();
         seal.center = new Vector3(0, 2.1f, .47f);
         seal.size = new Vector3(8.8f, 5.8f, .4f);
+        seal.enabled = false;
+        fall = new Chapter4CaveFall(flow, frame, slab, loose, leftCrown, rightCrown);
     }
 
     static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
@@ -128,10 +130,15 @@ public sealed class Chapter4CaveExit
 
     int WithinReach()
     {
-        var feet = Player.transform.position;
+        var feet = Player.InteractionFeet;
         Vector3 local = frame.InverseTransformPoint(feet);
         if (local.z > .25f || local.z < -2.05f || Mathf.Abs(local.x) > 2.1f) return -1;
-        Vector3 reach = TrackedHand(out var hand) ? hand : feet + Vector3.up * 1.18f;
+        Vector3 reach = feet + Vector3.up * 1.18f;
+        if (Player.IsVR)
+        {
+            if (!Player.TryGetHandPose(XRNode.LeftHand, out var hand)) return -1;
+            reach = hand.position;
+        }
         int pick = -1;
         float nearest = 1.65f;
         for (int i = 0; i < loose.Length; i++)
@@ -145,28 +152,19 @@ public sealed class Chapter4CaveExit
 
     bool AtDeposit()
     {
-        Vector3 local = frame.InverseTransformPoint(Player.transform.position);
-        return local.x < -1.0f && Chapter4Evacuation.FlatDistance(Player.transform.position, deposit[carried]) < 1.55f;
-    }
-
-    bool TrackedHand(out Vector3 position)
-    {
-        position = default;
-        if (!Player.IsVR) return false;
-        var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        if (!right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hand) ||
-            !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 headset)) return false;
-        position = Player.view.transform.position + Player.transform.TransformVector(hand - headset);
-        return true;
+        Vector3 feet = Player.InteractionFeet;
+        Vector3 local = frame.InverseTransformPoint(feet);
+        return local.x < -1.0f && Chapter4Evacuation.FlatDistance(feet, deposit[carried]) < 1.55f;
     }
 
     public string Objective => GetObjective(out _);
     public string GetObjective(out bool showActionHint)
     {
         showActionHint = false;
-        string action = Player.IsVR ? "按右手 A " : "";
+        string action = Player.IsVR ? "按左手 X " : "按 X 或 E ";
         if (Open) return "路通了，跟著族人走出洞口";
+        if (!fall.Started) return "沿著岩窟走向後洞口";
+        if (!fall.Settled) return "洞頂在震，當心落石";
         if (puttingDown) return "把石頭放穩";
         if (Carrying)
         {
@@ -178,10 +176,21 @@ public sealed class Chapter4CaveExit
         return showActionHint ? action + "搬起大石上鬆動的石頭" : "洞口被落石堵住了，靠近石堆幫莫那清路";
     }
 
+    public void SetPaused(bool paused) => fall.SetPaused(paused);
+
     public void Tick(bool inChamber, float dt)
     {
         if (!inChamber || Open) return;
-        if (Player.InteractPressed && !puttingDown)
+        if (!fall.Settled)
+        {
+            var feet = Player.InteractionFeet;
+            var local = frame.InverseTransformPoint(feet);
+            bool nearDoor = local.z <= .5f && local.x * local.x + local.z * local.z <= 49f && cave.Sheltered(feet);
+            fall.Tick(nearDoor, dt);
+            seal.enabled = fall.SlabLanded;
+            return;
+        }
+        if (Player.MoveStonePressed && !puttingDown)
         {
             if (!Carrying)
             {
@@ -219,7 +228,11 @@ public sealed class Chapter4CaveExit
         var eye = Player.view.transform;
         var facing = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
         Vector3 grip = eye.position + facing * .52f - Vector3.up * .40f;
-        if (TrackedHand(out var hand)) grip = hand + facing * .09f;
+        if (Player.IsVR)
+        {
+            if (!Player.TryGetHandPose(XRNode.LeftHand, out var hand)) return;
+            grip = hand.position + Vector3.Cross(Vector3.up, facing) * .16f + Vector3.up * .075f + facing * .045f;
+        }
         stone.position = Vector3.MoveTowards(stone.position, grip, dt * 4.5f);
     }
 
@@ -274,14 +287,9 @@ public sealed class Chapter4CaveExit
         carried = -1;
         puttingDown = Open = false;
         push = settle = 0;
-        PlaceSlab(0);
-        for (int i = 0; i < loose.Length; i++)
-        {
-            placed[i] = false;
-            loose[i].SetPositionAndRotation(home[i], rest[i]);
-            loose[i].GetComponentInChildren<MeshCollider>().enabled = true;
-        }
-        seal.enabled = true;
+        Array.Clear(placed, 0, placed.Length);
+        fall.Reset();
+        seal.enabled = false;
         Physics.SyncTransforms();
     }
 }

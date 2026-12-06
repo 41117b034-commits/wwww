@@ -587,7 +587,7 @@ public static class Chapter4SceneAuthoring
         var player = playerObject.AddComponent<Chapter4Player>();
         var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
         cameraObject.tag = "MainCamera"; cameraObject.transform.SetParent(playerObject.transform, false);
-        cameraObject.transform.localPosition = new Vector3(0, 1.65f, 0);
+        cameraObject.transform.localPosition = new Vector3(0, 1.72f, 0);
         player.view = cameraObject.GetComponent<Camera>();
         player.view.fieldOfView = 64; player.view.nearClipPlane = .06f; player.view.farClipPlane = 225;
         player.view.allowHDR = true; player.view.backgroundColor = RenderSettings.fogColor;
