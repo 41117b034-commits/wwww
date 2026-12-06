@@ -167,7 +167,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         otherEscortIndex=Step==0?0:checkpointOtherEscortIndex;
         if(Selected==Mission.Pihu&&Step>0){AtCrossing=true;safePihu=checkpointPihu;}
         // The other squad takes its own side of the same school, without teleporting.
-        combat.SchoolEncounter=this;combat.playerTarget.position=player.view.transform.position-Vector3.up*.38f;
+        combat.SchoolEncounter=this;combat.playerTarget.position=player.TorsoPosition;
         player.chapter=null;player.station=null;player.combat=null;player.school=school;player.speed=Chapter3Player.WalkSpeed;
         if(!preserveArrival)player.Warp(Step==0?new Vector3(-2,.06f,-6):checkpointPlayer,
             Step==0?new Vector3(Selected==Mission.Bawan?-23:25,1.2f,-4):Selected==Mission.Bawan?new Vector3(-27,1.2f,43):new Vector3(29,1.2f,37));
@@ -200,7 +200,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         }
         if(!Fighting)return;
         if(noticeUntil>0&&Time.time>=noticeUntil&&!ui.VoiceBusy){noticeUntil=0;ui.Say("",null);}
-        combat.playerTarget.position=player.view.transform.position-Vector3.up*.38f;
+        combat.playerTarget.position=player.TorsoPosition;
         if(Selected==Mission.Tado)UpdateAssault();else if(Selected==Mission.Bawan)UpdateBreakthrough();else UpdateCover();
         if(!Fighting)return;
         MoveOtherSquad();
@@ -214,7 +214,6 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
         combat.healthText.text="生命值  "+Health+" / 100";
         var w=combat.weapons;combat.ammoText.text=w.Selected==Chapter3Weapons.Weapon.Rifle?"村田十八年式  "+(w.Loaded?1:0)+" / 1   備彈 "+w.Reserve:"獵刀";
-        combat.crosshair.text=w.Aiming?"·":"+";
         if(w.Reloading)combat.combatText.text+="\n單發裝填  "+Mathf.CeilToInt(w.ReloadProgress*100)+"%";
         else if(!string.IsNullOrEmpty(w.Feedback))combat.combatText.text+="\n"+w.Feedback;
         combat.hurtOverlay.color=new Color(.6f,.025f,.01f,Mathf.Clamp01(1-(Time.time-hurtAt)/.7f)*.32f);

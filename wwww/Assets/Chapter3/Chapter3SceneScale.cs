@@ -1,5 +1,4 @@
-// The standing eye is 1.65 m in the third chapter. These proportions come from
-// the first chapter's standing view, ordinary trees, and adult and child rigs.
+// Scene proportions were calibrated from the first chapter at a 1.65 m reference eye height.
 public static class Chapter3SceneScale
 {
     public const float TreeHeight = 8.668f;

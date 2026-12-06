@@ -28,6 +28,7 @@ public sealed class Chapter3StationController : MonoBehaviour
     public string CurrentLine { get; private set; }
     public int Waypoint { get; private set; }
     bool equipmentBusy;
+    int weaponChosenFrame;
     public Chapter3ReadinessConversation Readiness {get;private set;}
     public bool RefusalCommitted => CurrentStage==Stage.Refused||CurrentStage==Stage.Ended;
     Chapter3MonaRebuke rebuke;
@@ -84,16 +85,19 @@ public sealed class Chapter3StationController : MonoBehaviour
             if(choice==1)ChooseWeapon(Chapter3Weapons.Weapon.Knife);
             else if(choice==2)ChooseWeapon(Chapter3Weapons.Weapon.Rifle);
         }
-        else if(CurrentStage==Stage.Equipment && !equipmentBusy)
+        else if(CurrentStage==Stage.Equipment && !equipmentBusy && Time.frameCount!=weaponChosenFrame)
         {
-            var target=ChosenWeapon==Chapter3Weapons.Weapon.Knife?knifeFocus:rifleFocus;
-            var other=ChosenWeapon==Chapter3Weapons.Weapon.Knife?rifleFocus:knifeFocus;
-            string name=ChosenWeapon==Chapter3Weapons.Weapon.Knife?"獵刀":"村田十八年式步槍";
+            bool knife=ChosenWeapon==Chapter3Weapons.Weapon.Knife;
+            var target=knife?knifeFocus:rifleFocus;
+            var other=knife?rifleFocus:knifeFocus;
+            string name=knife?"獵刀":"村田十八年式步槍";
             bool near=Flat(player.transform.position,target.position)<=2;
-            ui.hint.text=near?(player.IsVR?"按右手扳機拿起":"拿起")+name:Flat(player.transform.position,other.position)<=2?
-                "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(ChosenWeapon==Chapter3Weapons.Weapon.Knife?"右":"左")+"側木桌領取"+name+"。";
-            if(player.ActionPressed&&ChosenWeapon.HasValue)
-                TakeWeapon(ChosenWeapon.Value,keyboardPickup:Keyboard.current?.eKey.wasPressedThisFrame==true);
+            string pickupHint=player.IsVR?(knife?"按右手扳機拿起":"按右手 A 拿起"):"拿起";
+            ui.hint.text=near?pickupHint+name:Flat(player.transform.position,other.position)<=2?
+                "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(knife?"右":"左")+"側木桌領取"+name+"。";
+            bool keyboardPickup=Keyboard.current?.eKey.wasPressedThisFrame==true;
+            if(ChosenWeapon.HasValue && (keyboardPickup || (knife?player.ActionPressed:player.RightAPressed)))
+                TakeWeapon(ChosenWeapon.Value,keyboardPickup);
         }
     }
     void LateUpdate()
@@ -145,7 +149,7 @@ public sealed class Chapter3StationController : MonoBehaviour
     {
         if(CurrentStage!=Stage.WeaponChoice||ChosenWeapon.HasValue||HasWeapon)return false;
         if(weapon!=Chapter3Weapons.Weapon.Knife&&weapon!=Chapter3Weapons.Weapon.Rifle)return false;
-        ChosenWeapon=weapon;Choice.gameObject.SetActive(false);CurrentStage=Stage.Equipment;
+        ChosenWeapon=weapon;weaponChosenFrame=Time.frameCount;Choice.gameObject.SetActive(false);CurrentStage=Stage.Equipment;
         player.canMove=player.canLook=true;ui.objective.text=weapon==Chapter3Weapons.Weapon.Knife?"到右側木桌領取獵刀":"到左側木桌領取步槍";
         bool knife=weapon==Chapter3Weapons.Weapon.Knife;
         var pickup=knife?knifePickup:riflePickup;

@@ -166,7 +166,12 @@ public static class Chapter3UnifiedAuthoring
         c.healthText=Text(c.hud.transform,"",25,new Vector2(.025f,.72f),new Vector2(.25f,.78f));
         c.ammoText=Text(c.hud.transform,"",24,new Vector2(.025f,.66f),new Vector2(.38f,.72f));
         c.combatText=Text(c.hud.transform,"",23,new Vector2(.025f,.51f),new Vector2(.40f,.65f));
-        c.crosshair=Text(c.hud.transform,"",26,new Vector2(.475f,.47f),new Vector2(.525f,.53f));c.crosshair.alignment=TextAnchor.MiddleCenter;
+        c.crosshair=new GameObject("武器準星",typeof(RectTransform),typeof(Chapter3AimReticle)).GetComponent<Chapter3AimReticle>();
+        var reticleRect=c.crosshair.rectTransform;
+        reticleRect.SetParent(c.hud.transform,false);
+        reticleRect.anchorMin=reticleRect.anchorMax=new Vector2(.5f,.5f);
+        reticleRect.sizeDelta=new Vector2(64,64);
+        c.crosshair.raycastTarget=false;c.crosshair.enabled=false;
         c.hurtOverlay=Panel(c.hud.transform,"受傷泛紅",Vector2.zero,Vector2.one,Color.clear).GetComponent<Image>();c.hurtOverlay.raycastTarget=false;
         c.downPanel=Panel(parent,"檢查點重試",new Vector2(.26f,.31f),new Vector2(.74f,.67f),new Color(.04f,.04f,.035f,.97f));
         Text(c.downPanel.transform,"你受傷倒下了",34,new Vector2(.08f,.70f),new Vector2(.92f,.91f));

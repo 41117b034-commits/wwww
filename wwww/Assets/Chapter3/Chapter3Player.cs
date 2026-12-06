@@ -17,7 +17,11 @@ public sealed class Chapter3Player : MonoBehaviour
     public bool DialogueFraming {get;set;}
     public const float WalkSpeed = 2.7f;
     public float speed = WalkSpeed;
+    [SerializeField, Tooltip("第三章 VR 視角額外提高的公尺數")]
+    float vrEyeHeightOffset = .30f;
     public bool IsVR { get; private set; }
+    // Keep the visual lift out of body-based story triggers. Leaning and crouching still move the body point.
+    public Vector3 TorsoPosition => view.transform.position - Vector3.up * (.38f + (IsVR ? vrEyeHeightOffset : 0f));
     public bool ControlsFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : Application.isFocused;
     public bool ActionPressed { get; private set; }
     readonly ChapterVRButtons buttons = new ChapterVRButtons();
@@ -93,7 +97,7 @@ public sealed class Chapter3Player : MonoBehaviour
         if (IsVR != head.isValid)
         {
             IsVR = head.isValid;
-            view.transform.localPosition = desktopEye;
+            view.transform.localPosition = IsVR ? desktopEye + Vector3.up * vrEyeHeightOffset : desktopEye;
             view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
         ApplyHeadPose();
@@ -110,6 +114,7 @@ public sealed class Chapter3Player : MonoBehaviour
         if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
             !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
         if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
+        position.y += vrEyeHeightOffset;
         view.transform.localPosition = position;
     }
     void Update()

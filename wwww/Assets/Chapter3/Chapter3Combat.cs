@@ -15,7 +15,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public GameObject[] enemyTemplates;
     public Transform runtimeEnemies,playerTarget,ammoPoint,exitPoint;
     public GameObject hud,downPanel;
-    public Text healthText,ammoText,combatText,crosshair;
+    public Text healthText,ammoText,combatText;
+    public Chapter3AimReticle crosshair;
     public Image hurtOverlay;
     public Button retry;
     public Vector3 spawn=new Vector3(0,.08f,-8);
@@ -108,10 +109,9 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             return;
         }
         if(warningUntil>0&&Time.time>=warningUntil&&!ui.VoiceBusy){warningUntil=0;ui.Say("",null);}
-        playerTarget.position=player.view.transform.position-Vector3.up*.38f;
+        playerTarget.position=player.TorsoPosition;
         healthText.text="生命值  "+Health+" / 100";
         ammoText.text=weapons.Selected==Chapter3Weapons.Weapon.Rifle ? "村田十八年式  "+(weapons.Loaded?"1":"0")+" / 1   備彈 "+weapons.Reserve : "獵刀";
-        crosshair.text=Fighting?(weapons.Aiming?"·":"+"):"";
         string progress="前方巡警  "+DefeatedCount+" / "+enemyTemplates.Length;
         if(Fighting)
         {

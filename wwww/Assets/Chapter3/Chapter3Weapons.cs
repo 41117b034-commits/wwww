@@ -72,9 +72,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (player.IsVR ? player.RightBPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
-            var school = combat.SchoolEncounter;
-            bool handBusy = school && (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
-            if (handBusy) queuedAttack = false;
+            if (HandNeededForInteraction()) queuedAttack = false;
             else if (Selected == Weapon.Knife ? player.RightHandFlicked : player.RightAPressed) RequestAttack();
         }
         else if (m?.leftButton.wasPressedThisFrame == true)
@@ -89,6 +87,11 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (!player.IsVR && captured && Selected == Weapon.Knife && m?.leftButton.isPressed == true && Ready) Attack();
     }
     bool Supporting() => combat && combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Supporting;
+    bool HandNeededForInteraction()
+    {
+        var school = combat.SchoolEncounter;
+        return school && (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
+    }
     public bool RequestAttack()
     {
         AdvanceReload();
@@ -116,6 +119,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     {
         ClearInputBuffer(); StopReloadAudio();
         if (vrReloadPrompt) vrReloadPrompt.SetActive(false);
+        if (combat && combat.crosshair) combat.crosshair.enabled = false;
     }
     void PlayReloadAudio()
     {
@@ -262,7 +266,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     string ReloadFeedback(string message) => message + (combat.player.IsVR ? "。" : "，裝填。");
     string SupplyHint => combat.player.IsVR ? "按右手扳機補給" : "補給";
     public string Controls => combat.player.IsVR
-        ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "右手 A 射擊 · 按住左手 X 瞄準")
+        ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "按住左手 X 瞄準 · 右手 A 射擊")
         : (Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶");
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }
     void LateUpdate() { Present(); }
@@ -278,6 +282,9 @@ public sealed class Chapter3Weapons : MonoBehaviour
             vrReloadPrompt.SetActive(showReloadPrompt);
         if (Time.time > feedbackUntil) Feedback = "";
         float aimTarget = Aiming ? 1 : 0; aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, Time.deltaTime * 6);
+        bool showReticle = combat.Fighting && !Supporting() && !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive)
+            && !(combat.player.IsVR && HandNeededForInteraction()) && (Selected == Weapon.Knife || Loaded);
+        combat.crosshair.SetState(showReticle, Selected, aimWeight);
         if (combat.Fighting && !combat.player.IsVR) combat.player.view.fieldOfView = Mathf.Lerp(60, 43, aimWeight);
         knife.gameObject.SetActive(Selected == Weapon.Knife); rifle.gameObject.SetActive(Selected == Weapon.Rifle);
         float swing = Mathf.Clamp01((Time.time - swingAt) / .58f);

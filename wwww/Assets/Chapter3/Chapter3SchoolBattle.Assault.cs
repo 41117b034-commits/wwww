@@ -75,7 +75,7 @@ public sealed partial class Chapter3SchoolBattle
         player.chapter = null; player.station = null; player.combat = null; player.school = school; player.speed = Chapter3Player.WalkSpeed;
         if(!preserveArrival)player.Warp(Step == 0 ? new Vector3(-2,.06f,-6) : checkpointPlayer,
             Step == 0 ? new Vector3(0,1.2f,12) : Step == 1 ? new Vector3(4,1.2f,32) : new Vector3(12,1.2f,32));
-        combat.playerTarget.position = player.view.transform.position - Vector3.up * .38f;
+        combat.playerTarget.position = player.TorsoPosition;
 
         if(!preserveArrival)RestoreCampusOfficers();
         foreach(var officer in Enemies)if(officer)officer.attackInterval=5.2f;

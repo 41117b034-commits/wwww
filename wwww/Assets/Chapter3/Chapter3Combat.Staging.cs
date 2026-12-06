@@ -89,7 +89,7 @@ public sealed partial class Chapter3Combat
     }
     bool OpeningShielded()
     {
-        Vector3 target=player.view.transform.position-Vector3.up*.38f;
+        Vector3 target=player.TorsoPosition;
         foreach(var enemy in localEnemies)
             if(enemy&&!enemy.Defeated&&ClearLine(enemy.AimPoint,target,enemy))return false;
         return localEnemies.Count>0;

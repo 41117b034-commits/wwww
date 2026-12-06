@@ -86,7 +86,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(CurrentStage==Stage.Down){if(battle.Menu.CanConfirmRetry&&player.ConsumeRetryPress())Retry();return;}
         if(!CombatActive)return;
         if(noticeUntil>0&&Time.time>=noticeUntil&&!ui.VoiceBusy){noticeUntil=0;ui.Say("",null);}
-        combat.playerTarget.position=player.view.transform.position-Vector3.up*.38f;
+        combat.playerTarget.position=player.TorsoPosition;
         MoveAlong(school.tado,tadoMotor,exit,ref tadoIndex,3.2f,false,Vector3.right*1.1f);
         if(Selected==Decision.Leave)
         {
@@ -342,7 +342,6 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
             else if(!string.IsNullOrEmpty(w.Feedback))combat.combatText.text+="\n"+w.Feedback;
         }
         foreach(var e in battle.Enemies)if(e&&!e.Defeated&&e.Telegraphing)combat.combatText.text+="\n警察正在瞄準！";
-        combat.crosshair.text=Supporting?"":w.Aiming?"·":"+";
         combat.hurtOverlay.color=new Color(.6f,.025f,.01f,Mathf.Clamp01(1-(Time.time-hurtAt)/.7f)*.32f);
     }
     public void Notice(string speaker,string line,float seconds)
