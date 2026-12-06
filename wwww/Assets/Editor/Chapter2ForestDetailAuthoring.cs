@@ -57,6 +57,14 @@ public static class Chapter2ForestDetailAuthoring
             var path=Directory.GetFiles(Root+"Materials",name+"*.mat").FirstOrDefault();if(path==null)continue;
             var m=AssetDatabase.LoadAssetAtPath<Material>(path);
             var sourceGuid=Path.GetFileNameWithoutExtension(path).Split('_').Last();
+            if (name == "BlackwalnutBark_")
+            {
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.SetFloat("_AlphaClip", 0);
+                m.SetFloat("_AlphaToMask", 0);
+                m.SetOverrideTag("RenderType", "Opaque");
+                m.renderQueue = (int)RenderQueue.Geometry;
+            }
             var sourcePath=AssetDatabase.FindAssets("t:Material").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(p=>!p.StartsWith(Root)&&AssetDatabase.AssetPathToGUID(p).StartsWith(sourceGuid));
             var source=sourcePath==null?null:AssetDatabase.LoadAssetAtPath<Material>(sourcePath);
             if(source&&source.HasProperty("_BumpMap")&&source.GetTexture("_BumpMap"))
@@ -87,6 +95,11 @@ public static class Chapter2ForestDetailAuthoring
         importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
         importer.sRGBTexture=!normal&&!path.Contains("_ao_");importer.maxTextureSize=size;
         importer.mipmapEnabled=true;importer.filterMode=FilterMode.Trilinear;importer.anisoLevel=16;
+        if (slot == "_BaseMap" && (m.name.StartsWith("Branch_") || m.name.StartsWith("BlackwalnutSpring_")))
+        {
+            importer.mipMapsPreserveCoverage = true;
+            importer.alphaTestReferenceValue = m.GetFloat("_Cutoff");
+        }
         importer.textureCompression=TextureImporterCompression.CompressedHQ;importer.compressionQuality=100;
         importer.SaveAndReimport();m.SetTexture(slot,AssetDatabase.LoadAssetAtPath<Texture2D>(path));
     }

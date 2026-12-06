@@ -167,7 +167,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
         else HideGreetings();
         if (player.IsVR && !Nearest) Nearest = nearby;
         if (player.IsVR)
-            skipLabel.text = (Nearest ? "右手 B 跳過探索" : "右手 A 跳過探索") + "\n長按左手 Y 直達夜間會議";
+            skipLabel.text = Nearest ? "右手 B 跳過探索" : "右手 A 跳過探索";
         else skipLabel.text = "跳過自由探索";
         if (Nearest && (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.E) || (player.IsVR && player.ActionPressed)))
             TryOpen(Nearest);

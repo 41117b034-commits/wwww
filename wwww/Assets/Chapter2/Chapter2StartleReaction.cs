@@ -39,7 +39,8 @@ public sealed class Chapter2StartleReaction : MonoBehaviour
         foreach(var skin in GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             Mesh original=skin.sharedMesh;if(!original)continue;
-            Mesh face=Resources.Load<Mesh>("FearFaces/"+original.name);
+            Mesh face=Resources.Load<Mesh>("ForestFear/"+original.name);
+            if(!face)face=Resources.Load<Mesh>("FearFaces/"+original.name);
             if(!face||face.GetBlendShapeIndex(FearShape)<0)continue;
             originalFaces.Add(original);faces.Add(skin);skin.sharedMesh=face;
             skin.SetBlendShapeWeight(face.GetBlendShapeIndex(FearShape),0);

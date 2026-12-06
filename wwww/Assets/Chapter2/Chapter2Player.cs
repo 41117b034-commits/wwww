@@ -10,8 +10,6 @@ public sealed class Chapter2Player : MonoBehaviour
     [Header("VR 額外高度（公尺，可直接輸入）")]
     [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
     [Min(-.5f)] public float vrHeightOffset = 0f;
-    [Header("VR 長按快捷鍵")]
-    [Min(.3f)] public float nightSkipHoldSeconds = 1.2f;
     public Chapter2Exploration Exploration { get; set; }
     public bool LeftPrimaryPressed => Buttons.XPressed;
     public bool RightPrimaryPressed => Buttons.APressed;
@@ -26,27 +24,22 @@ public sealed class Chapter2Player : MonoBehaviour
         public bool APressed { get; private set; }
         public bool BPressed { get; private set; }
         public bool XPressed { get; private set; }
-        public bool YPressed { get; private set; }
         public bool AHeld { get; private set; }
         public bool BHeld { get; private set; }
         public bool XHeld { get; private set; }
-        public bool YHeld { get; private set; }
-        public bool SkipHeldLongEnough { get; private set; }
-        float yStarted = -1;
-        bool skipSent;
-        internal void Sample(bool a, bool b, bool x, bool y, float holdSeconds)
+        internal void Sample(bool a, bool b, bool x)
         {
-            APressed = a && !AHeld; BPressed = b && !BHeld; XPressed = x && !XHeld; YPressed = y && !YHeld;
-            AHeld = a; BHeld = b; XHeld = x; YHeld = y; SkipHeldLongEnough = false;
-            if (!y) { yStarted = -1; skipSent = false; return; }
-            if (yStarted < 0) yStarted = Time.unscaledTime;
-            if (!skipSent && Time.unscaledTime - yStarted >= Mathf.Max(.3f, holdSeconds))
-            { SkipHeldLongEnough = true; skipSent = true; }
+            APressed = a && !AHeld;
+            BPressed = b && !BHeld;
+            XPressed = x && !XHeld;
+            AHeld = a;
+            BHeld = b;
+            XHeld = x;
         }
         internal void Reset()
         {
-            APressed = BPressed = XPressed = YPressed = false;
-            AHeld = BHeld = XHeld = YHeld = SkipHeldLongEnough = false; yStarted = -1; skipSent = false;
+            APressed = BPressed = XPressed = false;
+            AHeld = BHeld = XHeld = false;
         }
     }
     void SampleVRButtons()
@@ -58,8 +51,7 @@ public sealed class Chapter2Player : MonoBehaviour
         bool a = right.isValid && right.TryGetFeatureValue(CommonUsages.primaryButton, out bool av) && av;
         bool b = right.isValid && right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool bv) && bv;
         bool x = left.isValid && left.TryGetFeatureValue(CommonUsages.primaryButton, out bool xv) && xv;
-        bool y = left.isValid && left.TryGetFeatureValue(CommonUsages.secondaryButton, out bool yv) && yv;
-        buttonState.Sample(a, b, x, y, nightSkipHoldSeconds);
+        buttonState.Sample(a, b, x);
     }
     // Local tracking-space pose: shared by the head and Chapter2Axe.TrackHands.
     public bool TryGetHandPose(XRNode handNode, out Pose pose)
@@ -108,13 +100,30 @@ public sealed class Chapter2Player : MonoBehaviour
     Vector3 diagnosticRootStart, diagnosticHeadStart, diagnosticExpectedPosition;
     Quaternion diagnosticExpectedRotation;
     float diagnosticRootSpan, diagnosticHeadSpan, diagnosticLatePosition, diagnosticLateAngle;
-    void OnEnable()
+    bool forestDiagnosticStarted;
+    XRDisplaySubsystem diagnosticDisplay;
+    readonly System.Collections.Generic.List<XRDisplaySubsystem> diagnosticDisplays = new System.Collections.Generic.List<XRDisplaySubsystem>();
+    float diagnosticGpuSeconds;
+    int diagnosticGpuFrames;
+
+    void BeginDiagnosticWindow()
     {
+        diagnosticDisplay = null;
+        SubsystemManager.GetSubsystems(diagnosticDisplays);
+        foreach (var display in diagnosticDisplays)
+            if (display.running) { diagnosticDisplay = display; break; }
+        diagnosticGpuSeconds = 0;
+        diagnosticGpuFrames = 0;
         diagnosticStarted = Time.realtimeSinceStartup;
         diagnosticFrameTotal = diagnosticLongestFrame = 0;
         diagnosticFrames = diagnosticSlowFrames = 0;
         diagnosticDone = diagnosticHasSample = diagnosticPoseWritten = false;
         diagnosticRootSpan = diagnosticHeadSpan = diagnosticLatePosition = diagnosticLateAngle = 0;
+    }
+    void OnEnable()
+    {
+        forestDiagnosticStarted = false;
+        BeginDiagnosticWindow();
         if (!view) return;
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyRenderPose;
@@ -137,7 +146,19 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     void LateUpdate()
     {
-        if (diagnosticDone || !IsVR || !view) return;
+        if (!IsVR || !view) return;
+        if (!forestDiagnosticStarted && Exploration && Exploration.Active)
+        {
+            forestDiagnosticStarted = true;
+            BeginDiagnosticWindow();
+        }
+        if (diagnosticDone) return;
+        if (diagnosticDisplay != null && diagnosticDisplay.running &&
+            diagnosticDisplay.TryGetAppGPUTimeLastFrame(out var gpuSeconds) && gpuSeconds > 0)
+        {
+            diagnosticGpuSeconds += gpuSeconds;
+            diagnosticGpuFrames++;
+        }
         float dt = Time.unscaledDeltaTime;
         diagnosticFrameTotal += dt; diagnosticFrames++;
         diagnosticLongestFrame = Mathf.Max(diagnosticLongestFrame, dt);
@@ -153,7 +174,11 @@ public sealed class Chapter2Player : MonoBehaviour
         if (Time.realtimeSinceStartup - diagnosticStarted < 10f || diagnosticFrames < 30) return;
         diagnosticDone = true;
         float fps = diagnosticFrames / Mathf.Max(.001f, diagnosticFrameTotal);
-        Debug.Log($"[Chapter2 VR Report] FPS(avg)={fps:F1}; longestFrame={diagnosticLongestFrame * 1000:F1}ms; framesOver22ms={diagnosticSlowFrames}/{diagnosticFrames}; rootTravel={diagnosticRootSpan * 100:F2}cm; rawHeadTravel={diagnosticHeadSpan * 100:F2}cm; cameraChangeAfterPlayerUpdate={diagnosticLatePosition * 100:F2}cm/{diagnosticLateAngle:F2}deg; canMove={canMove}; boundaryRecoveries={(worldBoundary ? worldBoundary.Recoveries : 0)}. These are measurements, not a diagnosis.", this);
+        string window = forestDiagnosticStarted ? "forest exploration" : "chapter entry";
+        string gpu = diagnosticGpuFrames > 0 ? (1000 * diagnosticGpuSeconds / diagnosticGpuFrames).ToString("F2") + "ms" : "unavailable";
+        string refresh = diagnosticDisplay != null && diagnosticDisplay.running && diagnosticDisplay.TryGetDisplayRefreshRate(out var hz) && hz > 0
+            ? hz.ToString("F1") + "Hz" : "unavailable";
+        Debug.Log($"[Chapter2 VR Report] phase={window}; display={refresh}; appGPU(avg)={gpu}; FPS(avg)={fps:F1}; longestFrame={diagnosticLongestFrame * 1000:F1}ms; framesOver22ms={diagnosticSlowFrames}/{diagnosticFrames}; rootTravel={diagnosticRootSpan * 100:F2}cm; rawHeadTravel={diagnosticHeadSpan * 100:F2}cm; cameraChangeAfterPlayerUpdate={diagnosticLatePosition * 100:F2}cm/{diagnosticLateAngle:F2}deg; canMove={canMove}; boundaryRecoveries={(worldBoundary ? worldBoundary.Recoveries : 0)}. These are measurements, not a diagnosis.", this);
     }
     void OnDisable()
     {
@@ -235,9 +260,9 @@ public sealed class Chapter2Player : MonoBehaviour
     {
         var b = Keyboard.current;
         if (b == null) return false;
-        switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
+        switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
     }
-    public enum KeyControlName { One, Two, E, Space, P }
+    public enum KeyControlName { One, Two, E, Space }
     void Awake()
     {
         motor = GetComponent<CharacterController>();

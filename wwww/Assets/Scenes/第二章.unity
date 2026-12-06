@@ -5064,7 +5064,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 3808560406325459795, guid: 8f52cf137c01269468711855767ba7d6, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 018174347481ef04382bfba501e29876, type: 2}
   m_Bones:
   - {fileID: 583746238}
   - {fileID: 230060055}
@@ -6520,7 +6520,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 4979540956183789098, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 3ffa8d7ddb85dfb40aa22c9a982d23dc, type: 2}
   m_Bones:
   - {fileID: 1204419580}
   - {fileID: 890450787}
@@ -10156,6 +10156,7 @@ MonoBehaviour:
   - body: {fileID: 1996524301}
     renderer: {fileID: 867687798}
     cut: {fileID: 11400000, guid: f219cdd0f6826854da478005f6e654e9, type: 2}
+    distantFace: {fileID: 4300000, guid: e137032e617bab04ea943553c0fd6545, type: 2}
     head: {fileID: 363168052}
     origin: {x: -0.0050085927, y: 0.052875638, z: -0.084424816}
     right: {x: -1.02863, y: 0.043146193, z: 0.017262416}
@@ -13257,7 +13258,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 6728425135894765629, guid: 4e3eb271119974a48936b1c632085f95, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 5e63032ada312164fb381b6e67e12e37, type: 2}
   m_Bones:
   - {fileID: 456072138}
   - {fileID: 1931126709}
@@ -45924,7 +45925,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -3596327221792061937, guid: d244d618d418038419da25dfbf8b7210, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 95adfd1a51a83624cac378f012eb26f7, type: 2}
   m_Bones:
   - {fileID: 1957847500}
   - {fileID: 1039589172}
@@ -46757,6 +46758,7 @@ MonoBehaviour:
   - body: {fileID: 1971751213}
     renderer: {fileID: 1181692773}
     cut: {fileID: 11400000, guid: fee5af0d4035dfc4697b50f73e95e14d, type: 2}
+    distantFace: {fileID: 4300000, guid: 1a0fb231afeebca469f1e0401614456b, type: 2}
     head: {fileID: 491568340}
     origin: {x: 0.0005957983, y: 0.055705145, z: -0.09884968}
     right: {x: -1.0228717, y: -0.0018794906, z: 0.000022111282}
@@ -52922,7 +52924,7 @@ MonoBehaviour:
   knife: {fileID: 1009254910}
   knifeTip: {fileID: 1967331658}
   gripRenderer: {fileID: 159661812}
-  gripMesh: {fileID: 1, guid: 76e6ebfe9a8ef6c458c0abcf81bd4a03, type: 2}
+  gripMesh: {fileID: 4300000, guid: 59361ba78fa54994ea2ef7509056c2ec, type: 2}
   gripShape: 0
   gripBasis: {x: -0.452471, y: 0.5217251, z: 0.59047395, w: 0.4176284}
   gripCenter: {x: 0.006134537, y: 0.060429953, z: -0.00021621812}
@@ -52945,6 +52947,7 @@ MonoBehaviour:
   - body: {fileID: 159661812}
     renderer: {fileID: 1861978853}
     cut: {fileID: 11400000, guid: 02f1664fc5fc58145abbfc6abe4c3128, type: 2}
+    distantFace: {fileID: 4300000, guid: e8c452b1a0a42f74f903039e8012e80d, type: 2}
     head: {fileID: 1035004695}
     origin: {x: -0.007036801, y: 0.05283216, z: -0.06454706}
     right: {x: -0.99692965, y: 0.014362092, z: -0.03576636}
@@ -54286,7 +54289,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 639725158}
-  m_Mesh: {fileID: 2961971927172311331, guid: 55e1a35c0315a7a4ab8580743245281b, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 912516303cbccb04ca9ebf95c9d4f881, type: 2}
 --- !u!1 &639784055
 GameObject:
   m_ObjectHideFlags: 0
@@ -54620,8 +54623,8 @@ MonoBehaviour:
   leftPalmBasis: {x: -0.43672144, y: 0.48365858, z: 0.56274676, w: 0.50859106}
   rightPalmBasis: {x: 0.59782165, y: -0.3665263, z: -0.49645817, w: -0.5116612}
   fistRenderer: {fileID: 1783323330}
-  fistMesh: {fileID: 1, guid: 83b2e274229a59240813a7fa181f6799, type: 2}
-  refusalMesh: {fileID: 1, guid: 15965534b3df5f545879877264ada9ce, type: 2}
+  fistMesh: {fileID: 4300000, guid: 8cf46d1292675574c831e388e7506eb5, type: 2}
+  refusalMesh: {fileID: 4300000, guid: 6def5fa02599f6349b67c7a211ace40c, type: 2}
   fistShape: 0
   pointShape: 0
   angerShape: 1
@@ -54664,6 +54667,7 @@ MonoBehaviour:
   - body: {fileID: 1783323330}
     renderer: {fileID: 2132469434}
     cut: {fileID: 11400000, guid: 4685105791fa17b40b1ebdeeb3ce342e, type: 2}
+    distantFace: {fileID: 4300000, guid: c2a48d873b0902746934042f1afed1c5, type: 2}
     head: {fileID: 245875601}
     origin: {x: -0.009997313, y: 0.052375816, z: -0.105108276}
     right: {x: -1.0019499, y: -0.029528283, z: 0.024173621}
@@ -59316,7 +59320,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 705309030}
-  m_Mesh: {fileID: 2957954656828592045, guid: 38d70db323e2427499998419c88020ae, type: 3}
+  m_Mesh: {fileID: 4300000, guid: fd5f9e9ed03241344ab6f9b9fba67b8d, type: 2}
 --- !u!1 &705367896
 GameObject:
   m_ObjectHideFlags: 0
@@ -63231,7 +63235,7 @@ MonoBehaviour:
   knife: {fileID: 721246355}
   knifeTip: {fileID: 1047414945}
   gripRenderer: {fileID: 72749495}
-  gripMesh: {fileID: 1, guid: 504b114a29998ee408ca1a2fe46cd664, type: 2}
+  gripMesh: {fileID: 4300000, guid: 1fd6c2a18c7aeb94a9cd1e23d445a229, type: 2}
   gripShape: 0
   gripBasis: {x: -0.6680628, y: -0.16355999, z: -0.096748605, w: 0.71943027}
   gripCenter: {x: -0.008664171, y: 0.049817257, z: 0.0112078}
@@ -63254,6 +63258,7 @@ MonoBehaviour:
   - body: {fileID: 72749495}
     renderer: {fileID: 1380912077}
     cut: {fileID: 11400000, guid: a8bc88c29ac47994cb2902921de90159, type: 2}
+    distantFace: {fileID: 4300000, guid: f5e09ec70f87049488ecd53f3a6ace19, type: 2}
     head: {fileID: 295821836}
     origin: {x: -0.0004625854, y: 0.037609912, z: 0.085912935}
     right: {x: 1.0315721, y: -2.1100277e-10, z: 0.014197321}
@@ -66645,7 +66650,7 @@ MonoBehaviour:
   knife: {fileID: 374735660}
   knifeTip: {fileID: 125510457}
   gripRenderer: {fileID: 932453619}
-  gripMesh: {fileID: 1, guid: 4232130af8277764585be3c9ae592a2b, type: 2}
+  gripMesh: {fileID: 4300000, guid: da03d894adfc9c04aa827655c87d2583, type: 2}
   gripShape: 0
   gripBasis: {x: -0.7195071, y: 0.23353362, z: 0.25103733, w: 0.603947}
   gripCenter: {x: 0.0036164513, y: 0.058622904, z: 0.001307996}
@@ -66668,6 +66673,7 @@ MonoBehaviour:
   - body: {fileID: 932453619}
     renderer: {fileID: 68617204}
     cut: {fileID: 11400000, guid: f219cdd0f6826854da478005f6e654e9, type: 2}
+    distantFace: {fileID: 4300000, guid: e137032e617bab04ea943553c0fd6545, type: 2}
     head: {fileID: 1518998012}
     origin: {x: -0.0050086225, y: 0.052875668, z: -0.08442476}
     right: {x: -1.0455458, y: 0.043855857, z: 0.017544704}
@@ -66871,7 +66877,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -2682002590510626901, guid: e09d2108b7ed0394e89c55b572884218, type: 3}
+  m_Mesh: {fileID: 4300000, guid: d0e071f1be988bf4f8010aa795d232bd, type: 2}
   m_Bones:
   - {fileID: 236572991}
   - {fileID: 1797745540}
@@ -69902,7 +69908,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -3596327221792061937, guid: d244d618d418038419da25dfbf8b7210, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 95adfd1a51a83624cac378f012eb26f7, type: 2}
   m_Bones:
   - {fileID: 338885323}
   - {fileID: 2086713843}
@@ -70173,7 +70179,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -3596327221792061937, guid: d244d618d418038419da25dfbf8b7210, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 95adfd1a51a83624cac378f012eb26f7, type: 2}
   m_Bones:
   - {fileID: 2109930801}
   - {fileID: 472379940}
@@ -71439,7 +71445,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 6728425135894765629, guid: 4e3eb271119974a48936b1c632085f95, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 5e63032ada312164fb381b6e67e12e37, type: 2}
   m_Bones:
   - {fileID: 2135242638}
   - {fileID: 24345424}
@@ -78008,7 +78014,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -5447701298580032725, guid: 12978432ad85b574aaff1d27b32dc372, type: 3}
+  m_Mesh: {fileID: 4300000, guid: efc9588b43799084593d84681dd09f71, type: 2}
   m_Bones:
   - {fileID: 1807408660}
   - {fileID: 660609728}
@@ -94689,6 +94695,7 @@ MonoBehaviour:
   - body: {fileID: 1614603822}
     renderer: {fileID: 464574366}
     cut: {fileID: 11400000, guid: b16748759d15a4a4c9343570bfa19840, type: 2}
+    distantFace: {fileID: 4300000, guid: 8192e4e8d8272a643951e5e83b8fbbf4, type: 2}
     head: {fileID: 1122241494}
     origin: {x: -0.006616365, y: 0.057509404, z: -0.079049245}
     right: {x: -0.99691343, y: 0.018764148, z: 0.00748704}
@@ -101674,7 +101681,7 @@ MonoBehaviour:
   knife: {fileID: 1231943458}
   knifeTip: {fileID: 845086567}
   gripRenderer: {fileID: 1253421402}
-  gripMesh: {fileID: 1, guid: 2a9f414a53af0f5488aaf2f986c28ac0, type: 2}
+  gripMesh: {fileID: 4300000, guid: f9aea47278f646d46a29a5aa5723d79e, type: 2}
   gripShape: 0
   gripBasis: {x: 0.70644015, y: -0.5725253, z: -0.22984362, w: -0.34688473}
   gripCenter: {x: 0.008140474, y: 0.03924646, z: -0.03261333}
@@ -101697,6 +101704,7 @@ MonoBehaviour:
   - body: {fileID: 1253421402}
     renderer: {fileID: 355769167}
     cut: {fileID: 11400000, guid: fee5af0d4035dfc4697b50f73e95e14d, type: 2}
+    distantFace: {fileID: 4300000, guid: 1a0fb231afeebca469f1e0401614456b, type: 2}
     head: {fileID: 796285372}
     origin: {x: 0.0005957983, y: 0.055705145, z: -0.09884968}
     right: {x: -1.0228717, y: -0.0018794906, z: 0.000022111282}
@@ -107506,6 +107514,7 @@ MonoBehaviour:
   - body: {fileID: 853629063}
     renderer: {fileID: 722646219}
     cut: {fileID: 11400000, guid: 02f1664fc5fc58145abbfc6abe4c3128, type: 2}
+    distantFace: {fileID: 4300000, guid: e8c452b1a0a42f74f903039e8012e80d, type: 2}
     head: {fileID: 748779870}
     origin: {x: -0.007036801, y: 0.05283216, z: -0.06454706}
     right: {x: -0.996929, y: 0.0143620325, z: -0.03576648}
@@ -110626,7 +110635,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -5494604749815585516, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 15a91a8709b97e944872b2b87116e958, type: 2}
   m_Bones:
   - {fileID: 201810205}
   - {fileID: 623636541}
@@ -118033,7 +118042,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1362989911}
-  m_Mesh: {fileID: -2967362564226898247, guid: afbcfb1fbeae34942843ba6155799b21, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 1217e00934ca8174d82250b9ac7dad27, type: 2}
 --- !u!1 &1364900224
 GameObject:
   m_ObjectHideFlags: 0
@@ -120210,7 +120219,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 4979540956183789098, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 3ffa8d7ddb85dfb40aa22c9a982d23dc, type: 2}
   m_Bones:
   - {fileID: 266646528}
   - {fileID: 482269811}
@@ -120686,7 +120695,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -49170492560104606, guid: 77a533fa78bb9ad40be5d2f81b151c5a, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 7465a8bf6cb3f26468f573bd293cd633, type: 2}
   m_Bones:
   - {fileID: 1975958328}
   - {fileID: 1170158050}
@@ -122788,7 +122797,7 @@ MonoBehaviour:
   knife: {fileID: 1327809298}
   knifeTip: {fileID: 752466778}
   gripRenderer: {fileID: 63814041}
-  gripMesh: {fileID: 1, guid: 175314ac28d0f2049bcdf0c013c14abe, type: 2}
+  gripMesh: {fileID: 4300000, guid: 42fdacec06f42b5488920eeb6a8f1788, type: 2}
   gripShape: 0
   gripBasis: {x: -0.47390538, y: 0.5036667, z: 0.58459646, w: 0.42424107}
   gripCenter: {x: 0.004626076, y: 0.05990047, z: 0.00023793856}
@@ -122811,6 +122820,7 @@ MonoBehaviour:
   - body: {fileID: 63814041}
     renderer: {fileID: 902307536}
     cut: {fileID: 11400000, guid: 082f48cd389366b46adcd2e458b62a51, type: 2}
+    distantFace: {fileID: 4300000, guid: af059f4bc7dafb1468b70c380293256f, type: 2}
     head: {fileID: 1646746809}
     origin: {x: -0.0027608718, y: 0.05430228, z: -0.08097285}
     right: {x: -1.0279301, y: -0.038601283, z: -0.06393568}
@@ -129525,6 +129535,7 @@ MonoBehaviour:
   - body: {fileID: 1384185525}
     renderer: {fileID: 420256155}
     cut: {fileID: 11400000, guid: a8bc88c29ac47994cb2902921de90159, type: 2}
+    distantFace: {fileID: 4300000, guid: f5e09ec70f87049488ecd53f3a6ace19, type: 2}
     head: {fileID: 1122734923}
     origin: {x: -0.00046263766, y: 0.037609912, z: 0.08591322}
     right: {x: 1.0313325, y: -2.1827873e-10, z: 0.014194579}
@@ -131932,7 +131943,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 1, guid: df0a1678377f25240802685fcc2a587d, type: 2}
+  m_Mesh: {fileID: 4300000, guid: c1e0a9ddaace793449fe5f2e9ee78abd, type: 2}
   m_Bones:
   - {fileID: 127355558}
   - {fileID: 405145336}
@@ -135331,7 +135342,7 @@ MonoBehaviour:
   knife: {fileID: 47675652}
   knifeTip: {fileID: 1171033066}
   gripRenderer: {fileID: 1793782004}
-  gripMesh: {fileID: 1, guid: 6ed38d283036c7149b08b4a43a456ed3, type: 2}
+  gripMesh: {fileID: 4300000, guid: c64847c14506ab24e8213faebb3481de, type: 2}
   gripShape: 0
   gripBasis: {x: -0.47074762, y: 0.5589969, z: 0.57138073, w: 0.37342092}
   gripCenter: {x: 0.006388574, y: 0.058631632, z: -0.007968004}
@@ -135354,6 +135365,7 @@ MonoBehaviour:
   - body: {fileID: 1793782004}
     renderer: {fileID: 1873304092}
     cut: {fileID: 11400000, guid: 3730d4e0a11629f4eba7e780f47c0660, type: 2}
+    distantFace: {fileID: 4300000, guid: ad37395e7d9d78c4ea4f0ad7ed01aa94, type: 2}
     head: {fileID: 1693597676}
     origin: {x: -0.00058020593, y: 0.06249251, z: -0.0833206}
     right: {x: -1.0080093, y: 0.03495381, z: -0.015228825}
@@ -139756,7 +139768,7 @@ MonoBehaviour:
   knife: {fileID: 430784301}
   knifeTip: {fileID: 1330380776}
   gripRenderer: {fileID: 1503404856}
-  gripMesh: {fileID: 1, guid: 2eb0c9eedb18a524a932845b8a6c503c, type: 2}
+  gripMesh: {fileID: 4300000, guid: e4d98e3b6b8a15b48b63e63fc3848688, type: 2}
   gripShape: 0
   gripBasis: {x: -0.6680628, y: -0.16355999, z: -0.096748605, w: 0.71943027}
   gripCenter: {x: -0.008664171, y: 0.049817257, z: 0.0112078}
@@ -139824,6 +139836,7 @@ MonoBehaviour:
   - body: {fileID: 1503404856}
     renderer: {fileID: 1754294431}
     cut: {fileID: 11400000, guid: fc8ef3d8f65d8684aaedf2bb253ae72a, type: 2}
+    distantFace: {fileID: 4300000, guid: 00bd34230365b0244ba18bd91ac2acdf, type: 2}
     head: {fileID: 531569458}
     origin: {x: -0.000494223, y: 0.036508307, z: 0.085912995}
     right: {x: 1.0355884, y: -0.012585283, z: 0.01435892}
@@ -140178,7 +140191,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   vrHeightOffset: 0.9
-  nightSkipHoldSeconds: 1.2
   view: {fileID: 2114516367}
   canMove: 0
   canLook: 1
@@ -140546,6 +140558,7 @@ MonoBehaviour:
   - body: {fileID: 808516351}
     renderer: {fileID: 995278300}
     cut: {fileID: 11400000, guid: 4685105791fa17b40b1ebdeeb3ce342e, type: 2}
+    distantFace: {fileID: 4300000, guid: c2a48d873b0902746934042f1afed1c5, type: 2}
     head: {fileID: 742886482}
     origin: {x: -0.009997313, y: 0.052375816, z: -0.105108276}
     right: {x: -1.0019497, y: -0.029528223, z: 0.024173621}
@@ -141833,7 +141846,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -49170492560104606, guid: 77a533fa78bb9ad40be5d2f81b151c5a, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 7465a8bf6cb3f26468f573bd293cd633, type: 2}
   m_Bones:
   - {fileID: 2025657148}
   - {fileID: 1187254573}
@@ -143695,7 +143708,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1637166259}
-  m_Mesh: {fileID: -2967362564226898247, guid: afbcfb1fbeae34942843ba6155799b21, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 1217e00934ca8174d82250b9ac7dad27, type: 2}
 --- !u!1 &1637339586
 GameObject:
   m_ObjectHideFlags: 0
@@ -145945,6 +145958,7 @@ MonoBehaviour:
   - body: {fileID: 1388229591}
     renderer: {fileID: 914590212}
     cut: {fileID: 11400000, guid: b16748759d15a4a4c9343570bfa19840, type: 2}
+    distantFace: {fileID: 4300000, guid: 8192e4e8d8272a643951e5e83b8fbbf4, type: 2}
     head: {fileID: 979760183}
     origin: {x: -0.006616365, y: 0.057509404, z: -0.079049245}
     right: {x: -0.9969131, y: 0.018764118, z: 0.00748704}
@@ -152721,7 +152735,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 4331171981150650312, guid: b37820f3e090edb46a44e8e00055adcb, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 0bf35e9884648724691cef03cfdb1f71, type: 2}
   m_Bones:
   - {fileID: 1112530030}
   - {fileID: 1916556551}
@@ -157035,7 +157049,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -2682002590510626901, guid: e09d2108b7ed0394e89c55b572884218, type: 3}
+  m_Mesh: {fileID: 4300000, guid: d0e071f1be988bf4f8010aa795d232bd, type: 2}
   m_Bones:
   - {fileID: 2054446252}
   - {fileID: 1726565069}
@@ -157858,7 +157872,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 215812804378155711, guid: 04a74717488d6ae488d8cef381fb8b28, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 4b55235b3befacc44ad5a1f596278de1, type: 2}
   m_Bones:
   - {fileID: 1643177586}
   - {fileID: 940206737}
@@ -173960,7 +173974,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 0
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -5494604749815585516, guid: 4599037f8b4b606428611d1bda378ce4, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 15a91a8709b97e944872b2b87116e958, type: 2}
   m_Bones:
   - {fileID: 2110629297}
   - {fileID: 1436634385}
@@ -176022,7 +176036,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -5447701298580032725, guid: 12978432ad85b574aaff1d27b32dc372, type: 3}
+  m_Mesh: {fileID: 4300000, guid: efc9588b43799084593d84681dd09f71, type: 2}
   m_Bones:
   - {fileID: 233616167}
   - {fileID: 740516235}
@@ -180988,7 +181002,7 @@ MonoBehaviour:
   knife: {fileID: 1467531723}
   knifeTip: {fileID: 1986811117}
   gripRenderer: {fileID: 1736051643}
-  gripMesh: {fileID: 1, guid: 337e5d38ad0ca0b4b916501f167db39c, type: 2}
+  gripMesh: {fileID: 4300000, guid: b0ec4445bc762c741a11b8efeef18e8b, type: 2}
   gripShape: 0
   gripBasis: {x: -0.539494, y: 0.35763994, z: 0.2736001, w: 0.7114654}
   gripCenter: {x: 0.015184319, y: 0.042325597, z: 0.011405965}
@@ -181011,6 +181025,7 @@ MonoBehaviour:
   - body: {fileID: 1736051643}
     renderer: {fileID: 124366379}
     cut: {fileID: 11400000, guid: 308ef3c20c2521546a17d9dfa4e50638, type: 2}
+    distantFace: {fileID: 4300000, guid: 62bec24f4e164b142a6c4e642be5469d, type: 2}
     head: {fileID: 812252466}
     origin: {x: -0.0009807342, y: 0.04516379, z: -0.08438671}
     right: {x: -1.0307118, y: -0.015741881, z: -0.060332578}
@@ -181251,7 +181266,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2056499308}
-  m_Mesh: {fileID: 8745902178195871633, guid: 3cd6d4d618f563044bc92c18b934777a, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 13877390768b40440a0594d862be7f4b, type: 2}
 --- !u!1 &2058249778
 GameObject:
   m_ObjectHideFlags: 0

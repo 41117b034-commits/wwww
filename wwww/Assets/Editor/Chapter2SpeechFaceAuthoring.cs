@@ -10,6 +10,7 @@ using Object=UnityEngine.Object;
 public static class Chapter2SpeechFaceAuthoring
 {
     const string Folder="Assets/Chapter2/Poses/Speech";
+    const string StoryMeshes="Assets/Chapter2/Geometry/StoryMeshes/";
     static readonly Dictionary<Mesh,Chapter2FaceCut> cache=new Dictionary<Mesh,Chapter2FaceCut>();
     [MenuItem("Tools/Chapter 2/Bake Story Speech and Expressions")]
     public static void Apply(){
@@ -35,7 +36,7 @@ public static class Chapter2SpeechFaceAuthoring
         var surfaces=new List<Chapter2SpeechFace.Surface>();
         foreach(var skin in actor.GetComponentsInChildren<SkinnedMeshRenderer>(true)){
             int slot=Array.IndexOf(skin.bones,head);if(slot<0)continue;
-            var source=skin.sharedMesh;float h=skin.bounds.size.y;
+            var source=SpeechSource(skin,face);float h=skin.bounds.size.y;
             var vertices=source.vertices;var weights=source.boneWeights;var bind=source.bindposes[slot];
             float nz=float.NegativeInfinity,ny=0,nx=0;
             for(int i=0;i<vertices.Length;i++){
@@ -54,9 +55,24 @@ public static class Chapter2SpeechFaceAuthoring
             patch.sharedMaterials=skin.sharedMaterials.Select(m=>SpeechMaterial(m,true)).ToArray();
             skin.sharedMaterials=skin.sharedMaterials.Select(m=>SpeechMaterial(m,false)).ToArray();
             patch.updateWhenOffscreen=true;patch.localBounds=skin.localBounds;
-            surfaces.Add(new Chapter2SpeechFace.Surface{body=skin,renderer=patch,cut=cut,head=head,origin=head.InverseTransformPoint(head.position+r*nx+Vector3.up*ny+f*nz),right=head.InverseTransformVector(r*h),up=head.InverseTransformVector(Vector3.up*h),forward=head.InverseTransformVector(f*h)});
+            var distant=AssetDatabase.LoadAssetAtPath<Mesh>(StoryMeshes+"Face_"+cut.face.name+".asset");
+            surfaces.Add(new Chapter2SpeechFace.Surface{body=skin,renderer=patch,cut=cut,distantFace=distant,head=head,origin=head.InverseTransformPoint(head.position+r*nx+Vector3.up*ny+f*nz),right=head.InverseTransformVector(r*h),up=head.InverseTransformVector(Vector3.up*h),forward=head.InverseTransformVector(f*h)});
         }
         face.surfaces=surfaces.ToArray();EditorUtility.SetDirty(face);
+    }
+    static Mesh SpeechSource(SkinnedMeshRenderer skin, Chapter2SpeechFace face)
+    {
+        Mesh display = skin.sharedMesh;
+        if (!AssetDatabase.GetAssetPath(display).StartsWith(StoryMeshes, StringComparison.Ordinal)) return display;
+        var cut = face.surfaces?.FirstOrDefault(s => s.body == skin)?.cut;
+        if (!cut || !cut.face) return display;
+        // BuildPatch names the high-detail face with its source GUID and local file ID.
+        string[] key = cut.face.name.Split('_');
+        if (key.Length != 2 || !long.TryParse(key[1], out long id)) return display;
+        string path = AssetDatabase.GUIDToAssetPath(key[0]);
+        if (string.IsNullOrEmpty(path)) return display;
+        return AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().FirstOrDefault(m => m.name == display.name &&
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(m, out string guid, out long localId) && localId == id) ?? display;
     }
     static Chapter2FaceCut BuildPatch(Mesh source,SkinnedMeshRenderer skin,Transform head,Vector3 f,Vector3 r,float h,float nx,float ny,float nz,float mouthOffset){
         var v=source.vertices;var w=source.boneWeights;int slot=Array.IndexOf(skin.bones,head);var bind=source.bindposes[slot];var inv=bind.inverse;

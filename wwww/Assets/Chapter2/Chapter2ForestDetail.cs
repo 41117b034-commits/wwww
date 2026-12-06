@@ -72,8 +72,10 @@ internal sealed class Chapter2RenderQuality
     Mode mode;
     RenderPipelineAsset previousQuality;
     UniversalRenderPipelineAsset pipeline;
+    Light firelight;
+    LightShadows previousFireShadows;
 
-    public void Configure(bool vr, bool forest)
+    public void Configure(bool vr, bool forest, Light fire)
     {
         Mode next = vr ? Mode.VR : forest ? Mode.DesktopForest : Mode.Project;
         if (next == mode) return;
@@ -89,10 +91,17 @@ internal sealed class Chapter2RenderQuality
         pipeline.renderScale = Mathf.Max(1f, source.renderScale);
         if (vr)
         {
-            pipeline.msaaSampleCount = Mathf.Max(2, source.msaaSampleCount);
+            pipeline.msaaSampleCount = Mathf.Max(4, source.msaaSampleCount);
             pipeline.mainLightShadowmapResolution = Mathf.Min(2048, source.mainLightShadowmapResolution);
             pipeline.shadowDistance = Mathf.Min(40f, source.shadowDistance);
             pipeline.shadowCascadeCount = Mathf.Min(2, source.shadowCascadeCount);
+            if (fire)
+            {
+                // A shadowed point light renders the council into six shadow-map faces.
+                firelight = fire;
+                previousFireShadows = fire.shadows;
+                fire.shadows = LightShadows.None;
+            }
         }
         else
         {
@@ -106,6 +115,11 @@ internal sealed class Chapter2RenderQuality
 
     public void Restore()
     {
+        if (firelight)
+        {
+            firelight.shadows = previousFireShadows;
+            firelight = null;
+        }
         if (pipeline)
         {
             if (QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previousQuality;

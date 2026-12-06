@@ -30,8 +30,7 @@ public sealed partial class Chapter2Controller
 
     internal bool TrySaveChapter2Result(Action persist)
     {
-        // P previews have no completed daytime route. Keep the previous real result.
-        if (ResultSaved || !saveResult || meetingShortcutUsed) return true;
+        if (ResultSaved || !saveResult) return true;
         if (TreeDecision < 0 || TreeDecision > 1 || MeetingDecision < 0 || MeetingDecision > 1)
         {
             ShowTransitionError("第二章的選擇尚未完成，結果未保存。");

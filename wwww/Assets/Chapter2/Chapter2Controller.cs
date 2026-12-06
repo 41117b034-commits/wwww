@@ -67,7 +67,6 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     Chapter2ForestDetail forestDetail;
     bool dayPausedForFilm;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
-    bool meetingShortcutUsed;
     Chapter2Axe choppingAxe;
     bool choppingInVR;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
@@ -131,6 +130,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (!forestEscort) forestEscort = gameObject.AddComponent<Chapter2ForestEscort>();
         forestEscort.Initialize(this);
         Chapter2CastNames.Apply(this);
+        foreach (var face in dayGroup.GetComponentsInChildren<Chapter2SpeechFace>(true)) face.DetailViewer = player;
+        foreach (var face in nightGroup.GetComponentsInChildren<Chapter2SpeechFace>(true)) face.DetailViewer = player;
         ui.buttonA.onClick.AddListener(SelectA); ui.buttonB.onClick.AddListener(SelectB);
         ui.continueButton.onClick.AddListener(ReturnToMenu);
         player.canMove = false; player.canLook = false;
@@ -148,9 +149,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void Update()
     {
         if (!player || !ui) return;
-        renderQuality.Configure(player.IsVR, forestDetail && forestDetail.isActiveAndEnabled);
+        renderQuality.Configure(player.IsVR, forestDetail && forestDetail.isActiveAndEnabled, fireLight);
         ui.ConfigureVR(player.IsVR, exploration && exploration.ChatOpen, player.HasTrackedHeadPose);
-        if ((!exploration || !exploration.ChatOpen) && (Chapter2Player.Key(Chapter2Player.KeyControlName.P) || player.Buttons.SkipHeldLongEnough)) SkipToMeeting();
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
         if (CurrentStage == Stage.TreeChoice)
         {
@@ -169,25 +169,6 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     public void SelectA() { Choose(0); }
     public void SelectB() { Choose(1); }
-    // Preview the council without replaying the film, escort, and logging choice.
-    public void SkipToMeeting()
-    {
-        if (!isActiveAndEnabled || flow == null || meetingShortcutUsed || (int)CurrentStage >= (int)Stage.Meeting) return;
-        meetingShortcutUsed = true;
-        if (exploration) exploration.CancelExploration();
-        // Includes the separate axe-swing coroutine, which can otherwise change the UI later.
-        StopAllCoroutines();
-        if (chapterAudio) chapterAudio.StopAllAudio();
-        foreach (var actor in workers) if (actor) actor.speaking = false;
-        skip = true; readyToChoose = false; canChop = false; raisedFor = 0;
-        ReleaseOpeningFilm(resumeDay: false);
-        effects.Stop(); axe.SetActive(false);
-        if (routeGuide) routeGuide.GuidanceEnabled = false;
-        ui.HideChoices(); ui.meterPanel.SetActive(false); ui.endingPanel.SetActive(false);
-        ui.Line("", ""); ui.hint.text = ""; ui.fade.color = Color.black;
-        player.canMove = false; player.canLook = false;
-        flow = StartCoroutine(RunMeeting());
-    }
     public bool TryGetChopContact(out RaycastHit contact)
     {
         contact = default;
@@ -312,8 +293,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         else yield return new WaitForSeconds(.8f);
         SetStage(Stage.Complete);
-        // A preview has no completed daytime route and must not overwrite a real result.
-        if (saveResult && !meetingShortcutUsed)
+        if (saveResult)
         {
             var result = new Chapter2Result { treeChoice = TreeDecision == 0 ? "protect" : "fell", meetingChoice = MeetingDecision == 0 ? "support" : "refuse", woodIntegrity = Integrity, validCuts = ValidCuts, failedCuts = FailedCuts, casualties = TreeDecision == 0 ? 1 : 0, completed = true };
             PlayerPrefs.SetString("WusheEvent.Chapter2.Result", JsonUtility.ToJson(result)); PlayerPrefs.Save();
@@ -420,7 +400,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         ui.Line("", "");
     }
 
-    void ReleaseOpeningFilm(bool resumeDay = true)
+    void ReleaseOpeningFilm()
     {
         if (openingControls) { Destroy(openingControls); openingControls = null; }
         if (filmAudio) { filmAudio.Stop(); Destroy(filmAudio.gameObject); filmAudio = null; }
@@ -440,7 +420,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         if (videoTexture) { videoTexture.Release(); Destroy(videoTexture); videoTexture = null; }
         if (ui) ui.EndFilmView();
-        if (dayPausedForFilm && resumeDay && dayGroup) dayGroup.SetActive(true);
+        if (dayPausedForFilm && dayGroup) dayGroup.SetActive(true);
         dayPausedForFilm = false;
     }
     void VideoError(VideoPlayer source, string message) { videoError = true; Debug.LogWarning("[Chapter2] Opening film unavailable; using story captions. " + message); }

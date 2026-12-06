@@ -11,11 +11,13 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     [Serializable] public class Surface {
         public SkinnedMeshRenderer body,renderer;
         public Chapter2FaceCut cut;
+        public Mesh distantFace;
         public Transform head;
         public Vector3 origin,right,up,forward;
         [NonSerialized] public Material[] restingMaterials, speakingMaterials;
     }
     public Surface[] surfaces;
+    public Chapter2Player DetailViewer { private get; set; }
     public float MouthWeight {get;private set;}
     public float AngerWeight {get;private set;}
     public float WorryWeight {get;private set;}
@@ -150,6 +152,7 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         foreach(var surface in surfaces)
         {
             if(!surface.renderer||!surface.renderer.sharedMesh)continue;
+            UpdateFaceDetail(surface);
             if(surface.head&&surface.body){
                 surface.body.GetPropertyBlock(block);
                 block.SetVector("_StoryCutOrigin",surface.head.TransformPoint(surface.origin));
@@ -165,5 +168,37 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     }
     static void Set(SkinnedMeshRenderer skin,string shape,float weight){int index=skin.sharedMesh.GetBlendShapeIndex(shape);if(index>=0)skin.SetBlendShapeWeight(index,weight*100);}
     static Vector3 InverseAxis(Vector3 axis)=>axis/Mathf.Max(.00001f,axis.sqrMagnitude);
-    void OnDisable(){MouthWeight=0;}
+    void UpdateFaceDetail(Surface surface)
+    {
+        if (!DetailViewer || !surface.distantFace || !surface.head || !surface.cut || !surface.cut.face) return;
+        Mesh current = surface.renderer.sharedMesh;
+        if (current != surface.cut.face && current != surface.distantFace) return;
+        // Different entry and exit distances prevent rapid switching at the boundary.
+        float distance = current == surface.distantFace ? 2.75f : 3.5f;
+        bool far = DetailViewer.IsVR && (DetailViewer.view.transform.position - surface.head.position).sqrMagnitude > distance * distance;
+        SetFaceMesh(surface, far ? surface.distantFace : surface.cut.face);
+    }
+
+    static void SetFaceMesh(Surface surface, Mesh mesh)
+    {
+        var renderer = surface.renderer;
+        if (renderer.sharedMesh == mesh) return;
+        if (renderer.updateWhenOffscreen)
+        {
+            // Unity calculates skinned bounds from the current pose in this mode.
+            renderer.sharedMesh = mesh;
+            return;
+        }
+        var bounds = renderer.localBounds;
+        renderer.sharedMesh = mesh;
+        renderer.localBounds = bounds;
+    }
+    void OnDisable()
+    {
+        MouthWeight = 0;
+        if (surfaces == null) return;
+        foreach (var surface in surfaces)
+            if (surface.distantFace && surface.renderer && surface.renderer.sharedMesh == surface.distantFace && surface.cut && surface.cut.face)
+                SetFaceMesh(surface, surface.cut.face);
+    }
 }
