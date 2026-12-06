@@ -92,11 +92,11 @@ public sealed class Chapter3StationController : MonoBehaviour
             var other=knife?rifleFocus:knifeFocus;
             string name=knife?"獵刀":"村田十八年式步槍";
             bool near=Flat(player.transform.position,target.position)<=2;
-            string pickupHint=player.IsVR?(knife?"按右手扳機拿起":"按右手 A 拿起"):"拿起";
+            string pickupHint=player.IsVR?"按右手 A 拿起":"拿起";
             ui.hint.text=near?pickupHint+name:Flat(player.transform.position,other.position)<=2?
                 "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(knife?"右":"左")+"側木桌領取"+name+"。";
             bool keyboardPickup=Keyboard.current?.eKey.wasPressedThisFrame==true;
-            if(ChosenWeapon.HasValue && (keyboardPickup || (knife?player.ActionPressed:player.RightAPressed)))
+            if(ChosenWeapon.HasValue && (keyboardPickup || player.RightAPressed))
                 TakeWeapon(ChosenWeapon.Value,keyboardPickup);
         }
     }

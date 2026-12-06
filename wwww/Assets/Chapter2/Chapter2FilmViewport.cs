@@ -64,7 +64,8 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
     {
         captionArea = default;
         if (shot.centeredCaptionWidth <= 0 || overlap.width <= 0 || overlap.height <= 0) return;
-        captionUV = new Rect((1f - shot.centeredCaptionWidth) * .5f, .4f, shot.centeredCaptionWidth, .2f);
+        float bottom = shot.keepBottomCaption ? .05f : .4f;
+        captionUV = new Rect((1f - shot.centeredCaptionWidth) * .5f, bottom, shot.centeredCaptionWidth, .6f - bottom);
         var frame = new Vector2(coverage.width / uv.width, coverage.height / uv.height);
         Vector2 min = coverage.min + Vector2.Scale(captionUV.min - uv.min, frame);
         Vector2 size = Vector2.Scale(captionUV.size, frame);
@@ -75,11 +76,15 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
         // fill the remaining field from the same shot, without copying or clipping words.
         frame *= Mathf.Min(1f, safe.width / size.x, safe.height / size.y);
         size = Vector2.Scale(captionUV.size, frame);
-        captionArea = new Rect(safe.center - size * .5f, size);
-        var scale = new Vector2(1f / frame.x, 1f / frame.y);
         var inset = new Vector2((float)shot.insetPixels.x / player.clip.width, (float)shot.insetPixels.y / player.clip.height);
-        uv.min = Vector2.Max(inset, Vector2.one * .5f + Vector2.Scale(coverage.min - safe.center, scale));
-        uv.max = Vector2.Min(Vector2.one - inset, Vector2.one * .5f + Vector2.Scale(coverage.max - safe.center, scale));
+        // Distribute spare height according to the picture above and below the captions.
+        // A low subtitle should not stretch the last few source rows across the bottom of the lens.
+        float below = Mathf.InverseLerp(inset.y, 1f - inset.y - captionUV.height, captionUV.yMin);
+        var preferredMin = new Vector2(safe.center.x - size.x * .5f, Mathf.Lerp(coverage.yMin, coverage.yMax - size.y, below));
+        captionArea = new Rect(Vector2.Max(safe.min, Vector2.Min(preferredMin, safe.max - size)), size);
+        var scale = new Vector2(1f / frame.x, 1f / frame.y);
+        uv.min = Vector2.Max(inset, captionUV.min + Vector2.Scale(coverage.min - captionArea.min, scale));
+        uv.max = Vector2.Min(Vector2.one - inset, captionUV.max + Vector2.Scale(coverage.max - captionArea.max, scale));
     }
 
     bool EyeBounds(Camera.MonoOrStereoscopicEye eye, Plane plane, out Rect bounds)

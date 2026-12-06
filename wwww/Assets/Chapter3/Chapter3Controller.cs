@@ -36,6 +36,7 @@ public sealed class Chapter3Controller : MonoBehaviour
     Keyboard imeKeyboard;
     bool composing, requestFinished;
     int compositionFrame = -10, requestVersion;
+    int departFrame;
     float readableAfter;
     void Start()
     {
@@ -89,8 +90,8 @@ public sealed class Chapter3Controller : MonoBehaviour
         if(CurrentStage==Stage.Equipment)
         {
             float d=FlatDistance(player.transform.position,knifePickup.position);
-            ui.hint.text=d<=2 ? (player.IsVR ? "按右手扳機拿起獵刀" : "拿起獵刀") : "走到巴萬身旁的木桌，領取獵刀。";
-            if(player.ActionPressed)TakeKnife();
+            ui.hint.text=d<=2 ? (player.IsVR ? "按右手 A 拿起獵刀" : "拿起獵刀") : "走到巴萬身旁的木桌，領取獵刀。";
+            if(Time.frameCount!=departFrame && (player.RightAPressed || Keyboard.current?.eKey.wasPressedThisFrame==true))TakeKnife();
         }
     }
     void Composition(IMECompositionString text){composing=text.Count>0;compositionFrame=Time.frameCount;}
@@ -168,7 +169,7 @@ public sealed class Chapter3Controller : MonoBehaviour
     public bool Depart()
     {
         if(!isActiveAndEnabled||CurrentStage!=Stage.Conversation||CompletedTurns!=RequiredTurns||WaitingForReply||Time.unscaledTime<readableAfter)return false;
-        ui.chat.SetActive(false);bawan.speaking=false;CurrentStage=Stage.Equipment;
+        ui.chat.SetActive(false);bawan.speaking=false;departFrame=Time.frameCount;CurrentStage=Stage.Equipment;
         ui.objective.text="到木桌旁領取獵刀";player.canMove=player.canLook=true;
         Chapter3PickupArrow.Show(ui,knifePickup);return true;
     }

@@ -16,16 +16,16 @@ MonoBehaviour:
   soundtrack: {fileID: 8300000, guid: 6c3919fe19394776a35c11a6a0b56ba9, type: 3}
   shots:
   - firstFrame: 0
-    insetPixels: {x: 0, y: 85}
+    insetPixels: {x: 0, y: 46}
   - firstFrame: 35
-    insetPixels: {x: 122, y: 0}
+    insetPixels: {x: 65, y: 0}
   - firstFrame: 80
-    insetPixels: {x: 129, y: 0}
+    insetPixels: {x: 69, y: 0}
   - firstFrame: 121
     insetPixels: {x: 0, y: 0}
     showWholeCard: 1
   - firstFrame: 274
-    insetPixels: {x: 0, y: 12}
+    insetPixels: {x: 0, y: 7}
   - firstFrame: 358
     insetPixels: {x: 0, y: 0}
   - firstFrame: 402
@@ -38,7 +38,7 @@ MonoBehaviour:
   - firstFrame: 512
     insetPixels: {x: 0, y: 0}
     showWholeCard: 1
-  - firstFrame: 878
+  - firstFrame: 801
     insetPixels: {x: 0, y: 0}
-  - firstFrame: 885
-    insetPixels: {x: 0, y: 12}
+  - firstFrame: 808
+    insetPixels: {x: 0, y: 7}

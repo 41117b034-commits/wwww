@@ -93,7 +93,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         go.layer = ui.videoImage.gameObject.layer;
         var r = (RectTransform)go.transform;
         r.SetParent(ui.videoImage.transform, false);
-        r.anchorMin = new Vector2(.15f, .025f); r.anchorMax = new Vector2(.85f, .115f);
+        r.anchorMin = new Vector2(.36f, .885f); r.anchorMax = new Vector2(.64f, .975f);
         r.offsetMin = r.offsetMax = Vector2.zero;
         var bg = go.GetComponent<UnityEngine.UI.Image>(); bg.color = new Color(0, 0, 0, .85f); bg.raycastTarget = false;
         var label = new GameObject("Shortcut label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
