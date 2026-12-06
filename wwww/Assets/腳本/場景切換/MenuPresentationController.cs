@@ -5,10 +5,12 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.XR;
 
 public sealed class MenuPresentationController : MonoBehaviour
 {
     private static MenuPresentationController instance;
+    private static bool HeadsetConnected => InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
 
     private readonly HashSet<int> boundLanguageButtons = new HashSet<int>();
     private readonly HashSet<int> boundVolumeButtons = new HashSet<int>();
@@ -135,7 +137,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         // Let the menu accept input first. Only one low-priority mesh may be
         // in flight if a player chooses immediately or moves to another screen.
         yield return new WaitForSecondsRealtime(.55f);
-        while (!skipMeshPreparation && !enteringChapter && menu.IsValid() && menu.isLoaded && SceneManager.GetActiveScene() == menu
+        while (!HeadsetConnected && !skipMeshPreparation && !enteringChapter && menu.IsValid() && menu.isLoaded && SceneManager.GetActiveScene() == menu
             && preparedMeshes.Count < SharedBodies.Length)
         {
             if (preparingMesh == null)
@@ -248,7 +250,8 @@ public sealed class MenuPresentationController : MonoBehaviour
         var previousPriority = Application.backgroundLoadingPriority;
         try
         {
-            Application.backgroundLoadingPriority = UnityEngine.ThreadPriority.High;
+            Application.backgroundLoadingPriority = HeadsetConnected
+                ? UnityEngine.ThreadPriority.Low : UnityEngine.ThreadPriority.High;
             AsyncOperation opening = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
             if (opening == null)
             {

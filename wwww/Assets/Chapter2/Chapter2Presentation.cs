@@ -19,6 +19,10 @@ public sealed class Chapter2Presentation : MonoBehaviour
     int desktopSibling;
     RenderMode desktopMode;
     Vector2 desktopHeadingMax, desktopMeterMin;
+    CanvasScaler scaler;
+    float desktopPixelsPerUnit;
+    bool worldAnchored, readyToAnchor;
+    const float PanelDistance = 2.7f;
     bool filmViewActive;
     int previousMask, previousCanvasLayer, previousVideoLayer;
     CameraClearFlags previousClearFlags;
@@ -105,9 +109,15 @@ public sealed class Chapter2Presentation : MonoBehaviour
         locationCaptionGroup.alpha=Mathf.Clamp01(alpha);
         locationCaptionGroup.gameObject.SetActive(!string.IsNullOrEmpty(text));
     }
-    public void ConfigureVR(bool value)
+    public void ConfigureVR(bool value, bool conversationOpen = false, bool trackedPose = true)
     {
-        if (value == inVR) return;
+        readyToAnchor = trackedPose;
+        bool anchor = readyToAnchor && (filmViewActive || choicePanel.activeSelf || conversationOpen);
+        if (value == inVR)
+        {
+            if (inVR && worldAnchored != anchor) PlaceVRCanvas(anchor);
+            return;
+        }
         inVR = value;
         var r = (RectTransform)canvas.transform;
         var status = StatusArea;
@@ -118,9 +128,16 @@ public sealed class Chapter2Presentation : MonoBehaviour
             desktopParent = r.parent;
             desktopSibling = r.GetSiblingIndex();
             desktopMode = canvas.renderMode;
+            scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler)
+            {
+                desktopPixelsPerUnit = scaler.dynamicPixelsPerUnit;
+                scaler.dynamicPixelsPerUnit = Mathf.Max(2f, desktopPixelsPerUnit);
+            }
             canvas.renderMode=RenderMode.WorldSpace;
-            r.SetParent(view.transform,false);
-            r.sizeDelta=new Vector2(1600,900); r.localScale=Vector3.one*0.0023f; r.localPosition=new Vector3(0,0,2.7f); r.localRotation=Quaternion.identity;
+            canvas.worldCamera = view;
+            r.sizeDelta = new Vector2(1600, 900);
+            PlaceVRCanvas(anchor);
             // Keep status text in the binocular centre without shrinking its glyphs or the film.
             status.anchorMin = new Vector2(.22f, .06f);
             status.anchorMax = new Vector2(.78f, .84f);
@@ -134,6 +151,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
             r.SetParent(desktopParent, false);
             r.SetSiblingIndex(desktopSibling);
             r.localScale = Vector3.one;
+            if (scaler) scaler.dynamicPixelsPerUnit = desktopPixelsPerUnit;
             canvas.renderMode = desktopMode;
             canvas.worldCamera = view;
             status.anchorMin = Vector2.zero;
@@ -144,6 +162,27 @@ public sealed class Chapter2Presentation : MonoBehaviour
         status.offsetMin = status.offsetMax = Vector2.zero;
         cursor.transform.parent.gameObject.SetActive(!inVR);
     }
+    void PlaceVRCanvas(bool anchor)
+    {
+        worldAnchored = anchor;
+        var panel = canvas.transform;
+        var eye = view.transform;
+        if (anchor)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+            if (forward.sqrMagnitude < .001f)
+                forward = Vector3.Cross(eye.right, Vector3.up);
+            forward.Normalize();
+            panel.SetParent(null, false);
+            panel.SetPositionAndRotation(eye.position + forward * PanelDistance, Quaternion.LookRotation(forward, Vector3.up));
+        }
+        else
+        {
+            panel.SetParent(eye, false);
+            panel.SetLocalPositionAndRotation(Vector3.forward * PanelDistance, Quaternion.identity);
+        }
+        panel.localScale = Vector3.one * .0023f;
+    }
     public void Line(string name, string text)
     {
         dialoguePanel.SetActive(!string.IsNullOrEmpty(text)); speaker.text=name; subtitle.text=text;
@@ -152,6 +191,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         choiceTitle.text=title; choiceA.text=a; choiceB.text=b;
         choicePanel.SetActive(true);
+        if (inVR && readyToAnchor && !worldAnchored) PlaceVRCanvas(true);
     }
     public void HideChoices() { choicePanel.SetActive(false); }
     public void SetMeter(float phase,int hits)

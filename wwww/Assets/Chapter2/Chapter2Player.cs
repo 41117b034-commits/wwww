@@ -1,10 +1,10 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
-using System.Collections.Generic;
 using CommonUsages = UnityEngine.XR.CommonUsages;
 
 // Metre-scale player shared by keyboard/mouse and tracked XR devices.
+[DefaultExecutionOrder(-100)]
 public sealed class Chapter2Player : MonoBehaviour
 {
     [Header("VR 額外高度（公尺，可直接輸入）")]
@@ -115,6 +115,10 @@ public sealed class Chapter2Player : MonoBehaviour
         diagnosticFrames = diagnosticSlowFrames = 0;
         diagnosticDone = diagnosticHasSample = diagnosticPoseWritten = false;
         diagnosticRootSpan = diagnosticHeadSpan = diagnosticLatePosition = diagnosticLateAngle = 0;
+        if (!view) return;
+        XRDevice.DisableAutoXRCameraTracking(view, true);
+        Application.onBeforeRender += ApplyRenderPose;
+        RefreshHead();
     }
     void RecordTrackingSample(Vector3 rawHead)
     {
@@ -153,6 +157,9 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     void OnDisable()
     {
+        Application.onBeforeRender -= ApplyRenderPose;
+        RestoreDesktopView();
+        if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
         buttonState.Reset(); buttonFrame = -1;
         PrimaryPressed = SecondaryPressed = ActionPressed = HandRaised = false;
     }
@@ -175,7 +182,55 @@ public sealed class Chapter2Player : MonoBehaviour
     Vector3 beforeChatPosition, beforeChatViewPosition;
     Quaternion beforeChatRotation, beforeChatViewRotation;
     float beforeChatPitch;
-    readonly List<UnityEngine.XR.InputDevice> devices = new List<UnityEngine.XR.InputDevice>();
+    UnityEngine.XR.InputDevice head;
+    Pose desktopView;
+    public bool HasTrackedHeadPose { get; private set; }
+
+    void RefreshHead()
+    {
+        head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        if (!head.isValid)
+        {
+            RestoreDesktopView();
+            return;
+        }
+
+        if (!IsVR)
+        {
+            desktopView = new Pose(view.transform.localPosition, view.transform.localRotation);
+            IsVR = true;
+        }
+        if (ApplyHeadPose(out Vector3 rawPosition)) RecordTrackingSample(rawPosition);
+    }
+
+    void ApplyRenderPose()
+    {
+        // Only refresh the tracked transform here. Gameplay input is sampled in Update.
+        if (IsVR && head.isValid) ApplyHeadPose(out _);
+    }
+
+    bool ApplyHeadPose(out Vector3 position)
+    {
+        position = default;
+        if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return false;
+        bool hasState = head.TryGetFeatureValue(CommonUsages.trackingState, out var state);
+        bool positioned = (!hasState || (state & InputTrackingState.Position) != 0)
+            && head.TryGetFeatureValue(CommonUsages.devicePosition, out position);
+        if (positioned) view.transform.localPosition = position + Vector3.up * (.05f + vrHeightOffset);
+        if ((!hasState || (state & InputTrackingState.Rotation) != 0)
+            && head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
+        {
+            view.transform.localRotation = rotation;
+            if (positioned) HasTrackedHeadPose = true;
+        }
+        return positioned;
+    }
+
+    void RestoreDesktopView()
+    {
+        if (IsVR && view) view.transform.SetLocalPositionAndRotation(desktopView.position, desktopView.rotation);
+        IsVR = HasTrackedHeadPose = false;
+    }
     public static bool Key(KeyControlName k)
     {
         var b = Keyboard.current;
@@ -183,7 +238,11 @@ public sealed class Chapter2Player : MonoBehaviour
         switch (k) { case KeyControlName.One: return b.digit1Key.wasPressedThisFrame; case KeyControlName.Two: return b.digit2Key.wasPressedThisFrame; case KeyControlName.E: return b.eKey.wasPressedThisFrame; case KeyControlName.P: return b.pKey.wasPressedThisFrame; default: return b.spaceKey.wasPressedThisFrame; }
     }
     public enum KeyControlName { One, Two, E, Space, P }
-    void Awake() { motor = GetComponent<CharacterController>(); }
+    void Awake()
+    {
+        motor = GetComponent<CharacterController>();
+        if (!view) view = GetComponentInChildren<Camera>();
+    }
     void Start()
     {
         if (!worldBoundary) worldBoundary = GetComponent<Chapter2WorldBoundary>();
@@ -191,15 +250,8 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     void Update()
     {
-        UnityEngine.XR.InputDevices.GetDevicesAtXRNode(XRNode.Head, devices);
-        IsVR = devices.Count > 0 && devices[0].isValid;
         diagnosticPoseWritten = false;
-        if (IsVR)
-        {
-            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 p)) view.transform.localPosition = p + Vector3.up * (0.05f + vrHeightOffset);
-            if (devices[0].TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion q)) view.transform.localRotation = q;
-            if (devices[0].TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 diagnosticHead)) RecordTrackingSample(diagnosticHead);
-        }
+        RefreshHead();
         SampleVRButtons();
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
@@ -225,7 +277,13 @@ public sealed class Chapter2Player : MonoBehaviour
             var k = Keyboard.current;
             move = new Vector2((k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0), (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0));
         }
-        if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis)) move += axis;
+        if (IsVR && left.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 axis))
+        {
+            // Raw XR axes can remain slightly off centre when the stick is released.
+            const float deadzone = .18f;
+            float magnitude = axis.magnitude;
+            if (magnitude > deadzone) move += axis.normalized * Mathf.InverseLerp(deadzone, 1f, magnitude);
+        }
         if (IsVR && right.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 turn) && Mathf.Abs(turn.x) > 0.75f && Time.unscaledTime > nextSnap)
         { transform.Rotate(0, Mathf.Sign(turn.x) * 30, 0); nextSnap = Time.unscaledTime + 0.35f; }
         Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;

@@ -63,6 +63,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     VideoPlayer video;
     AudioSource filmAudio;
     RenderTexture videoTexture;
+    readonly Chapter2RenderQuality renderQuality = new Chapter2RenderQuality();
+    Chapter2ForestDetail forestDetail;
     bool dayPausedForFilm;
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     bool meetingShortcutUsed;
@@ -119,6 +121,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         { Debug.LogError("[Chapter2] Required scene references are missing.", this); enabled = false; return; }
         if (!chapterAudio) chapterAudio = GetComponent<Chapter2AudioManager>();
         if (!chapterAudio) chapterAudio = gameObject.AddComponent<Chapter2AudioManager>();
+        forestDetail = dayGroup.GetComponent<Chapter2ForestDetail>();
         if (!exploration) exploration = GetComponent<Chapter2Exploration>();
         if (!exploration) exploration = gameObject.AddComponent<Chapter2Exploration>();
         exploration.chapter = this;
@@ -145,7 +148,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void Update()
     {
         if (!player || !ui) return;
-        ui.ConfigureVR(player.IsVR);
+        renderQuality.Configure(player.IsVR, forestDetail && forestDetail.isActiveAndEnabled);
+        ui.ConfigureVR(player.IsVR, exploration && exploration.ChatOpen, player.HasTrackedHeadPose);
         if ((!exploration || !exploration.ChatOpen) && (Chapter2Player.Key(Chapter2Player.KeyControlName.P) || player.Buttons.SkipHeldLongEnough)) SkipToMeeting();
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
         if (CurrentStage == Stage.TreeChoice)
@@ -367,7 +371,14 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 video.audioOutputMode = VideoAudioOutputMode.None;
                 chapterAudio.PlayMusic(chapterAudio.introMusic);
             }
-            video.renderMode = VideoRenderMode.RenderTexture; videoTexture = new RenderTexture(1280, 720, 0); videoTexture.Create(); video.targetTexture = videoTexture;
+            video.renderMode = VideoRenderMode.RenderTexture;
+            int width = clip.width > 0 ? (int)clip.width : 1280;
+            int height = clip.height > 0 ? (int)clip.height : 720;
+            float scale = Mathf.Min(1f, (float)SystemInfo.maxTextureSize / Mathf.Max(width, height));
+            videoTexture = new RenderTexture(Mathf.Max(1, Mathf.RoundToInt(width * scale)),
+                Mathf.Max(1, Mathf.RoundToInt(height * scale)), 0) { wrapMode = TextureWrapMode.Clamp };
+            videoTexture.Create();
+            video.targetTexture = videoTexture;
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
             ShowOpeningControls();
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd;
@@ -629,6 +640,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (chapterAudio) chapterAudio.StopAllAudio();
         if (flow != null) StopCoroutine(flow);
         ReleaseOpeningFilm();
+        renderQuality.Restore();
         if (ui) { ui.buttonA.onClick.RemoveListener(SelectA); ui.buttonB.onClick.RemoveListener(SelectB); ui.continueButton.onClick.RemoveListener(ReturnToMenu); }
         Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
     }

@@ -2,54 +2,116 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-// Morning-only quality override. The shared project pipeline and night scene stay authored as before.
+// This component follows the daytime scenery, including its suspension during the film.
 public sealed class Chapter2ForestDetail : MonoBehaviour
 {
     public Camera view;
     public Renderer ground;
     public Material detailedFloor;
     Material previousFloor;
-    RenderPipelineAsset previousQuality;
-    UniversalRenderPipelineAsset morningPipeline;
+    Chapter2Player player;
     UniversalAdditionalCameraData cameraData;
     AntialiasingMode previousAA;
     AntialiasingQuality previousAAQuality;
-    bool previousPostProcessing;
+    bool previousPostProcessing, desktopAA;
 
     void OnEnable()
     {
-        if(!Application.isPlaying)return;
-        if(ground&&detailedFloor){previousFloor=ground.sharedMaterial;ground.sharedMaterial=detailedFloor;}
-        previousQuality=QualitySettings.renderPipeline;
-        var source=GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-        if(source)
+        if (!Application.isPlaying) return;
+        if (ground && detailedFloor)
         {
-            morningPipeline=Instantiate(source);morningPipeline.name="Chapter2 morning detail (runtime)";
-            morningPipeline.hideFlags=HideFlags.DontSave;
-            morningPipeline.renderScale=Mathf.Max(1,source.renderScale);
-            morningPipeline.mainLightShadowmapResolution=view&&view.stereoEnabled?2048:4096;
-            morningPipeline.shadowDistance=65;
-            morningPipeline.shadowCascadeCount=4;
-            QualitySettings.renderPipeline=morningPipeline;
+            previousFloor = ground.sharedMaterial;
+            ground.sharedMaterial = detailedFloor;
         }
-        if(view)
+        if (!view) return;
+        cameraData = view.GetUniversalAdditionalCameraData();
+        player = view.GetComponentInParent<Chapter2Player>();
+        Update();
+    }
+
+    void Update()
+    {
+        if (!cameraData) return;
+        bool wantsDesktopAA = !(player ? player.IsVR : view.stereoEnabled);
+        if (wantsDesktopAA == desktopAA) return;
+        if (wantsDesktopAA)
         {
-            cameraData=view.GetUniversalAdditionalCameraData();
-            previousAA=cameraData.antialiasing;previousAAQuality=cameraData.antialiasingQuality;
-            previousPostProcessing=cameraData.renderPostProcessing;
-            // SMAA is compatible with this project's deferred renderer and avoids temporal blur.
-            if(!view.stereoEnabled){cameraData.renderPostProcessing=true;cameraData.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;cameraData.antialiasingQuality=AntialiasingQuality.High;}
+            previousAA = cameraData.antialiasing;
+            previousAAQuality = cameraData.antialiasingQuality;
+            previousPostProcessing = cameraData.renderPostProcessing;
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            cameraData.antialiasingQuality = AntialiasingQuality.High;
+            desktopAA = true;
         }
+        else RestoreCamera();
+    }
+
+    void RestoreCamera()
+    {
+        if (desktopAA && cameraData)
+        {
+            cameraData.antialiasing = previousAA;
+            cameraData.antialiasingQuality = previousAAQuality;
+            cameraData.renderPostProcessing = previousPostProcessing;
+        }
+        desktopAA = false;
     }
 
     void OnDisable()
     {
-        if(ground&&previousFloor)ground.sharedMaterial=previousFloor;
-        if(cameraData){cameraData.antialiasing=previousAA;cameraData.antialiasingQuality=previousAAQuality;cameraData.renderPostProcessing=previousPostProcessing;}
-        if(morningPipeline)
+        if (ground && previousFloor) ground.sharedMaterial = previousFloor;
+        RestoreCamera();
+    }
+}
+
+// The chapter owns one pipeline override across the film, forest and council.
+internal sealed class Chapter2RenderQuality
+{
+    enum Mode { Project, DesktopForest, VR }
+    Mode mode;
+    RenderPipelineAsset previousQuality;
+    UniversalRenderPipelineAsset pipeline;
+
+    public void Configure(bool vr, bool forest)
+    {
+        Mode next = vr ? Mode.VR : forest ? Mode.DesktopForest : Mode.Project;
+        if (next == mode) return;
+        Restore();
+        if (next == Mode.Project) return;
+
+        previousQuality = QualitySettings.renderPipeline;
+        var source = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        if (!source) return;
+        pipeline = Object.Instantiate(source);
+        pipeline.hideFlags = HideFlags.DontSave;
+        pipeline.name = vr ? "Chapter 2 VR" : "Chapter 2 morning detail";
+        pipeline.renderScale = Mathf.Max(1f, source.renderScale);
+        if (vr)
         {
-            if(QualitySettings.renderPipeline==morningPipeline)QualitySettings.renderPipeline=previousQuality;
-            Destroy(morningPipeline);morningPipeline=null;
+            pipeline.msaaSampleCount = Mathf.Max(2, source.msaaSampleCount);
+            pipeline.mainLightShadowmapResolution = Mathf.Min(2048, source.mainLightShadowmapResolution);
+            pipeline.shadowDistance = Mathf.Min(40f, source.shadowDistance);
+            pipeline.shadowCascadeCount = Mathf.Min(2, source.shadowCascadeCount);
         }
+        else
+        {
+            pipeline.mainLightShadowmapResolution = 4096;
+            pipeline.shadowDistance = 65f;
+            pipeline.shadowCascadeCount = 4;
+        }
+        QualitySettings.renderPipeline = pipeline;
+        mode = next;
+    }
+
+    public void Restore()
+    {
+        if (pipeline)
+        {
+            if (QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previousQuality;
+            Object.Destroy(pipeline);
+            pipeline = null;
+        }
+        mode = Mode.Project;
     }
 }
