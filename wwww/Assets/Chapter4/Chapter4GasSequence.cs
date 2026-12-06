@@ -19,6 +19,8 @@ public sealed class Chapter4GasSequence : MonoBehaviour
     public float FrontDistance { get; private set; } = -12;
     public float Exposure { get; private set; }
     public float BlastStress { get; private set; }
+    const float CollapseStress = .99f;
+    public float HealthFraction => IsCollapsed ? 0 : 1f - Mathf.Clamp01(Mathf.Max(Exposure, BlastStress / CollapseStress));
     public string ImpactCause { get; private set; } = "落彈衝擊";
     public float DecisionClock { get; private set; }
     public float Elapsed { get; private set; }
@@ -131,7 +133,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
         Exposure = Mathf.Clamp01(Exposure + (grace <= 0 && !waveHarmless && !assisting && PlayerDensity > .06f ? exposurePerSecond * PlayerDensity : -.13f) * dt);
         BlastStress = Mathf.Max(0, BlastStress - .012f * dt);
         chapter.presentation.SetGasVeil(Mathf.Max(Exposure, BlastStress), 0, PlayerDensity);
-        if (Exposure >= 1 || BlastStress >= .99f)
+        if (Exposure >= 1 || BlastStress >= CollapseStress)
         {
             IsCollapsed = true; collapseClock = 0;
             chapter.Voice.Stop();
@@ -278,6 +280,11 @@ public sealed class Chapter4GasSequence : MonoBehaviour
         if (!initialized || chapter.WorldFrozen || IsCollapsed || grace > 0) return;
         ImpactCause = "落彈衝擊";
         BlastStress = Mathf.Clamp01(BlastStress + Mathf.Max(0, strength));
+    }
+    void LateUpdate()
+    {
+        if (initialized)
+            chapter.presentation.SetHealth(HealthFraction, !chapter.ending.HasStarted && !chapter.presentation.menuPanel.activeSelf);
     }
     public void ReceiveGunfire(float strength)
     {

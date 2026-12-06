@@ -22,9 +22,8 @@ public sealed class Chapter4CaveExit
     readonly Vector3 modelCenter, modelSize;
     int carried = -1;
     float settle, push;
-    bool puttingDown, working;
-    Vector3 setDownFrom;
-    Quaternion setDownRotation;
+    bool working;
+    Vector3 liftFrom;
 
     public bool Open { get; private set; }
     public bool Carrying => carried >= 0;
@@ -150,30 +149,17 @@ public sealed class Chapter4CaveExit
         return pick;
     }
 
-    bool AtDeposit()
-    {
-        Vector3 feet = Player.InteractionFeet;
-        Vector3 local = frame.InverseTransformPoint(feet);
-        return local.x < -1.0f && Chapter4Evacuation.FlatDistance(feet, deposit[carried]) < 1.55f;
-    }
-
     public string Objective => GetObjective(out _);
     public string GetObjective(out bool showActionHint)
     {
         showActionHint = false;
-        string action = Player.IsVR ? "按左手 X " : "按 X 或 E ";
         if (Open) return "路通了，跟著族人走出洞口";
         if (!fall.Started) return "沿著岩窟走向後洞口";
         if (!fall.Settled) return "洞頂在震，當心落石";
-        if (puttingDown) return "把石頭放穩";
-        if (Carrying)
-        {
-            showActionHint = AtDeposit();
-            return showActionHint ? action + "把石頭放在岩壁旁" : "抱著石頭走到左側岩壁旁";
-        }
+        if (Carrying) return "正在把石頭搬到岩壁旁";
         if (placed[0] && placed[1]) return "讓開一步，莫那要把底下的大石推開";
         showActionHint = WithinReach() >= 0;
-        return showActionHint ? action + "搬起大石上鬆動的石頭" : "洞口被落石堵住了，靠近石堆幫莫那清路";
+        return showActionHint ? (Player.IsVR ? "左手 X　搬開石頭" : "X　搬開石頭") : "洞口被落石堵住了，靠近石堆幫莫那清路";
     }
 
     public void SetPaused(bool paused) => fall.SetPaused(paused);
@@ -190,19 +176,14 @@ public sealed class Chapter4CaveExit
             seal.enabled = fall.SlabLanded;
             return;
         }
-        if (Player.MoveStonePressed && !puttingDown)
+        if (!Carrying && Player.MoveStonePressed)
         {
-            if (!Carrying)
+            carried = WithinReach();
+            if (Carrying)
             {
-                carried = WithinReach();
-                if (Carrying) HeldStone.GetComponentInChildren<MeshCollider>().enabled = false;
-            }
-            else if (AtDeposit())
-            {
-                setDownFrom = HeldStone.position;
-                setDownRotation = HeldStone.rotation;
+                liftFrom = HeldStone.position;
+                HeldStone.GetComponentInChildren<MeshCollider>().enabled = false;
                 settle = 0;
-                puttingDown = true;
             }
         }
         if (Carrying) MoveLooseStone(dt);
@@ -212,28 +193,15 @@ public sealed class Chapter4CaveExit
     void MoveLooseStone(float dt)
     {
         var stone = HeldStone;
-        if (puttingDown)
-        {
-            settle = Mathf.MoveTowards(settle, 1, dt / .60f);
-            float t = Mathf.SmoothStep(0, 1, settle);
-            stone.position = Vector3.Lerp(setDownFrom, deposit[carried], t) + Vector3.up * (.10f * Mathf.Sin(t * Mathf.PI));
-            stone.rotation = Quaternion.Slerp(setDownRotation, rest[carried], t);
-            if (settle < 1) return;
-            placed[carried] = true;
-            stone.GetComponentInChildren<MeshCollider>().enabled = true;
-            carried = -1;
-            puttingDown = false;
-            return;
-        }
-        var eye = Player.view.transform;
-        var facing = Vector3.ProjectOnPlane(eye.forward, Vector3.up).normalized;
-        Vector3 grip = eye.position + facing * .52f - Vector3.up * .40f;
-        if (Player.IsVR)
-        {
-            if (!Player.TryGetHandPose(XRNode.LeftHand, out var hand)) return;
-            grip = hand.position + Vector3.Cross(Vector3.up, facing) * .16f + Vector3.up * .075f + facing * .045f;
-        }
-        stone.position = Vector3.MoveTowards(stone.position, grip, dt * 4.5f);
+        settle = Mathf.MoveTowards(settle, 1, dt / 1.05f);
+        float t = Mathf.SmoothStep(0, 1, settle);
+        float lift = 4 * t * (1 - t);
+        stone.SetPositionAndRotation(Vector3.Lerp(liftFrom, deposit[carried], t) + Vector3.up * (.38f * lift),
+            rest[carried] * Quaternion.Euler(0, 0, -12 * lift));
+        if (settle < 1) return;
+        placed[carried] = true;
+        stone.GetComponentInChildren<MeshCollider>().enabled = true;
+        carried = -1;
     }
 
     void MoveSlab(float dt)
@@ -285,7 +253,7 @@ public sealed class Chapter4CaveExit
     {
         ReleaseHelper();
         carried = -1;
-        puttingDown = Open = false;
+        Open = false;
         push = settle = 0;
         Array.Clear(placed, 0, placed.Length);
         fall.Reset();

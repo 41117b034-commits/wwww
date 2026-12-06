@@ -9,6 +9,8 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     public enum Phase { LeavingCamp, Pursued, FinalRetreat }
     public Chapter4SceneController Chapter { get; private set; }
     public Chapter4Rifle Gun { get; private set; }
+    public const float AimRange = 80;
+    RaycastHit[] rayHits = new RaycastHit[16];
     public Phase CurrentPhase { get; private set; }
     public IReadOnlyList<Chapter4Pursuer> Enemies => enemies;
     public float Clock { get; private set; }
@@ -138,7 +140,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
             if (Chapter.player.InteractPressed && NearSupply) Gun.Refill();
         }
         tracer.enabled = tracerClock > 0 && !Frozen;
-        Chapter.presentation.SetCombatStatus(Gun, !Frozen);
+        Chapter.presentation.SetCombatStatus(Gun, !Frozen, Gun.Reserve < 10 && NearSupply);
     }
     public bool ClearEscortShot(Chapter4Companion shooter, Vector3 from, Vector3 to)
     {
@@ -175,22 +177,44 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     public bool ClearTerrain(Vector3 from, Vector3 to)
     {
         Vector3 delta = to - from;
-        foreach (var hit in Physics.RaycastAll(from, delta.normalized, delta.magnitude, ~0, QueryTriggerInteraction.Ignore))
-            if (!hit.collider.GetComponentInParent<Chapter4Pursuer>() && !hit.collider.GetComponentInParent<Chapter4Companion>() &&
-                !hit.collider.GetComponentInParent<Chapter4Player>()) return false;
+        int count = QueryHits(new Ray(from, delta), delta.magnitude);
+        for (int i = 0; i < count; i++)
+        {
+            var collider = rayHits[i].collider;
+            if (!collider.GetComponentInParent<Chapter4Pursuer>() && !collider.GetComponentInParent<Chapter4Companion>() &&
+                !collider.GetComponentInParent<Chapter4Player>()) return false;
+        }
         return true;
+    }
+    int QueryHits(Ray ray, float distance)
+    {
+        int count;
+        while ((count = Physics.RaycastNonAlloc(ray, rayHits, distance, ~0, QueryTriggerInteraction.Ignore)) == rayHits.Length)
+            Array.Resize(ref rayHits, rayHits.Length * 2);
+        return count;
+    }
+    public bool TryGetAimHit(Ray ray, out RaycastHit closest)
+    {
+        int count = QueryHits(ray, AimRange);
+        closest = default;
+        float nearest = float.PositiveInfinity;
+        for (int i = 0; i < count; i++)
+        {
+            var hit = rayHits[i];
+            if (hit.distance >= nearest || hit.collider.GetComponentInParent<Chapter4Player>()) continue;
+            nearest = hit.distance;
+            closest = hit;
+        }
+        return nearest < float.PositiveInfinity;
     }
     public string ResolveShot(Ray ray)
     {
         Physics.SyncTransforms();
-        RaycastHit[] hits = Physics.RaycastAll(ray, 80, ~0, QueryTriggerInteraction.Ignore);
-        Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-        float length = 80; Chapter4Pursuer victim = null; bool friend = false;
-        foreach (var hit in hits)
+        float length = AimRange; Chapter4Pursuer victim = null; bool friend = false;
+        if (TryGetAimHit(ray, out var hit))
         {
-            if (hit.collider.GetComponentInParent<Chapter4Player>()) continue;
             length = hit.distance; victim = hit.collider.GetComponentInParent<Chapter4Pursuer>();
-            friend = hit.collider.GetComponentInParent<Chapter4Companion>(); break;
+            friend = hit.collider.GetComponentInParent<Chapter4Companion>();
         }
         DrawTracer(Gun.muzzle.position, ray.GetPoint(length));
         if (friend) return "同伴擋住射線・移開準星再射擊";

@@ -159,8 +159,7 @@ public sealed class Chapter4Player : MonoBehaviour
         Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;
-        MoveStonePressed = canMove && (IsVR ? Buttons.XPressed : focused && keyboard != null &&
-            (keyboard.xKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame));
+        MoveStonePressed = canMove && (IsVR ? Buttons.XPressed : focused && keyboard?.xKey.wasPressedThisFrame == true);
         FirePressed = focused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
         ReloadPressed = canMove && (IsVR ? Buttons.BPressed : focused && keyboard != null &&
             (keyboard.bKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame));

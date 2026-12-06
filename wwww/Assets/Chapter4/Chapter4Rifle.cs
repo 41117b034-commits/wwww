@@ -99,6 +99,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
         bool rightTracked = TrackGrip();
         bool leftTracked = p.TryGetHandPose(XRNode.LeftHand, out var leftPose);
         Transform stone = owner.Chapter.evacuation.CaveExit?.HeldStone;
+        owner.Chapter.presentation.SetAim(owner, AimRay, rightTracked && CanUse);
         rifle.gameObject.SetActive(visible && rightTracked && !stone);
         rightHand.gameObject.SetActive(visible && rightTracked);
         leftHand.gameObject.SetActive(visible && (!p.IsVR || leftTracked));
@@ -116,6 +117,8 @@ public sealed class Chapter4Rifle : MonoBehaviour
             var facing = Quaternion.Euler(0, p.view.transform.eulerAngles.y, 0);
             var side = facing * Vector3.right * .18f;
             var underside = stone.position - Vector3.up * .075f - facing * Vector3.forward * .045f;
+            var chest = p.view.transform.position - Vector3.up * .35f;
+            underside = chest + Vector3.ClampMagnitude(underside - chest, .65f);
             rightHand.SetPositionAndRotation(underside + side, facing * Quaternion.Euler(-64, -12, -25));
             leftHand.SetPositionAndRotation(underside - side, facing * Quaternion.Euler(-64, 12, 65));
             return;

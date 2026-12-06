@@ -9,6 +9,7 @@ public sealed class Chapter4Companion : MonoBehaviour
     public string actorId;
     public string displayName;
     public Transform model;
+    public Mesh distantFace;
     public bool wounded;
     public float walkSpeed = 1.75f;
     public float Progress { get; private set; }
@@ -48,7 +49,10 @@ public sealed class Chapter4Companion : MonoBehaviour
     float destination, releaseAt, travelClock;
     Vector3 previousPosition;
     readonly Collider[] laneHits = new Collider[24];
-    SkinnedMeshRenderer[] faces;
+    SkinnedMeshRenderer face;
+    Mesh closeFace;
+    int jaw;
+    float lastJaw = -1;
     static readonly float[] pairLanes = { 0, .35f, -.65f, .65f, -.9f };
     static readonly float[] singleLanes = { 0, .35f, -.35f, .65f, -.65f, .9f, -.9f, 1.2f, -1.2f };
 
@@ -71,7 +75,16 @@ public sealed class Chapter4Companion : MonoBehaviour
         Pose = gameObject.AddComponent<Chapter4CompanionPose>();
         Pose.Initialize(this, animator);
         previousPosition = transform.position;
-        faces = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (!skin.sharedMesh) continue;
+            int index = skin.sharedMesh.GetBlendShapeIndex(Chapter2SpeechFace.Jaw);
+            if (index < 0) continue;
+            face = skin;
+            closeFace = skin.sharedMesh;
+            jaw = index;
+            break;
+        }
         // Player and companions may share a narrow path without creating an
         // unwinnable body-block. Terrain, trees, rocks and props remain solid.
         Physics.IgnoreCollision(Motor, flow.chapter.player.Motor);
@@ -145,14 +158,27 @@ public sealed class Chapter4Companion : MonoBehaviour
 
     void AnimateSpeech()
     {
-        if (!owner || faces == null) return;
+        if (!face) return;
+        if (distantFace && Rig.Head)
+        {
+            bool distant = face.sharedMesh == distantFace;
+            float threshold = distant ? 2.75f : 3.5f;
+            bool useDistant = (owner.chapter.player.view.transform.position - Rig.Head.position).sqrMagnitude > threshold * threshold;
+            if (distant != useDistant)
+            {
+                var bounds = face.localBounds;
+                face.sharedMesh = useDistant ? distantFace : closeFace;
+                if (!face.updateWhenOffscreen) face.localBounds = bounds;
+                jaw = face.sharedMesh.GetBlendShapeIndex(Chapter2SpeechFace.Jaw);
+                lastJaw = -1;
+            }
+        }
         var voice = owner.chapter.Voice;
         float weight = !IsPaused && voice && voice.SpeakerRole == actorId ? voice.MouthWeight * 80 : 0;
-        foreach (var face in faces)
+        if (jaw >= 0 && weight != lastJaw)
         {
-            if (!face || !face.sharedMesh) continue;
-            int jaw = face.sharedMesh.GetBlendShapeIndex(Chapter2SpeechFace.Jaw);
-            if (jaw >= 0) face.SetBlendShapeWeight(jaw, weight);
+            face.SetBlendShapeWeight(jaw, weight);
+            lastJaw = weight;
         }
     }
 

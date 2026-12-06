@@ -27,7 +27,17 @@ public sealed class Chapter4Presentation : MonoBehaviour
     Chapter4EpilogueFilm endingFilm;
     public Text retreatWarning;
     public Text impactTarget;
-    public Text rifleStatus, rifleReticle;
+    public Text rifleStatus;
+    RectTransform navigationPlate, healthPlate, healthFill;
+    Text healthText;
+    Chapter4Crosshair desktopCrosshair;
+    Canvas aimCanvas;
+    string lastObjective;
+    int displayedHealth = -1, displayedReserve = -1;
+    AmmoDisplay displayedAmmo;
+    bool ammoWasVR;
+    static readonly Color PlateColor = new Color(.045f, .065f, .055f, .94f);
+    static readonly Color KeyColor = new Color(1f, .81f, .40f);
 
     bool vr;
     bool contactStyleConfigured;
@@ -47,32 +57,112 @@ public sealed class Chapter4Presentation : MonoBehaviour
     {
         if (objective) objective.text = text;
         if (!navigation) return;
-        if (showActionHint) navigation.text = text;
+        if (showActionHint && lastObjective != text)
+        {
+            lastObjective = text;
+            navigation.text = HighlightKeys(text);
+            if (navigationPlate)
+            {
+                float canvasWidth = ((RectTransform)canvas.transform).rect.width;
+                float halfWidth = Mathf.Min(.35f, Mathf.Max(340f, navigation.preferredWidth + 84f) / (2 * Mathf.Max(1f, canvasWidth)));
+                Place(navigationPlate, .5f - halfWidth, .235f, .5f + halfWidth, .325f);
+            }
+        }
         if (navigation.gameObject.activeSelf != showActionHint) navigation.gameObject.SetActive(showActionHint);
+        if (navigationPlate) SetVisible(navigationPlate, showActionHint && !menuPanel.activeSelf);
     }
 
     public void EnsureCombatUI()
     {
-        if (rifleStatus) return;
-        var panel = Panel(canvas.transform, "步槍與射擊回饋", new Vector2(.77f,.20f), new Vector2(.97f,.255f), new Color(.035f, .047f, .04f, .8f), false);
-        rifleStatus = Label(panel, "", objective.font, 21, new Vector2(.03f, .04f), new Vector2(.97f, .96f));
-        rifleStatus.color = new Color(.88f, .87f, .76f);
-        rifleReticle = Label(canvas.transform, "+", objective.font, 24, new Vector2(.49f, .48f), new Vector2(.51f, .52f));
-        rifleReticle.alignment = TextAnchor.MiddleCenter;
-        rifleReticle.color = new Color(.91f, .90f, .81f, .85f);
-        var edge = rifleReticle.gameObject.AddComponent<Outline>(); edge.effectColor = new Color(.025f,.03f,.025f,.85f); edge.effectDistance = new Vector2(1,-1);
+        if (healthPlate) return;
+        var panel = HintPlate("彈藥提示", .665f, .775f, .935f, .865f);
+        if (!rifleStatus) rifleStatus = Label(panel, "", objective.font, 32, Vector2.zero, Vector2.one);
+        rifleStatus.transform.SetParent(panel, false);
+        Place(rifleStatus.transform, .04f, .04f, .96f, .96f);
+        StyleActionHint(rifleStatus);
+        SetVisible(panel, false);
+
+        healthPlate = HintPlate("玩家生命", .065f, .775f, .275f, .865f);
+        healthText = Label(healthPlate, "", objective.font, 30, new Vector2(.08f,.32f), new Vector2(.94f,.95f));
+        healthText.fontStyle = FontStyle.Bold;
+        healthText.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        var track = Panel(healthPlate, "生命條底色", new Vector2(.08f,.15f), new Vector2(.92f,.31f), new Color(.32f,.33f,.30f), false);
+        track.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        healthFill = Panel(track, "剩餘生命", Vector2.zero, Vector2.one, Color.white, false);
+        healthFill.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        SetHealth(1, true);
+        desktopCrosshair = Chapter4Crosshair.Create(canvas.transform);
         menuPanel.transform.SetAsLastSibling();
     }
-    public void SetCombatStatus(Chapter4Rifle gun, bool visible)
+    public void SetHealth(float fraction, bool visible)
+    {
+        if (!healthPlate) return;
+        SetVisible(healthPlate, visible);
+        int percent = Mathf.CeilToInt(Mathf.Clamp01(fraction) * 100);
+        if (percent == displayedHealth) return;
+        displayedHealth = percent;
+        healthText.text = "生命　" + percent + " / 100";
+        healthFill.anchorMax = new Vector2(percent / 100f, 1);
+        healthFill.GetComponent<Image>().color = percent <= 25 ? new Color(1f,.40f,.32f) :
+            percent <= 50 ? KeyColor : new Color(.48f,.88f,.64f);
+    }
+    enum AmmoDisplay { Hidden, Reloading, Reload, Empty, Supply, Count }
+    public void SetCombatStatus(Chapter4Rifle gun, bool visible, bool nearSupply)
     {
         if (!rifleStatus) return;
-        bool showAmmo = visible && (!gun.Loaded || gun.Aiming);
-        rifleStatus.transform.parent.gameObject.SetActive(showAmmo);
-        rifleReticle.gameObject.SetActive(visible && !vr && gun.Aiming);
-        if (!showAmmo) return;
-        if (gun.Reloading) rifleStatus.text = "換彈中　備彈 " + gun.Reserve;
-        else if (!gun.Loaded) rifleStatus.text = gun.Reserve <= 0 ? "備彈用盡" : vr ? "按右手 B 換彈" : "按 B 或 R 換彈";
-        else rifleStatus.text = "步槍　1／1　備彈 " + gun.Reserve;
+        var state = AmmoDisplay.Hidden;
+        if (visible)
+        {
+            if (gun.Reloading) state = AmmoDisplay.Reloading;
+            else if (!gun.Loaded && gun.Reserve > 0) state = AmmoDisplay.Reload;
+            else if (nearSupply && gun.Reserve < 10) state = AmmoDisplay.Supply;
+            else if (!gun.Loaded) state = AmmoDisplay.Empty;
+            else if (gun.Aiming) state = AmmoDisplay.Count;
+        }
+        if (state == displayedAmmo && gun.Reserve == displayedReserve && vr == ammoWasVR) return;
+        displayedAmmo = state; displayedReserve = gun.Reserve; ammoWasVR = vr;
+        SetVisible(rifleStatus.transform.parent, state != AmmoDisplay.Hidden);
+        switch (state)
+        {
+            case AmmoDisplay.Reloading: rifleStatus.text = "換彈中　備彈 " + gun.Reserve; break;
+            case AmmoDisplay.Reload: rifleStatus.text = HighlightKeys(vr ? "右手 B　換彈" : "B　換彈"); break;
+            case AmmoDisplay.Supply: rifleStatus.text = HighlightKeys(vr ? "右手 A　補充備彈" : "E　補充備彈"); break;
+            case AmmoDisplay.Empty: rifleStatus.text = "備彈用盡"; break;
+            case AmmoDisplay.Count: rifleStatus.text = "已裝填　備彈 " + gun.Reserve; break;
+        }
+    }
+
+    public void SetAim(Chapter4RearGuard combat, Ray ray, bool visible)
+    {
+        if (!desktopCrosshair) return;
+        var player = combat.Chapter.player;
+        SetVisible(desktopCrosshair.transform, visible && !player.IsVR);
+        if (!visible || !player.IsVR)
+        {
+            if (aimCanvas) SetVisible(aimCanvas.transform, false);
+            return;
+        }
+        if (!aimCanvas)
+        {
+            aimCanvas = new GameObject("右手瞄準點", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
+            aimCanvas.transform.SetParent(combat.transform, false);
+            aimCanvas.gameObject.layer = canvas.gameObject.layer;
+            aimCanvas.renderMode = RenderMode.WorldSpace;
+            aimCanvas.worldCamera = player.view;
+            ((RectTransform)aimCanvas.transform).sizeDelta = new Vector2(40, 40);
+            Chapter4Crosshair.Create(aimCanvas.transform);
+        }
+        var eye = player.view.transform;
+        Vector3 point = combat.TryGetAimHit(ray, out var hit) ? hit.point : ray.GetPoint(Chapter4RearGuard.AimRange);
+        Vector3 toPoint = point - eye.position;
+        bool inFront = Vector3.Dot(toPoint, eye.forward) > player.view.nearClipPlane + .015f;
+        SetVisible(aimCanvas.transform, inFront);
+        if (!inFront) return;
+        float distance = toPoint.magnitude;
+        // Put the mark just in front of the surface at its stereo depth. Scale it by
+        // distance to keep the gap and the four arms legible in both eyes.
+        aimCanvas.transform.SetPositionAndRotation(point - toPoint * .002f, eye.rotation);
+        aimCanvas.transform.localScale = Vector3.one * (.00082f * distance);
     }
 
     public void EnsureEndingUI()
@@ -101,12 +191,12 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (!contactStyleConfigured)
         {
             contactButton.transform.SetParent(canvas.transform, false);
-            Place(contactButton.transform, .37f, .30f, .63f, .37f);
+            Place(contactButton.transform, .33f, .345f, .67f, .435f);
             var background = contactButton.GetComponent<Image>();
-            background.color = Color.clear;
-            background.raycastTarget = false;
+            background.color = PlateColor;
+            background.gameObject.AddComponent<GameDialogueOverlayGraphic>();
             StyleActionHint(contactText);
-            contactButton.targetGraphic = contactText;
+            contactButton.targetGraphic = background;
             contactText.gameObject.SetActive(true);
             contactStyleConfigured = true;
         }
@@ -118,6 +208,8 @@ public sealed class Chapter4Presentation : MonoBehaviour
 
     public void ShowEnding(Chapter4SceneController chapter, string title, string body, string footer = null)
     {
+        if (navigationPlate) SetVisible(navigationPlate, false);
+        if (contactButton) SetVisible(contactButton.transform, false);
         endingPanel.SetActive(true);
         if (!endingFilm)
         {
@@ -173,9 +265,12 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (carryover) carryover.transform.parent.gameObject.SetActive(false);
         if (gasStatus) gasStatus.transform.parent.gameObject.SetActive(false);
         if (!navigation) navigation = Label(canvas.transform, "", objective.font, 24, Vector2.zero, Vector2.one);
-        Place(navigation.transform, .17f, .225f, .83f, .29f);
+        if (!navigationPlate) navigationPlate = HintPlate("操作按鍵", .225f, .235f, .775f, .325f);
+        navigation.transform.SetParent(navigationPlate, false);
+        Place(navigation.transform, .035f, .03f, .965f, .97f);
         StyleActionHint(navigation);
         navigation.gameObject.SetActive(false);
+        SetVisible(navigationPlate, false);
         if (signalButton) signalButton.gameObject.SetActive(false);
         if (retreatWarning) retreatWarning.transform.parent.gameObject.SetActive(false);
         if (impactTarget) impactTarget.transform.parent.gameObject.SetActive(false);
@@ -187,15 +282,41 @@ public sealed class Chapter4Presentation : MonoBehaviour
     static void StyleActionHint(Text label)
     {
         label.alignment = TextAnchor.MiddleCenter;
-        label.fontSize = 24;
+        label.fontSize = 36;
+        label.fontStyle = FontStyle.Bold;
+        label.supportRichText = true;
         label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 18;
-        label.resizeTextMaxSize = 24;
+        label.resizeTextMinSize = 27;
+        label.resizeTextMaxSize = 36;
         label.raycastTarget = false;
         if (!label.TryGetComponent<Outline>(out var outline)) outline = label.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(0, 0, 0, .9f);
         outline.effectDistance = new Vector2(1.5f, -1.5f);
         if (!label.GetComponent<GameDialogueOverlayGraphic>()) label.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+    }
+
+    static string HighlightKeys(string hint)
+    {
+        const string open = "<color=#FFD474>";
+        if (hint.Contains("左手") || hint.Contains("右手"))
+            return hint.Replace("左手 X", open + "左手 X</color>").Replace("右手 A", open + "右手 A</color>").Replace("右手 B", open + "右手 B</color>");
+        int split = hint.IndexOf('　');
+        return split > 0 ? open + hint.Substring(0, split) + "</color>" + hint.Substring(split) : hint;
+    }
+
+    RectTransform HintPlate(string title, float left, float bottom, float right, float top)
+    {
+        var plate = Panel(canvas.transform, title, new Vector2(left, bottom), new Vector2(right, top), PlateColor, false);
+        plate.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        var stripe = Panel(plate, "提示色條", Vector2.zero, new Vector2(0, 1), KeyColor, false);
+        stripe.offsetMax = new Vector2(5, 0);
+        stripe.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        return plate;
+    }
+
+    static void SetVisible(Transform item, bool visible)
+    {
+        if (item.gameObject.activeSelf != visible) item.gameObject.SetActive(visible);
     }
 
     static void Place(Transform item, float left, float bottom, float right, float top)
@@ -253,6 +374,8 @@ public sealed class Chapter4Presentation : MonoBehaviour
         continueLabel.text = vr ? "左手 X　" + continueText : continueText;
         menuButton.GetComponentInChildren<Text>().text = vr ? "右手 A　返回章節選單" : "返回章節選單";
         menuPanel.SetActive(true);
+        if (navigationPlate) SetVisible(navigationPlate, false);
+        if (contactButton) SetVisible(contactButton.transform, false);
         if (fadeImage) fadeImage.gameObject.SetActive(false);
         if (vr) PlaceVRCanvas();
         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(continueButton.gameObject);
@@ -263,6 +386,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     public void HideMenu()
     {
         if (menuPanel) menuPanel.SetActive(false);
+        if (navigationPlate && navigation) SetVisible(navigationPlate, navigation.gameObject.activeSelf);
         if (fadeImage) SetFade(FadeAmount);
         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
     }

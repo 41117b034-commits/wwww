@@ -77,6 +77,9 @@ public static class Chapter4CastAuthoring
         actor.walkSpeed = wounded ? 1.55f : 1.75f;
         var model = Object.Instantiate(source.gameObject, go.transform);
         model.name = "人物外觀"; model.SetActive(true);
+        var speech = model.GetComponentInChildren<Chapter2SpeechFace>(true);
+        var surface = speech && speech.surfaces != null ? speech.surfaces.FirstOrDefault() : null;
+        if (surface != null) actor.distantFace = surface.distantFace;
         // Remove RequireComponent dependants before their actor dependency.
         foreach (var script in model.GetComponentsInChildren<MonoBehaviour>(true).OrderBy(s => s is Chapter2Actor ? 1 : 0))
             Object.DestroyImmediate(script);
@@ -96,7 +99,7 @@ public static class Chapter4CastAuthoring
         if (id == "obing")
         {
             var cloth = AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter4/Environment/Obing travel cloth.mat");
-            var body = renderers.OfType<SkinnedMeshRenderer>().Single(r => r.sharedMesh && AssetDatabase.GetAssetPath(r.sharedMesh).EndsWith(".fbx", StringComparison.OrdinalIgnoreCase));
+            var body = surface?.body ? surface.body : renderers.OfType<SkinnedMeshRenderer>().Single(r => r.sharedMesh && AssetDatabase.GetAssetPath(r.sharedMesh).EndsWith(".fbx", StringComparison.OrdinalIgnoreCase));
             if (!cloth) throw new InvalidOperationException("Chapter 4 Obing travel cloth is missing.");
             body.sharedMaterial = cloth;
         }

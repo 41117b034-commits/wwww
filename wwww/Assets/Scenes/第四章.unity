@@ -6043,7 +6043,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -2682002590510626901, guid: e09d2108b7ed0394e89c55b572884218, type: 3}
+  m_Mesh: {fileID: 4300000, guid: d0e071f1be988bf4f8010aa795d232bd, type: 2}
   m_Bones:
   - {fileID: 1264286009}
   - {fileID: 591395268}
@@ -8527,6 +8527,7 @@ MonoBehaviour:
   actorId: gumu
   displayName: "\u53E4\u6155\xB7\u963F\u57FA"
   model: {fileID: 258855018}
+  distantFace: {fileID: 4300000, guid: f5e09ec70f87049488ecd53f3a6ace19, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &301395555
@@ -9552,6 +9553,7 @@ MonoBehaviour:
   actorId: pihu
   displayName: "\u6BD4\u80E1\xB7\u5E16\u6728"
   model: {fileID: 1575085137}
+  distantFace: {fileID: 4300000, guid: ad37395e7d9d78c4ea4f0ad7ed01aa94, type: 2}
   wounded: 1
   walkSpeed: 1.55
 --- !u!143 &328461816
@@ -9660,7 +9662,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 4331171981150650312, guid: b37820f3e090edb46a44e8e00055adcb, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 0bf35e9884648724691cef03cfdb1f71, type: 2}
   m_Bones:
   - {fileID: 1514609062}
   - {fileID: 876985184}
@@ -16118,6 +16120,7 @@ MonoBehaviour:
   actorId: tado
   displayName: "\u9054\u591A\xB7\u83AB\u90A3"
   model: {fileID: 1704235758}
+  distantFace: {fileID: 4300000, guid: e8c452b1a0a42f74f903039e8012e80d, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &492196361
@@ -18374,7 +18377,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 6728425135894765629, guid: 4e3eb271119974a48936b1c632085f95, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 5e63032ada312164fb381b6e67e12e37, type: 2}
   m_Bones:
   - {fileID: 608935488}
   - {fileID: 1346332557}
@@ -19452,6 +19455,7 @@ MonoBehaviour:
   actorId: mona
   displayName: "\u83AB\u90A3\xB7\u9B6F\u9053"
   model: {fileID: 870128366}
+  distantFace: {fileID: 4300000, guid: c2a48d873b0902746934042f1afed1c5, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &601831194
@@ -21686,7 +21690,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -49170492560104606, guid: 77a533fa78bb9ad40be5d2f81b151c5a, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 7465a8bf6cb3f26468f573bd293cd633, type: 2}
   m_Bones:
   - {fileID: 916853397}
   - {fileID: 1424353056}
@@ -24051,6 +24055,7 @@ MonoBehaviour:
   actorId: wounded
   displayName: "\u53D7\u50B7\u65CF\u4EBA"
   model: {fileID: 736119591}
+  distantFace: {fileID: 4300000, guid: 8192e4e8d8272a643951e5e83b8fbbf4, type: 2}
   wounded: 1
   walkSpeed: 1.55
 --- !u!143 &768921215
@@ -31840,7 +31845,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: -5447701298580032725, guid: 12978432ad85b574aaff1d27b32dc372, type: 3}
+  m_Mesh: {fileID: 4300000, guid: efc9588b43799084593d84681dd09f71, type: 2}
   m_Bones:
   - {fileID: 19382229}
   - {fileID: 1179588925}
@@ -40580,7 +40585,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 215812804378155711, guid: 04a74717488d6ae488d8cef381fb8b28, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 4b55235b3befacc44ad5a1f596278de1, type: 2}
   m_Bones:
   - {fileID: 638387752}
   - {fileID: 718878740}
@@ -46741,6 +46746,7 @@ MonoBehaviour:
   actorId: obing
   displayName: "\u6B50\u51B0\xB7\u62FF\u5A01"
   model: {fileID: 889606343}
+  distantFace: {fileID: 4300000, guid: 62bec24f4e164b142a6c4e642be5469d, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1466887669
@@ -48639,7 +48645,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 4979540956183789098, guid: ff5a8aa4e4258ce47a0f818a1c8b3033, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 3ffa8d7ddb85dfb40aa22c9a982d23dc, type: 2}
   m_Bones:
   - {fileID: 80960207}
   - {fileID: 1842199381}
@@ -49557,6 +49563,7 @@ MonoBehaviour:
   actorId: lubi
   displayName: "\u9732\u6BD4\xB7\u5DF4\u5E72"
   model: {fileID: 1633712703}
+  distantFace: {fileID: 4300000, guid: e137032e617bab04ea943553c0fd6545, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1560649948
@@ -60781,6 +60788,7 @@ MonoBehaviour:
   actorId: bawan
   displayName: "\u5DF4\u842C\xB7\u62FF\u5A01"
   model: {fileID: 902950220}
+  distantFace: {fileID: 4300000, guid: af059f4bc7dafb1468b70c380293256f, type: 2}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1938394552
@@ -62065,7 +62073,7 @@ SkinnedMeshRenderer:
   m_Quality: 0
   m_UpdateWhenOffscreen: 1
   m_SkinnedMotionVectors: 1
-  m_Mesh: {fileID: 3808560406325459795, guid: 8f52cf137c01269468711855767ba7d6, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 018174347481ef04382bfba501e29876, type: 2}
   m_Bones:
   - {fileID: 987732029}
   - {fileID: 1796855001}

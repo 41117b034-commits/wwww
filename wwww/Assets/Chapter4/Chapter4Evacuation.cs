@@ -33,7 +33,27 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public bool Regrouping => regrouping;
     public bool OpeningRush => initialized && party.Exists(actor => !actor.JoinedRoute);
     public Chapter4RetreatAction Action { get; private set; }
-    public float PlayerProgress => initialized ? ProjectProgress(chapter.player.transform.position, 0, RouteLength) : 0;
+    Vector3 lastPlayerPosition;
+    Chapter4RetreatAction.RouteChoice lastChoice;
+    float lastProgress;
+    bool hasProjection;
+    public float PlayerProgress
+    {
+        get
+        {
+            if (!initialized) return 0;
+            var position = chapter.player.transform.position;
+            var choice = Action?.Choice ?? Chapter4RetreatAction.RouteChoice.Undecided;
+            if (!hasProjection || !position.Equals(lastPlayerPosition) || choice != lastChoice)
+            {
+                lastPlayerPosition = position;
+                lastChoice = choice;
+                lastProgress = ProjectProgress(position, 0, RouteLength);
+                hasProjection = true;
+            }
+            return lastProgress;
+        }
+    }
     public float RearProgress
     {
         get { float rear = RouteLength; foreach (var actor in party) if (RequiredForArrival(actor)) rear = Mathf.Min(rear, actor.Progress); return rear; }
@@ -252,21 +272,22 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     {
         if (!initialized || PartyGathered) return displacement;
         Vector3 horizontal = Vector3.ProjectOnPlane(displacement, Vector3.up);
-        if (Allowed(from + horizontal, from)) return displacement;
+        if (horizontal.sqrMagnitude == 0) return displacement;
+        float current = from.Equals(chapter.player.transform.position) ? PlayerProgress : ProjectProgress(from, 0, RouteLength);
+        if (Allowed(from + horizontal, from, current)) return displacement;
         float low = 0, high = 1;
         for (int i = 0; i < 9; i++)
         {
             float mid = (low + high) * .5f;
-            if (Allowed(from + horizontal * mid, from)) low = mid; else high = mid;
+            if (Allowed(from + horizontal * mid, from, current)) low = mid; else high = mid;
         }
         blockedAt = Time.time; BlockedSteps++;
         return horizontal * low + Vector3.up * displacement.y;
     }
 
-    bool Allowed(Vector3 candidate, Vector3 from)
+    bool Allowed(Vector3 candidate, Vector3 from, float current)
     {
         float progress = ProjectProgress(candidate, 0, RouteLength);
-        float current = ProjectProgress(from, 0, RouteLength);
         if (!CaveExit.Open && progress > CaveExit.BlockedAt && progress > current + .001f) return false;
         if (progress > AdvanceLimit && progress > current + .001f) return false;
         if (shelter && shelter.Sheltered(candidate)) return true;
@@ -313,11 +334,20 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         for (int i = 1; i < route.Length; i++)
         {
             if (lengths[i] < from || lengths[i - 1] > to) continue;
-            Vector3 a = PointOnRoute(lengths[i - 1]), b = PointOnRoute(lengths[i]);
-            Vector3 segment = Vector3.ProjectOnPlane(b - a, Vector3.up);
-            float t = segment.sqrMagnitude < .00001f ? 0 : Mathf.Clamp01(Vector3.Dot(Vector3.ProjectOnPlane(position - a, Vector3.up), segment) / segment.sqrMagnitude);
-            float progress = Mathf.Clamp(Mathf.Lerp(lengths[i - 1], lengths[i], t), from, to);
-            float distance = FlatDistance(position, PointOnRoute(progress));
+            float start = lengths[i - 1], end = lengths[i];
+            Vector3 a = route[i - 1], b = route[i];
+            bool detour = Action != null && Action.Choice != Chapter4RetreatAction.RouteChoice.Undecided &&
+                end > Chapter4RetreatAction.ForkStart && start < Chapter4RetreatAction.ForkEnd;
+            Vector3 entry = detour ? Action.MapPoint(start, a) : a;
+            Vector3 exit = detour ? Action.MapPoint(end, b) : b;
+            float x = exit.x - entry.x, z = exit.z - entry.z;
+            float span = x * x + z * z;
+            float t = span < .00001f ? 0 : Mathf.Clamp01(((position.x - entry.x) * x + (position.z - entry.z) * z) / span);
+            float progress = Mathf.Clamp(Mathf.Lerp(start, end, t), from, to);
+            Vector3 point = Vector3.Lerp(a, b, Mathf.InverseLerp(start, end, progress));
+            if (detour) point = Action.MapPoint(progress, point);
+            x = position.x - point.x; z = position.z - point.z;
+            float distance = x * x + z * z;
             if (distance < best) { best = distance; result = progress; }
         }
         return result;
