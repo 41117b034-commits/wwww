@@ -64,7 +64,6 @@ public sealed class Chapter3Player : MonoBehaviour
         if (available && RightAPressed) holdingAction = true;
         return available && (holdingAction || Keyboard.current?.eKey.isPressed == true);
     }
-    public bool RightHandFlicked { get; private set; }
     CharacterController motor;
     UnityEngine.XR.InputDevice head;
     Vector3 desktopEye;
@@ -72,11 +71,9 @@ public sealed class Chapter3Player : MonoBehaviour
     bool triggerArmed;
     static readonly InputFeatureUsage<Quaternion> PointerRotation = new InputFeatureUsage<Quaternion>("PointerRotation");
     static readonly InputFeatureUsage<InputTrackingState> PointerState = new InputFeatureUsage<InputTrackingState>("PointerTrackingState");
-    bool hasFlickSample, flickArmed;
     UnityEngine.XR.InputDevice previousRightDevice;
-    float lastFlickSample;
-    Vector3 previousHand, smoothedHand, smoothedRelativeHand;
-    Quaternion previousRotation, smoothedRotation;
+    ControllerSwing knifeSwing;
+    TrackingOriginModeFlags knifeTrackingOrigin;
     void Awake()
     {
         motor = GetComponent<CharacterController>();
@@ -87,7 +84,8 @@ public sealed class Chapter3Player : MonoBehaviour
     void OnEnable()
     {
         if (!view) return;
-        hasFlickSample = holdingAction = triggerArmed = RifleAimHeld = false;
+        holdingAction = triggerArmed = RifleAimHeld = false;
+        ResetKnifeMotion();
         buttons.Read(false, default, default);
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
@@ -179,58 +177,165 @@ public sealed class Chapter3Player : MonoBehaviour
         buttons.Read(vrInput, left, right);
         RifleAimHeld = vrInput && (LeftXHeld || (left.TryGetFeatureValue(CommonUsages.gripButton, out bool grip) && grip));
         if (!buttons.AHeld) holdingAction = false;
-        RightHandFlicked = false;
         ActionPressed = ControlsFocused && Keyboard.current?.eKey.wasPressedThisFrame == true;
-        if (!IsVR || !ControlsFocused || !right.isValid)
+        if (!vrInput || !right.isValid)
         {
-            hasFlickSample = triggerArmed = false;
+            ResetKnifeMotion();
+            triggerArmed = false;
             return;
         }
-        if (right != previousRightDevice) hasFlickSample = triggerArmed = false;
-        previousRightDevice = right;
+        if (right != previousRightDevice)
+        {
+            ResetKnifeMotion();
+            previousRightDevice = right;
+            triggerArmed = false;
+        }
         if (right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down))
         {
             if (down && triggerArmed) ActionPressed = true;
             triggerArmed = !down;
         }
-        RightHandFlicked = ReadFlick(right);
     }
-    bool ReadFlick(UnityEngine.XR.InputDevice right)
+    public void ResetKnifeMotion() => knifeSwing = default;
+
+    public bool ReadKnifeSwing()
     {
+        var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+        if (origin != knifeTrackingOrigin)
+        {
+            ResetKnifeMotion();
+            knifeTrackingOrigin = origin;
+        }
         if (!TrackedPosition(head, InputTrackingState.Position, out var headPosition) ||
-            !TrackedPosition(right, InputTrackingState.Position | InputTrackingState.Rotation, out var hand) ||
-            !right.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation))
+            !TrackedPosition(previousRightDevice, InputTrackingState.Position | InputTrackingState.Rotation, out var hand))
         {
-            hasFlickSample = false;
+            ResetKnifeMotion();
             return false;
         }
-        Vector3 relative = hand - headPosition;
-        float now = Time.unscaledTime, elapsed = now - lastFlickSample;
-        lastFlickSample = now;
-        // Some runtimes hold their last valid pose across an interruption and
-        // resume at a different position without announcing a disconnected device.
-        bool jumped = (hand - previousHand).sqrMagnitude > .35f * .35f || Quaternion.Angle(previousRotation, rotation) > 105f;
-        previousHand = hand; previousRotation = rotation;
-        if (!hasFlickSample || elapsed > .35f || jumped)
+        if (!head.TryGetFeatureValue(CommonUsages.deviceRotation, out var headRotation)) headRotation = Quaternion.identity;
+        return knifeSwing.Sample(hand, headPosition, headRotation, Time.unscaledTime);
+    }
+
+    struct ControllerSwing
+    {
+        const float MinTravel = .16f, ReturnTravel = .12f;
+        const float MovingSpeed = .18f, MinSwingSpeed = .40f;
+        const float MaxSampleInterval = .28f;
+        enum Phase { Ready, AwaitReturn, Returning }
+        struct SamplePoint
         {
-            smoothedHand = hand; smoothedRelativeHand = relative; smoothedRotation = rotation;
-            hasFlickSample = flickArmed = true;
-            return false;
+            public Vector3 hand, head;
+            public Quaternion headRotation;
+            public float time;
+
+            // Like the axe, count motion seen both in tracking space and relative to the headset.
+            public float TravelAlong(SamplePoint from, Vector3 direction)
+            {
+                Vector3 move = hand - from.hand;
+                return Mathf.Min(Vector3.Dot(move, direction), Vector3.Dot(move - (head - from.head), direction));
+            }
+
+            public bool TurnedWithHead(SamplePoint from)
+            {
+                var before = Vector3.ProjectOnPlane(from.headRotation * Vector3.forward, Vector3.up);
+                var after = Vector3.ProjectOnPlane(headRotation * Vector3.forward, Vector3.up);
+                if (before.sqrMagnitude < .05f || after.sqrMagnitude < .05f) return false;
+                float yaw = Vector3.SignedAngle(before, after, Vector3.up);
+                if (Mathf.Abs(yaw) < 12f) return false;
+                Vector3 carriedOffset = Quaternion.AngleAxis(yaw, Vector3.up) * (from.hand - from.head);
+                return (hand - head - carriedOffset).sqrMagnitude < .07f * .07f;
+            }
         }
-        // A quick wrist turn or hand movement produces one gesture. Whole-body
-        // movement and head motion alone cancel out in one of these two spaces.
-        float travel = Mathf.Min(Vector3.Distance(hand, smoothedHand), Vector3.Distance(relative, smoothedRelativeHand));
-        float turn = Quaternion.Angle(rotation, smoothedRotation);
-        float blend = 1 - Mathf.Exp(-elapsed / .10f);
-        smoothedHand = Vector3.Lerp(smoothedHand, hand, blend);
-        smoothedRelativeHand = Vector3.Lerp(smoothedRelativeHand, relative, blend);
-        smoothedRotation = Quaternion.Slerp(smoothedRotation, rotation, blend);
-        if (travel < .025f && turn < 10f) flickArmed = true;
-        float travelThreshold = Mathf.Max(.085f, .65f * elapsed);
-        float turnThreshold = Mathf.Max(32f, 190f * elapsed);
-        if (!flickArmed || (travel < travelThreshold && turn < turnThreshold)) return false;
-        flickArmed = false;
-        return true;
+
+        Phase phase;
+        SamplePoint last, start, furthest;
+        Vector3 swingDirection, returnDirection;
+        float lastMotionTime;
+        int movingSamples;
+        bool sampled;
+
+        bool HasReturned(SamplePoint current)
+        {
+            float travel = (current.hand - furthest.hand).magnitude;
+            if (current.TravelAlong(furthest, swingDirection) > .55f * travel) furthest = current;
+            var direction = -swingDirection;
+            if (current.TravelAlong(furthest, direction) < ReturnTravel)
+            {
+                // A player can also bring the controller back toward their body after a sideways stroke.
+                direction = Vector3.ProjectOnPlane(furthest.head - furthest.hand, Vector3.up).normalized;
+                if (Vector3.Dot(direction, swingDirection) > .35f ||
+                    current.TravelAlong(furthest, direction) < ReturnTravel) return false;
+            }
+            if (current.TurnedWithHead(furthest)) return false;
+            returnDirection = direction;
+            return true;
+        }
+
+        public bool Sample(Vector3 hand, Vector3 head, Quaternion headRotation, float time)
+        {
+            var current = new SamplePoint { hand = hand, head = head, headRotation = headRotation, time = time };
+            var previous = last;
+            last = current;
+            Vector3 step = hand - previous.hand;
+            float dt = time - previous.time;
+            if (!sampled)
+            {
+                sampled = true;
+                return false;
+            }
+            bool jump = step.magnitude > Mathf.Min(.32f, .05f + 4f * dt) ||
+                Vector3.Distance(head, previous.head) > Mathf.Min(.32f, .06f + 3f * dt);
+            if (dt <= 0 || dt > MaxSampleInterval || jump)
+            {
+                // Discard an incomplete gesture. A slow frame must not turn a consumed swing's return into a new swing.
+                movingSamples = 0;
+                lastMotionTime = time;
+                if (jump && phase == Phase.AwaitReturn) furthest = current;
+                return false;
+            }
+            if (phase == Phase.AwaitReturn)
+            {
+                if (HasReturned(current))
+                {
+                    phase = Phase.Returning;
+                    lastMotionTime = time;
+                }
+                return false;
+            }
+            float advance = current.TravelAlong(previous, step.normalized);
+            if (phase == Phase.Returning)
+            {
+                // Crossing the return distance arms the next swing. The rest of this return is still one movement.
+                if (current.TravelAlong(previous, returnDirection) > MovingSpeed * dt)
+                {
+                    lastMotionTime = time;
+                    return false;
+                }
+                if (advance < MovingSpeed * dt && time - lastMotionTime < .09f) return false;
+                phase = Phase.Ready;
+            }
+            if (advance < MovingSpeed * dt) return false;
+            Vector3 path = previous.hand - start.hand;
+            if (movingSamples == 0 || previous.time - lastMotionTime > .09f || time - start.time > .55f ||
+                Vector3.Dot(step, path) < -.2f * step.magnitude * path.magnitude)
+            {
+                start = previous;
+                movingSamples = 0;
+            }
+            lastMotionTime = time;
+            movingSamples++;
+            Vector3 direction = (hand - start.hand).normalized;
+            float duration = time - start.time;
+            // Raising the controller prepares the gesture. Downward and sideways strokes count.
+            if (direction.y > .70f || movingSamples < 2 || duration < .055f ||
+                current.TravelAlong(start, direction) < Mathf.Max(MinTravel, MinSwingSpeed * duration) ||
+                current.TurnedWithHead(start)) return false;
+            phase = Phase.AwaitReturn;
+            furthest = current;
+            swingDirection = direction;
+            movingSamples = 0;
+            return true;
+        }
     }
     static bool TrackedPosition(UnityEngine.XR.InputDevice device, InputTrackingState needed, out Vector3 position)
     {

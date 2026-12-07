@@ -46,6 +46,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     const float RifleRange = 65f, KnifeRange = 2.2f;
     float reloadEndsAt;
     bool queuedAttack, queuedReload;
+    Pose? queuedKnifePose;
     public bool AttackQueued => queuedAttack;
     public bool ReloadQueued => queuedReload;
     Vector3 boltHome;
@@ -77,13 +78,23 @@ public sealed class Chapter3Weapons : MonoBehaviour
         bool captured = Cursor.lockState == CursorLockMode.Locked;
         if (k?.digit1Key.wasPressedThisFrame == true) Select(Weapon.Knife);
         if (k?.digit2Key.wasPressedThisFrame == true) Select(Weapon.Rifle);
-        bool rightTracked = !player.IsVR || player.TryGetHandPose(XRNode.RightHand, out _);
+        Pose rightHandPose = default;
+        bool rightTracked = !player.IsVR || player.TryGetHandPose(XRNode.RightHand, out rightHandPose);
         Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld : m?.rightButton.isPressed == true);
         if (player.IsVR ? player.RightBPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
-            if (!rightTracked || HandNeededForInteraction()) queuedAttack = false;
-            else if (Selected == Weapon.Knife ? player.RightHandFlicked : player.RightAPressed) RequestAttack();
+            if (!rightTracked || HandNeededForInteraction())
+            {
+                queuedAttack = false;
+                queuedKnifePose = null;
+                player.ResetKnifeMotion();
+            }
+            else if (Selected == Weapon.Knife)
+            {
+                if (player.ReadKnifeSwing()) RequestAttackAt(rightHandPose);
+            }
+            else if (player.RightAPressed) RequestAttack();
         }
         else if (m?.leftButton.wasPressedThisFrame == true)
         {
@@ -91,7 +102,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
             RequestAttack();
         }
         if (queuedReload && Ready) { queuedReload = false; Reload(); }
-        if (AttackQueued && Ready) { queuedAttack = false; Attack(); }
+        if (AttackQueued && Ready)
+        {
+            queuedAttack = false;
+            PerformAttack(queuedKnifePose);
+            queuedKnifePose = null;
+        }
         // Holding the knife trigger keeps swinging at its normal animation
         // cadence; rifles remain one shot per deliberate trigger pull.
         if (!player.IsVR && captured && Selected == Weapon.Knife && m?.leftButton.isPressed == true && Ready) Attack();
@@ -103,14 +119,15 @@ public sealed class Chapter3Weapons : MonoBehaviour
         return school && (Selected == Weapon.Rifle || combat.player.RightAHeld) &&
             (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
     }
-    public bool RequestAttack()
+    public bool RequestAttack() => RequestAttackAt(null);
+    bool RequestAttackAt(Pose? gesturePose)
     {
         AdvanceReload();
-        if (Ready) { queuedAttack = false; return Attack(); }
+        if (Ready) { queuedAttack = false; queuedKnifePose = null; return PerformAttack(gesturePose); }
         if (!combat || !combat.Fighting || Supporting()) return false;
         float remaining = Reloading ? reloadEndsAt - Time.time : busyUntil - Time.time;
         if (remaining > 0 && remaining <= InputBufferSeconds)
-        { queuedAttack = true; Notice("已準備攻擊，動作完成後接續。", 1); return true; }
+        { queuedAttack = true; queuedKnifePose = gesturePose; Notice("已準備攻擊，動作完成後接續。", 1); return true; }
         NoticeNotReady(); return false;
     }
     public bool RequestReload()
@@ -124,7 +141,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
     // Once a late press is accepted, retain it until that action completes.
     // Expiring it on a later frame dropped clicks when the crowded campus
     // skipped across the entire buffer window. All interruption paths cancel it.
-    void ClearInputBuffer() { queuedAttack = false; queuedReload = false; }
+    void ClearInputBuffer()
+    {
+        queuedAttack = queuedReload = false;
+        queuedKnifePose = null;
+        if (combat && combat.player) combat.player.ResetKnifeMotion();
+    }
     void OnApplicationFocus(bool focus) { if (!focus) ClearInputBuffer(); }
     void OnDisable()
     {
@@ -159,7 +181,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
         { Notice("只能持有一種武器，你沒有攜帶這把武器。", 3); return false; }
         ClearInputBuffer(); Selected = weapon; Aiming = false; busyUntil = Time.time + .22f; return true;
     }
-    public bool Attack()
+    public bool Attack() => PerformAttack(null);
+    bool PerformAttack(Pose? gesturePose)
     {
         if (!Ready) { NoticeNotReady(); return false; }
         var player = combat.player;
@@ -167,7 +190,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (player.IsVR)
         {
             if (!player.TryGetHandPose(XRNode.RightHand, out var hand) || HandNeededForInteraction()) return false;
-            ray = HandRay(hand);
+            ray = HandRay(gesturePose ?? hand);
         }
         if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash(ray, player.IsVR)); return true; }
         if (!Loaded)
@@ -307,7 +330,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             if (!combat.player.IsVR) return Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶";
             if (!combat.player.TryGetHandPose(XRNode.RightHand, out _)) return "等待右手手把恢復追蹤";
-            return Selected == Weapon.Knife ? "甩動右手揮刀" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 A 射擊";
+            return Selected == Weapon.Knife ? "揮動右手手把出刀 · 收回再揮" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 A 射擊";
         }
     }
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }
