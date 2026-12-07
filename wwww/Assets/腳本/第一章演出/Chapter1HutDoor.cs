@@ -10,38 +10,66 @@ public sealed class Chapter1HutDoor : MonoBehaviour
     public float OpenAmount { get; private set; }
     public Vector3 Threshold => transform.TransformPoint(new Vector3(0f, 0.7f, -0.8f));
 
-    Mesh porchMesh;
+    public Mesh thatchedRoof;
+    public Material roofMaterial, wovenMaterial;
+    Mesh porchMesh, wallMesh;
+
     void Start()
     {
         var jamb = transform.Find("Left door jamb");
         if (!jamb || !jamb.TryGetComponent<MeshFilter>(out var board) || !board.sharedMesh) return;
+        var timber = jamb.GetComponent<Renderer>().sharedMaterial;
         var boards = new System.Collections.Generic.List<CombineInstance>();
-        void Timber(Vector3 position, Vector3 size, Quaternion rotation)
+        void Beam(Vector3 position, Vector3 size, Quaternion rotation)
         {
-            boards.Add(new CombineInstance {mesh=board.sharedMesh, transform=Matrix4x4.TRS(position,rotation,size)});
+            boards.Add(new CombineInstance { mesh = board.sharedMesh, transform = Matrix4x4.TRS(position, rotation, size) });
         }
-        // Lapped eaves, a projecting fascia and braced sides frame the existing swinging door.
-        for (int i=0; i<18; i++)
+        void Straight(Vector3 position, Vector3 size) => Beam(position, size, Quaternion.identity);
+        void Finish(string label, Material material, out Mesh mesh)
         {
-            float x = (i-8.5f)*.92f;
-            Timber(new Vector3(x,20.9f + (i%3)*.065f,-1.4f),new Vector3(.98f,.30f,6.1f),Quaternion.Euler(-13,0,0));
+            mesh = new Mesh { name = label };
+            mesh.CombineMeshes(boards.ToArray());
+            boards.Clear();
+            Display(label, mesh, material);
         }
-        Timber(new Vector3(0,20.05f,-4.15f),new Vector3(17f,.68f,.50f),Quaternion.identity);
-        foreach (int side in new[]{-1,1})
+        void Display(string label, Mesh mesh, Material material)
         {
-            Timber(new Vector3(side*7.65f,9.8f,-3.6f),new Vector3(.65f,19.6f,.65f),Quaternion.identity);
-            Timber(new Vector3(side*7.65f,18.25f,-2.25f),new Vector3(.48f,.48f,4f),Quaternion.Euler(-38,0,0));
-            for (int n=0;n<11;n++)
-                Timber(new Vector3(side*6.75f,2.4f+n*1.46f,-.65f),new Vector3(2.3f,.8f,.35f),Quaternion.Euler(0,0,side*14));
+            var part = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
+            part.transform.SetParent(transform,false);
+            part.GetComponent<MeshFilter>().sharedMesh = mesh;
+            part.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
-        var trim = new GameObject("木屋簷板、斜撐與編竹側牆", typeof(MeshFilter), typeof(MeshRenderer));
-        trim.transform.SetParent(transform,false);
-        porchMesh = new Mesh { name="小木屋門廊" };
-        porchMesh.CombineMeshes(boards.ToArray());
-        trim.GetComponent<MeshFilter>().sharedMesh=porchMesh;
-        trim.GetComponent<MeshRenderer>().sharedMaterial=jamb.GetComponent<Renderer>().sharedMaterial;
+
+        // The facade wings leave the centre recess and the full swing of the existing door clear.
+        foreach (int sign in new[]{-1,1})
+        {
+            Straight(new Vector3(sign*9.35f,9.8f,.5f),new Vector3(6.5f,18.7f,.5f));
+            Straight(new Vector3(sign*12.45f,9.8f,5.4f),new Vector3(.48f,18.7f,10.6f));
+        }
+        Straight(new Vector3(0,9.8f,10.7f),new Vector3(25.2f,18.7f,.5f));
+        Finish("門廊竹編牆面", wovenMaterial ? wovenMaterial : timber, out wallMesh);
+        foreach (int sign in new[]{-1,1})
+        {
+            foreach(float z in new[]{-.05f,10.6f})
+                Straight(new Vector3(sign*12.6f,10,z),new Vector3(.78f,20.3f,.72f));
+            foreach(float y in new[]{.8f,8.4f,18.6f})
+            {
+                Straight(new Vector3(sign*9.35f,y,-.12f),new Vector3(6.8f,.55f,.65f));
+                Straight(new Vector3(sign*12.65f,y,5.2f),new Vector3(.68f,.55f,11));
+            }
+            Straight(new Vector3(sign*7.3f,10,-3.25f),new Vector3(.68f,20,.68f));
+            Beam(new Vector3(sign*8.45f,18.6f,-3.25f),new Vector3(.45f,3.7f,.46f),Quaternion.Euler(0,0,-sign*42));
+            Straight(new Vector3(sign*7.3f,19.75f,-.8f),new Vector3(.72f,.68f,5.7f));
+        }
+        Straight(new Vector3(0,20,-3.25f),new Vector3(27,.7f,.72f));
+        Finish("木屋簷板、斜撐與編竹側牆", timber, out porchMesh);
+        if (thatchedRoof && roofMaterial) Display("茅草斜屋頂",thatchedRoof,roofMaterial);
     }
-    void OnDestroy() { if (porchMesh) Destroy(porchMesh); }
+    void OnDestroy()
+    {
+        if (porchMesh) Destroy(porchMesh);
+        if (wallMesh) Destroy(wallMesh);
+    }
 
     void OnEnable()
     {

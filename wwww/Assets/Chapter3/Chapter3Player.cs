@@ -228,32 +228,45 @@ public sealed class Chapter3Player : MonoBehaviour
             triggerArmed = !down;
         }
     }
-    Vector3 signalHand, signalHead, signalFacing;
-    float signalStart, lastSignalSample = -1f;
-    bool signalRetreat;
+    Vector3 signalHand, signalHead, signalFacing, previousSignalHand, previousSignalHead;
+    float signalStart, lastSignalSample = -1f, lastSignalMotion;
+    bool signalRetreat, signalMoving;
 
     public bool ReadEscortWave(bool retreat)
     {
-        var right = previousRightDevice;
         if (!ControlsFocused || !TryGetHandPose(XRNode.RightHand, out _) ||
-            !TrackedPosition(right, InputTrackingState.Position, out var hand) ||
+            !TrackedPosition(previousRightDevice, InputTrackingState.Position, out var hand) ||
             !TrackedPosition(head, InputTrackingState.Position, out var eye))
         { lastSignalSample = -1; return false; }
-        Vector3 facing = Vector3.ProjectOnPlane(transform.InverseTransformDirection(view.transform.forward),Vector3.up).normalized;
+
+        var facing = Vector3.ProjectOnPlane(transform.InverseTransformDirection(view.transform.forward), Vector3.up).normalized;
         float now = Time.unscaledTime;
+        Vector3 delta = hand - previousSignalHand, headDelta = eye - previousSignalHead;
         float direction = retreat ? -1 : 1;
-        if (now-lastSignalSample > .18f || now-signalStart > .70f || retreat != signalRetreat ||
-            Vector3.Dot(facing,signalFacing) < .94f ||
-            Vector3.Dot(hand-signalHand, facing)*direction < -.025f)
+        float step = Mathf.Min(Vector3.Dot(delta, facing) * direction,
+            Vector3.Dot(delta-headDelta, facing) * direction);
+        bool reset = lastSignalSample < 0 || now-lastSignalSample > .30f || retreat != signalRetreat ||
+            Vector3.Dot(facing, signalFacing) < .92f || delta.magnitude > .35f || step < -.025f;
+        if (reset || (signalMoving && (now-lastSignalMotion > .23f || now-signalStart > .85f)))
         {
-            signalHand=hand; signalHead=eye; signalFacing=facing; signalStart=now; signalRetreat=retreat;
+            signalMoving = false; signalFacing = facing; signalRetreat = retreat;
         }
-        lastSignalSample=now;
-        Vector3 travel=hand-signalHand;
-        float distance=Mathf.Min(Vector3.Dot(travel,signalFacing)*direction,
+        if (!reset && step > .0006f)
+        {
+            if (!signalMoving)
+            {
+                signalHand = previousSignalHand; signalHead = previousSignalHead;
+                signalFacing = facing; signalStart = lastSignalSample; signalMoving = true;
+            }
+            lastSignalMotion = now;
+        }
+        previousSignalHand = hand; previousSignalHead = eye; lastSignalSample = now;
+        if (!signalMoving) return false;
+        Vector3 travel = hand-signalHand;
+        float forward = Mathf.Min(Vector3.Dot(travel,signalFacing)*direction,
             Vector3.Dot(travel-(eye-signalHead),signalFacing)*direction);
-        if (distance < .16f || now-signalStart < .065f || travel.magnitude > .8f) return false;
-        lastSignalSample=-1;
+        if (forward < .15f || now-signalStart < .055f || travel.magnitude > .85f) return false;
+        lastSignalSample = -1;
         return true;
     }
     public void ResetKnifeMotion() => knifeSwing = default;

@@ -5,6 +5,14 @@ using UnityEngine;
 
 public static class Chapter1DoorwayAuthoring
 {
+    static void AssignExterior(Chapter1HutDoor door)
+    {
+        door.thatchedRoof = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Models/Chapter1Doorway/IncidentHutThatch.asset");
+        door.roofMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/房子/茅屋2/茅屋2.fbm/Materials/茅屋2_basecolor.mat");
+        door.wovenMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Chapter1Doorway/IncidentWovenWall.mat");
+        EditorUtility.SetDirty(door);
+    }
+
     [MenuItem("Tools/Chapter 1/Upgrade Watch Branch Door")]
     public static void UpgradeWatchDoor()
     {
@@ -17,6 +25,7 @@ public static class Chapter1DoorwayAuthoring
         Undo.RegisterFullObjectHierarchyUndo(entry, "Add working hut door");
         var timber = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Chapter1Doorway/DoorTimber.mat");
         controller.incidentHutDoor = Chapter1HutDoor.UpgradeExisting(entry, timber);
+        AssignExterior(controller.incidentHutDoor);
         Chapter1HutOpeningAuthoring.EnsureOpening(controller.incidentHutDoor);
         controller.hutInteriorHoldSeconds = 5f;
         EditorUtility.SetDirty(controller);
@@ -72,6 +81,7 @@ public static class Chapter1DoorwayAuthoring
         controller.incidentDoorPosition=root.transform.position+Vector3.back*4.4f;
         controller.incidentDoorOutward=Vector3.back;
         controller.incidentHutDoor=Chapter1HutDoor.UpgradeExisting(root,wood);
+        AssignExterior(controller.incidentHutDoor);
         Chapter1HutOpeningAuthoring.EnsureOpening(controller.incidentHutDoor);
         root.SetActive(false);
         if (controller.incidentHutDoor.wallCollision) controller.incidentHutDoor.wallCollision.SetActive(false);
