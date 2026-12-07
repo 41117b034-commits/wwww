@@ -14,9 +14,10 @@ public sealed class Chapter4CaveFall
     static readonly Vector3[] roofOffsets = {
         new Vector3(-.52f, 3.90f, .16f), new Vector3(-.64f, 3.27f, .24f), new Vector3(.72f, 3.35f, .10f)
     };
-    static readonly float[] release = { .75f, 1.05f, 1.26f };
+    static readonly float[] release = { 1.5f, 2.05f, 2.48f };
     static readonly float[] duration = { .83f, .78f, .79f };
-    const float BounceTime = .22f;
+    const float BounceTime = .42f;
+    float nextTremor;
     float elapsed;
     bool paused;
     public bool Started { get; private set; }
@@ -49,7 +50,7 @@ public sealed class Chapter4CaveFall
 
     public void Reset()
     {
-        elapsed = 0;
+        elapsed = nextTremor = 0;
         Started = paused = false;
         rumble.Stop();
         for (int i = 0; i < stones.Length; i++)
@@ -80,7 +81,15 @@ public sealed class Chapter4CaveFall
         }
         float previous = elapsed;
         elapsed += dt;
-        float shake = Mathf.Sin(elapsed * 36) * Mathf.Clamp01(elapsed * 9) * (1 - Mathf.Clamp01((elapsed - .7f) / .65f));
+        float envelope = Mathf.Clamp01(elapsed * 3f) * Mathf.Clamp01((release[2] + duration[2] + BounceTime - elapsed) / .8f);
+        float shake = (.65f * Mathf.Sin(elapsed * 27) + .35f * Mathf.Sin(elapsed * 43)) * envelope;
+        if (elapsed >= nextTremor)
+        {
+            nextTremor = elapsed + .28f;
+            Pulse((.12f + .10f * Mathf.Abs(shake)) * envelope, .24f);
+        }
+        if ((previous < .72f && elapsed >= .72f) || (previous < release[1] && elapsed >= release[1]))
+            Dust(crowns[previous < .72f ? 0 : 1].position, false);
         for (int i = 0; i < crowns.Length; i++)
             crowns[i].localPosition = crownRest[i] + new Vector3(.045f, .028f, .014f) * (i == 0 ? shake : -shake);
         for (int i = 0; i < stones.Length; i++)
@@ -101,10 +110,13 @@ public sealed class Chapter4CaveFall
         var rest = landings[i];
         float t = Mathf.Clamp01((elapsed - release[i]) / duration[i]);
         float bounce = Mathf.Clamp01((elapsed - release[i] - duration[i]) / BounceTime);
-        float rebound = Mathf.Sin(Mathf.PI * bounce) * (1 - bounce);
+        float rebound = Mathf.Abs(Mathf.Sin(2f * Mathf.PI * bounce)) * (1 - bounce) * (1 - bounce);
         float vibration = Mathf.Sin(elapsed * 37 + i) * Mathf.Clamp01(elapsed * 8) * (1 - t);
-        Vector3 offset = roofOffsets[i] * (1 - t * t) + new Vector3(.04f * vibration, .09f * rebound, 0);
-        Quaternion tilt = Quaternion.Euler((1 - t) * (12 - i * 8), 0, (1 - t) * (i == 2 ? -18 : 14) + rebound * 4);
+        Vector3 offset = roofOffsets[i] * (1 - t * t) + new Vector3(.04f * vibration, (i == 0 ? .10f : .20f) * rebound, 0);
+        offset.x += (i == 1 ? -.23f : .15f) * Mathf.Sin(t * Mathf.PI);
+        float tumble = i == 0 ? 19f : (i == 1 ? 93f : -76f);
+        Quaternion tilt = Quaternion.Euler((1 - t) * (23 - i * 8), (1 - t) * tumble * .32f,
+            (1 - t) * tumble + rebound * 7);
         stones[i].SetLocalPositionAndRotation(rest.position + offset, rest.rotation * tilt);
     }
 

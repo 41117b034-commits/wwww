@@ -65,6 +65,15 @@ public partial class Chapter1PerformanceController
         {
             incidentCameraTrackedPoseDrivers = DisableCameraTrackedPoseDrivers(incidentCameraView);
             incidentCameraPoseLock = BeginCinematicCameraPoseLock(incidentCameraView);
+            // A fixed place at the edge of the courtyard keeps the procession and the hut in view.
+            Vector3 center = Vector3.Lerp(firstEnd, incidentDoorPosition, .40f);
+            Vector3 along = Vector3.ProjectOnPlane(incidentDoorPosition - firstEnd, Vector3.up).normalized;
+            Vector3 lateral = Vector3.Cross(Vector3.up, along);
+            if (Vector3.Dot(lateral, incidentDoorOutward) < 0) lateral = -lateral;
+            Vector3 eye = center + lateral * (height * 2.45f);
+            if (TryGetIncidentSurfaceY(eye, out float ground)) eye.y = ground;
+            eye.y += height * .91f;
+            incidentCameraPoseLock.Witness(eye, center);
             incidentHiddenHandRenderers = HidePlayerHandRenderers(out incidentHiddenHandRendererStates);
             witnessZoomCamera = incidentCameraView.GetComponent<Camera>();
             if (witnessZoomCamera)

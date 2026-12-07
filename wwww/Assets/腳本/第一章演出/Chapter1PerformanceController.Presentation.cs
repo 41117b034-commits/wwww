@@ -27,7 +27,14 @@ public partial class Chapter1PerformanceController
         chapterCanvas = chapterObjective.GetComponentInParent<Canvas>(true);
         chapterViewCamera = chapterCanvas && chapterCanvas.worldCamera ? chapterCanvas.worldCamera : Camera.main;
         if (chapterCanvas && !dialogueUI) dialogueUI = Chapter1DialogueUI.Create(chapterCanvas, chapterObjective.font);
-        chapterObjective.transform.parent.gameObject.SetActive(false);
+        RectTransform quest = (RectTransform)chapterObjective.transform.parent;
+        quest.anchorMin = new Vector2(.23f,.79f);
+        quest.anchorMax = new Vector2(.77f,.93f);
+        chapterObjective.resizeTextForBestFit = true;
+        chapterObjective.resizeTextMinSize = 23;
+        chapterObjective.resizeTextMaxSize = 32;
+        chapterObjective.fontStyle = FontStyle.Bold;
+        quest.gameObject.SetActive(false);
         if (weddingElder && chapterCanvas)
         {
             weddingDirection = new GameObject("WeddingDirection", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
@@ -130,6 +137,13 @@ public partial class Chapter1PerformanceController
         bool exploring = IsFreeExplorationActive() && !openingStoryPlaying
             && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic)
             && !(interactionAnimationRunning || physicalDeliveryAnimating);
+        var quest = chapterObjective.transform.parent.gameObject;
+        if (quest.activeSelf != exploring) quest.SetActive(exploring);
+        if (exploring)
+        {
+            string task = string.IsNullOrEmpty(missionText) ? GetWeddingQuestMissionText() : missionText;
+            if (chapterObjective.text != task) chapterObjective.text = task;
+        }
         bool canJoin = exploring && CanUseDanceInteraction();
         if (danceJoinButton.gameObject.activeSelf != canJoin) danceJoinButton.gameObject.SetActive(canJoin);
         if (canJoin) danceJoinLabel.text = "加入舞蹈　［A］";
@@ -189,7 +203,7 @@ public partial class Chapter1PerformanceController
         }
         bool carrying = carriedWeddingItem != WeddingCarryItem.None;
         PlaceWeddingDirection(weddingDirection, target, label, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight);
-        PlaceWeddingDirection(foodDirection, food, "食物", pickupLocationMarkerHeight);
+        PlaceWeddingDirection(foodDirection, food, "烤魚", pickupLocationMarkerHeight);
         UpdateActionBadge(wineActionBadge, weddingDirection, target, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight, carrying || label == "酒", label);
         UpdateActionBadge(foodActionBadge, foodDirection, food, pickupLocationMarkerHeight, true, "食物");
         if (chapterCanvas.renderMode == RenderMode.WorldSpace) return;
@@ -221,9 +235,9 @@ public partial class Chapter1PerformanceController
                     bool letterPixel = BadgeStroke(point, new Vector2(43, 38), new Vector2(64, 90))
                         || BadgeStroke(point, new Vector2(64, 90), new Vector2(85, 38))
                         || BadgeStroke(point, new Vector2(51, 57), new Vector2(77, 57));
-                    pixels[y * size + x] = letterPixel ? new Color32(255, 255, 255, 255) : r > 61f ? new Color32(0, 0, 0, 0)
+                    pixels[y * size + x] = letterPixel ? new Color32(255, 238, 174, 255) : r > 61f ? new Color32(0, 0, 0, 0)
                         : r > 54f ? new Color32(255, 255, 255, 255)
-                        : new Color32(15, 15, 15, 235);
+                        : new Color32(48, 37, 19, 255);
                 }
             texture.SetPixels32(pixels);
             texture.Apply();
@@ -235,8 +249,8 @@ public partial class Chapter1PerformanceController
         badge.raycastTarget = false;
         var rect = badge.rectTransform;
         rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
-        rect.sizeDelta = new Vector2(54f, 54f);
-        rect.anchoredPosition = new Vector2(0f, 29f);
+        rect.sizeDelta = new Vector2(64f, 64f);
+        rect.anchoredPosition = new Vector2(0f, 35f);
         badge.gameObject.SetActive(false);
         return badge;
     }
@@ -251,9 +265,13 @@ public partial class Chapter1PerformanceController
     private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable, string label)
     {
         if (!badge) return;
-        badge.gameObject.SetActive(false);
-        if (chapterCanvas.renderMode == RenderMode.WorldSpace)
-            caption.gameObject.SetActive(false);
+        bool onscreen = target && chapterViewCamera && actionable && caption.gameObject.activeSelf;
+        if (onscreen)
+        {
+            var point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
+            onscreen = point.z > 0 && point.x > .16f && point.x < .84f && point.y > .18f && point.y < .78f;
+        }
+        if (badge.gameObject.activeSelf != onscreen) badge.gameObject.SetActive(onscreen);
         if (badge == wineActionBadge)
             UpdateWorldHint(ref wineWorldHint, target, height, actionable, label);
         else
@@ -290,7 +308,8 @@ public partial class Chapter1PerformanceController
         // Raise the icon above the existing beacon, avoiding overlap.
         hint.transform.position = target.position + Vector3.up * (height + .45f);
         hint.transform.rotation = chapterViewCamera.transform.rotation;
-        float size = .40f / Mathf.Max(.001f, hint.sprite.bounds.size.x);
+        float diameter = Mathf.Clamp(Vector3.Distance(chapterViewCamera.transform.position, hint.transform.position) * .052f, .75f, 3.5f);
+        float size = diameter / Mathf.Max(.001f, hint.sprite.bounds.size.x);
         Vector3 scale = transform.lossyScale;
         hint.transform.localScale = new Vector3(size / Mathf.Max(.0001f, Mathf.Abs(scale.x)), size / Mathf.Max(.0001f, Mathf.Abs(scale.y)), size / Mathf.Max(.0001f, Mathf.Abs(scale.z)));
     }

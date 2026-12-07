@@ -5754,7 +5754,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     private List<Behaviour> DisableCameraTrackedPoseDrivers(Transform playerView)
     {
         List<Behaviour> disabledDrivers = new List<Behaviour>();
-        if (playerView == null)
+        if (playerView == null || UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid)
         {
             return disabledDrivers;
         }
@@ -5831,7 +5831,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        playerView.SetPositionAndRotation(position, rotation);
+        if (!UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid)
+            playerView.SetPositionAndRotation(position, rotation);
     }
 
     private static void EndCinematicCameraPoseLock(
@@ -15226,11 +15227,19 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         bool holdForCaption = false,
         Transform speakerActor = null)
     {
+        bool officer = speaker == "日警" || speaker == "日本警察";
+        if (officer)
+        {
+            if (chineseSpeech) chineseSpeech.Stop();
+            string clipName = line == WeddingPoliceInsult ? "officer_insult_ja" :
+                line == "停止！立刻停止婚禮！" ? "officer_stop_ja" : "officer_quiet_ja";
+            voiceClip = Resources.Load<AudioClip>("Chapter1Voice/" + clipName);
+        }
         float duration = voiceClip != null
             ? Mathf.Max(0.1f, voiceClip.length)
             : Mathf.Max(0.1f, fallbackSeconds);
 
-        bool mandarin = GameLanguageSettings.ChineseVoice;
+        bool mandarin = !officer && GameLanguageSettings.ChineseVoice;
         AudioSource performing = null;
         if (!mandarin && voiceClip)
         {
@@ -15363,7 +15372,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private float ShowCharacterLine(Transform actor, string speaker, string line, float seconds, AudioSource performedVoice = null)
     {
-        seconds=BeginChineseLine(speaker,line,seconds);
+        if (!(performedVoice && (speaker == "日警" || speaker == "日本警察")))
+            seconds=BeginChineseLine(speaker,line,seconds);
         if (actor || speaker == "你") StartGuestSpeech(actor, line, seconds, performedVoice);
         // The chapter canvas follows the headset in VR and scales to the Game view on desktop.
         if (chapterCanvas && dialogueUI)
@@ -16952,6 +16962,28 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
     private bool locked;
     private Transform targetView;
     private Transform rigRoot;
+    private bool witnessing;
+    private Vector2 lookOffset;
+
+    public void Witness(Vector3 eye, Vector3 focus)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(focus - eye, Vector3.up);
+        if (forward.sqrMagnitude < .001f) return;
+        witnessing = true;
+        worldPosition = eye;
+        worldRotation = Quaternion.LookRotation(forward);
+        lookOffset = Vector2.zero;
+        if (HeadTracked && rigRoot && targetView)
+        {
+            Vector3 current = Vector3.ProjectOnPlane(targetView.forward, Vector3.up);
+            if (current.sqrMagnitude > .001f)
+                rigRoot.RotateAround(targetView.position, Vector3.up, Vector3.SignedAngle(current, forward, Vector3.up));
+            rigRoot.position += eye - targetView.position;
+        }
+        ApplyPose();
+    }
+    private static bool HeadTracked => UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
+
 
     public void Configure(Transform view, Transform root)
     {
@@ -16961,6 +16993,7 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
 
     public void LockPose(Vector3 position, Quaternion rotation)
     {
+        if (witnessing) return;
         worldPosition = position;
         worldRotation = rotation;
         locked = true;
@@ -16970,12 +17003,20 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
 
     public void Release()
     {
+        witnessing = false;
         locked = false;
         enabled = false;
     }
 
     private void LateUpdate()
     {
+        if (witnessing && !HeadTracked && UnityEngine.InputSystem.Mouse.current is UnityEngine.InputSystem.Mouse mouse &&
+            (mouse.rightButton.isPressed || Cursor.lockState == CursorLockMode.Locked))
+        {
+            Vector2 delta = mouse.delta.ReadValue() * .15f;
+            lookOffset.x += delta.x;
+            lookOffset.y = Mathf.Clamp(lookOffset.y - delta.y, -75f, 75f);
+        }
         ApplyPose();
     }
 
@@ -17004,12 +17045,17 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
 
     private void ApplyPose()
     {
-        if (!locked)
+        if (!locked || HeadTracked)
         {
             return;
         }
 
         Transform view = targetView != null ? targetView : transform;
+        if (witnessing)
+        {
+            view.SetPositionAndRotation(worldPosition, worldRotation * Quaternion.Euler(lookOffset.y, lookOffset.x, 0));
+            return;
+        }
         if (rigRoot != null
             && rigRoot != view
             && view.IsChildOf(rigRoot))

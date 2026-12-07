@@ -57,11 +57,11 @@ public partial class Chapter1PerformanceController
             float t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
             SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock,
                 Vector3.Lerp(start, position, t), Quaternion.Slerp(rotation, destination, t));
-            if (camera != null) camera.fieldOfView = Mathf.Lerp(initialFov, fov, t);
+            if (camera != null && !incidentCameraPoseLock) camera.fieldOfView = Mathf.Lerp(initialFov, fov, t);
             yield return null;
         }
         SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, position, destination);
-        if (camera != null) camera.fieldOfView = fov;
+        if (camera != null && !incidentCameraPoseLock) camera.fieldOfView = fov;
     }
 
     private void FrameWeddingOfficer(Chapter1IncidentRig officer)

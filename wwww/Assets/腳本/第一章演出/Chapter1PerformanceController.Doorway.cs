@@ -92,7 +92,7 @@ public partial class Chapter1PerformanceController
     {
         if (incidentCameraView == null) return;
         Camera camera = incidentCameraView.GetComponent<Camera>();
-        if (camera != null) { camera.fieldOfView = fov; camera.rect = new Rect(0, 0, 1, 1); }
+        if (camera != null && !incidentCameraPoseLock) { camera.fieldOfView = fov; camera.rect = new Rect(0, 0, 1, 1); }
         SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, position,
             Quaternion.LookRotation(focus - position, Vector3.up) * Quaternion.Euler(0, 0, roll));
     }

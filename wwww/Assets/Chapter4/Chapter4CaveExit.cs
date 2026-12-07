@@ -22,6 +22,9 @@ public sealed class Chapter4CaveExit
     readonly Vector3 modelCenter, modelSize;
     int carried = -1;
     float settle, push;
+    bool lowering;
+    readonly LineRenderer placementRing;
+    Quaternion dropRotation;
     bool working;
     Vector3 liftFrom;
 
@@ -96,6 +99,14 @@ public sealed class Chapter4CaveExit
         seal.center = new Vector3(0, 2.1f, .47f);
         seal.size = new Vector3(8.8f, 5.8f, .4f);
         seal.enabled = false;
+        placementRing = new GameObject("鬆石放置位置").AddComponent<LineRenderer>();
+        placementRing.transform.SetParent(frame, false);
+        placementRing.sharedMaterial = Resources.GetBuiltinResource<Material>("Default-Line.mat");
+        placementRing.loop = true;
+        placementRing.useWorldSpace = true;
+        placementRing.widthMultiplier = .032f;
+        placementRing.positionCount = 36;
+        placementRing.enabled = false;
         fall = new Chapter4CaveFall(flow, frame, slab, loose, leftCrown, rightCrown);
     }
 
@@ -157,10 +168,16 @@ public sealed class Chapter4CaveExit
         if (Open) return "路通了，跟著族人走出洞口";
         if (!fall.Started) return "沿著岩窟走向後洞口";
         if (!fall.Settled) return "洞頂在震，當心落石";
-        if (Carrying) return "正在把石頭搬到岩壁旁";
+        if (Carrying)
+        {
+            if (lowering) return "正在放下石頭";
+            showActionHint = CanPlace();
+            return showActionHint ? (Player.IsVR ? "左手 X　放下石頭" : "X　放下石頭") :
+                (Player.IsVR ? "拿著石頭，將左手移到岩壁旁的光圈上方" : "拿著石頭，走到岩壁旁並面向光圈");
+        }
         if (placed[0] && placed[1]) return "讓開一步，莫那要把底下的大石推開";
         showActionHint = WithinReach() >= 0;
-        return showActionHint ? (Player.IsVR ? "左手 X　搬開石頭" : "X　搬開石頭") : "洞口被落石堵住了，靠近石堆幫莫那清路";
+        return showActionHint ? (Player.IsVR ? "左手 X　拿起石頭" : "X　拿起石頭") : "洞口被落石堵住了，靠近石堆幫莫那清路";
     }
 
     public void SetPaused(bool paused) => fall.SetPaused(paused);
@@ -177,7 +194,8 @@ public sealed class Chapter4CaveExit
             seal.enabled = fall.SlabLanded;
             return;
         }
-        if (!Carrying && Player.MoveStonePressed)
+        if (Carrying) MoveLooseStone(dt);
+        else if (Player.MoveStonePressed)
         {
             carried = WithinReach();
             if (Carrying)
@@ -185,24 +203,73 @@ public sealed class Chapter4CaveExit
                 liftFrom = HeldStone.position;
                 HeldStone.GetComponentInChildren<MeshCollider>().enabled = false;
                 settle = 0;
+                dropRotation = HeldStone.rotation;
+                lowering = false;
+                ShowPlacementRing();
             }
         }
-        if (Carrying) MoveLooseStone(dt);
         MoveSlab(dt);
     }
 
     void MoveLooseStone(float dt)
     {
         var stone = HeldStone;
-        settle = Mathf.MoveTowards(settle, 1, dt / 1.05f);
-        float t = Mathf.SmoothStep(0, 1, settle);
-        float lift = 4 * t * (1 - t);
-        stone.SetPositionAndRotation(Vector3.Lerp(liftFrom, deposit[carried], t) + Vector3.up * (.38f * lift),
-            rest[carried] * Quaternion.Euler(0, 0, -12 * lift));
+        if (!lowering)
+        {
+            if (!CarryPose(out Pose hand)) return;
+            settle = Mathf.MoveTowards(settle, 1, dt / .18f);
+            stone.SetPositionAndRotation(Vector3.Lerp(liftFrom, hand.position, settle),
+                Quaternion.Slerp(dropRotation, hand.rotation, settle));
+            bool ready = CanPlace();
+            placementRing.startColor = placementRing.endColor = ready ? new Color(.45f, 1f, .62f) : new Color(1f, .77f, .26f);
+            if (!ready || !Player.MoveStonePressed || settle < 1) return;
+            liftFrom = stone.position;
+            dropRotation = stone.rotation;
+            lowering = true;
+            settle = 0;
+            placementRing.enabled = false;
+        }
+        settle = Mathf.MoveTowards(settle, 1, dt / .38f);
+        stone.SetPositionAndRotation(Vector3.Lerp(liftFrom, deposit[carried], settle * settle),
+            Quaternion.Slerp(dropRotation, rest[carried], settle));
         if (settle < 1) return;
         placed[carried] = true;
         stone.GetComponentInChildren<MeshCollider>().enabled = true;
         carried = -1;
+    }
+
+    bool CarryPose(out Pose pose)
+    {
+        if (Player.IsVR)
+        {
+            if (!Player.TryGetHandPose(XRNode.LeftHand, out pose)) return false;
+            pose.position += pose.rotation * new Vector3(0, .04f, .095f);
+            return true;
+        }
+        Transform eye = Player.view.transform;
+        pose = new Pose(eye.TransformPoint(new Vector3(-.18f, -.34f, .54f)), eye.rotation);
+        return true;
+    }
+
+    bool CanPlace()
+    {
+        if (!Carrying || lowering || !CarryPose(out Pose pose)) return false;
+        Vector3 delta = pose.position - deposit[carried];
+        return delta.x * delta.x + delta.z * delta.z <= .52f * .52f && delta.y >= -.18f && delta.y <= 1.55f;
+    }
+
+    void ShowPlacementRing()
+    {
+        Vector3 center = deposit[carried];
+        for (int i = 0; i < placementRing.positionCount; i++)
+        {
+            float angle = i * (2 * Mathf.PI / placementRing.positionCount);
+            Vector3 p = center + .46f * new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+            if (flow.terrain.Raycast(new Ray(p + Vector3.up * 2, Vector3.down), out var hit, 4)) p = hit.point;
+            placementRing.SetPosition(i, p + Vector3.up * .055f);
+        }
+        placementRing.startColor = placementRing.endColor = new Color(1f, .77f, .26f);
+        placementRing.enabled = true;
     }
 
     void MoveSlab(float dt)
@@ -256,6 +323,8 @@ public sealed class Chapter4CaveExit
         carried = -1;
         Open = false;
         push = settle = 0;
+        lowering = false;
+        placementRing.enabled = false;
         Array.Clear(placed, 0, placed.Length);
         fall.Reset();
         seal.enabled = false;
