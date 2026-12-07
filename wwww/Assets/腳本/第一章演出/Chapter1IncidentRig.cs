@@ -110,7 +110,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     Vector3 pushRearAnkle;
     bool pushing;
 
-    public void Initialize(Animator source, bool isPolice, float blendSeconds = 0f)
+    public void Initialize(Animator source, bool isPolice, float blendSeconds = 0f, bool useBindFootHeading = false)
     {
         if (ready) return;
         animator = source; police = isPolice;
@@ -137,7 +137,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         Height = (head.position.y - Mathf.Min(leftFoot.position.y, rightFoot.position.y)) * 1.09f;
         Vector3 forward = police ? -transform.right : Vector3.Cross(rightArm.position - leftArm.position, Vector3.up).normalized;
         localForward = transform.InverseTransformDirection(forward);
-        CacheLimbGeometry(forward);
+        CacheLimbGeometry(forward, useBindFootHeading);
         animator.enabled = false;
         var old = GetComponent<Chapter1PoliceRunAnimator>(); if (old != null) old.enabled = false;
         var resistance = GetComponent<Chapter1VictimResistanceMotion>(); if (resistance != null) resistance.StopResistance();
@@ -359,7 +359,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 finger.rotation = Quaternion.AngleAxis(55f * amount, axis.normalized) * finger.rotation;
         }
     }
-    void CacheLimbGeometry(Vector3 forward)
+    void CacheLimbGeometry(Vector3 forward, bool useBindFootHeading)
     {
         foreach (var bone in new[] { leftHand, rightHand, leftFoot, rightFoot }) limbVertices[bone] = new List<Vector3>();
         foreach (var renderer in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -409,8 +409,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             if (limbVertices[hand].Count > 0) center /= limbVertices[hand].Count;
             if (left) leftPalmCenter = center; else rightPalmCenter = center;
         }
-        CalibrateFootGeometry(leftFoot);
-        CalibrateFootGeometry(rightFoot);
+        CalibrateFootGeometry(leftFoot, useBindFootHeading);
+        CalibrateFootGeometry(rightFoot, useBindFootHeading);
         if (meshBases.TryGetValue(rightFoot, out Quaternion footBasis))
         {
             Vector3 localForwardAxis = footBasis * Vector3.forward;
@@ -426,7 +426,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         else rightToeLocal = rightFoot.InverseTransformVector(forward * Height * 0.055f);
     }
-    void CalibrateFootGeometry(Transform foot)
+    void CalibrateFootGeometry(Transform foot, bool useBindFootHeading)
     {
         var points = limbVertices[foot];
         if (points.Count < 30 || !meshBases.TryGetValue(foot, out Quaternion reference)) return;
@@ -473,7 +473,11 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             if (next.sqrMagnitude < 1e-12f) break;
             toe = next.normalized;
         }
-        if (Vector3.Dot(toe, center) < 0f) toe = -toe;
+        // A sole's long axis has two possible signs. On the retreat models
+        // the ankle can sit ahead of the shoe's vertex centroid.
+        Vector3 heading = reference * Vector3.forward;
+        Vector3 toeSide = useBindFootHeading && Mathf.Abs(Vector3.Dot(toe, heading)) > .25f ? heading : center;
+        if (Vector3.Dot(toe, toeSide) < 0f) toe = -toe;
         meshBases[foot] = Quaternion.LookRotation(toe, soleUp);
     }
     void LevelMeshFoot(Transform foot, Vector3 forward)

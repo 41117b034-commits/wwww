@@ -6,6 +6,7 @@ public sealed class Chapter4RockShelter : MonoBehaviour
 {
     public BoxCollider entrance, bend, rearTrail, farHollow, forestBend, rally;
     public Transform[] escapeTrail;
+    public Transform ridgeTurn;
     BoxCollider chamber;
 
     public bool Contains(Vector3 feet)

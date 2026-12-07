@@ -42,8 +42,11 @@ public sealed class Chapter4Ending : MonoBehaviour
             firstContact = contact.FirstContact, secondContact = contact.SecondContact, obingReunited = contact.Reunited,
             gumuArrived = true, lubiArrived = true, epilogueSeen = false,
             departed = flow.DepartedCount, fallen = flow.FallenCount, fallenNames = flow.FallenNames };
-        chapter.player.SetInputEnabled(false);
+        flow.LeaveAlongForestTrail();
+        chapter.player.WatchTrail(flow.PointOnRoute(flow.CaveExit.BlockedAt + 10));
         chapter.Voice.Stop();
+        flow.Announce("lubi", "這一段終於走過來了。古慕，先站穩，抓好我的肩，我不會把你留在這裡。", 0);
+        flow.Announce("tado", "傷患跟著我，腳步放穩。走到轉彎處先看清前一個人，別只顧著往聲音的方向跑。", 0);
         chapter.presentation.SetContactStatus("", false);
         chapter.presentation.SetGasVeil(0,0);
         CurrentStage = Stage.LeavingTrail;
@@ -57,8 +60,9 @@ public sealed class Chapter4Ending : MonoBehaviour
         float step = Time.unscaledDeltaTime;
         if (CurrentStage == Stage.LeavingTrail || CurrentStage == Stage.FadingOut)
         {
-            CardElapsed += step;
             bool lastPage = CurrentStage == Stage.FadingOut;
+            if (!lastPage && (!chapter.evacuation.PartyBehindRidge || chapter.Voice.Busy)) return;
+            CardElapsed += step;
             float duration = lastPage ? 1.65f : 1.1f;
             chapter.presentation.SetFade(Mathf.SmoothStep(0,1,CardElapsed/duration));
             // Give the fully dark frame time to reach the display before changing scenes.
@@ -70,7 +74,11 @@ public sealed class Chapter4Ending : MonoBehaviour
                 pending.epilogueSeen = true;
                 RetrySave();
             }
-            else Show(Stage.Personal);
+            else
+            {
+                chapter.player.SetInputEnabled(false);
+                Show(Stage.Personal);
+            }
             return;
         }
         CardElapsed += Time.deltaTime;

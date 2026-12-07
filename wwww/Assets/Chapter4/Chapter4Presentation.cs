@@ -131,7 +131,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         healthFill.GetComponent<Image>().color = percent <= 25 ? new Color(1f,.40f,.32f) :
             percent <= 50 ? KeyColor : new Color(.48f,.88f,.64f);
     }
-    enum AmmoDisplay { Hidden, Reloading, Reload, Empty, Supply, Count }
+    enum AmmoDisplay { Hidden, Reloading, Reload, Empty, Supply, Shoot, Aiming }
     public void SetCombatStatus(Chapter4Rifle gun, bool visible, bool nearSupply)
     {
         if (!rifleStatus) return;
@@ -142,7 +142,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
             else if (!gun.Loaded && gun.Reserve > 0) state = AmmoDisplay.Reload;
             else if (nearSupply && gun.Reserve < 10) state = AmmoDisplay.Supply;
             else if (!gun.Loaded) state = AmmoDisplay.Empty;
-            else if (gun.Aiming) state = AmmoDisplay.Count;
+            else state = gun.Aiming ? AmmoDisplay.Aiming : AmmoDisplay.Shoot;
         }
         if (state == displayedAmmo && gun.Reserve == displayedReserve && vr == ammoWasVR) return;
         displayedAmmo = state; displayedReserve = gun.Reserve; ammoWasVR = vr;
@@ -153,7 +153,11 @@ public sealed class Chapter4Presentation : MonoBehaviour
             case AmmoDisplay.Reload: rifleStatus.text = HighlightKeys(vr ? "右手 B　換彈" : "B　換彈"); break;
             case AmmoDisplay.Supply: rifleStatus.text = HighlightKeys(vr ? "右手 A　補充備彈" : "E　補充備彈"); break;
             case AmmoDisplay.Empty: rifleStatus.text = "備彈用盡"; break;
-            case AmmoDisplay.Count: rifleStatus.text = "已裝填　備彈 " + gun.Reserve; break;
+            case AmmoDisplay.Shoot:
+            case AmmoDisplay.Aiming:
+                rifleStatus.text = HighlightKeys(vr ? "右手扳機　射擊" : "滑鼠左鍵　射擊");
+                if (state == AmmoDisplay.Aiming) rifleStatus.text += "　備彈 " + gun.Reserve;
+                break;
         }
     }
 
@@ -324,7 +328,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     static string HighlightKeys(string hint)
     {
         const string open = "<color=#FFD474>";
-        if (hint.Contains("左手") || hint.Contains("右手"))
+        if (hint.Contains("左手") && hint.Contains("右手"))
             return hint.Replace("左手 X", open + "左手 X</color>").Replace("右手 A", open + "右手 A</color>").Replace("右手 B", open + "右手 B</color>");
         int split = hint.IndexOf('　');
         return split > 0 ? open + hint.Substring(0, split) + "</color>" + hint.Substring(split) : hint;

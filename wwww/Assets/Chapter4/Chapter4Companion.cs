@@ -64,7 +64,7 @@ public sealed class Chapter4Companion : MonoBehaviour
         Motor = GetComponent<CharacterController>();
         var animator = model.GetComponentInChildren<Animator>();
         Rig = model.gameObject.AddComponent<Chapter1IncidentRig>();
-        Rig.Initialize(animator, false);
+        Rig.Initialize(animator, false, useBindFootHeading: true);
         Rig.batonVisible = false;
         // The shared rig supplies calibrated neutral bones. Chapter 4 owns its
         // escape gait; layering a crouch over the donor's walk looked stealthy.

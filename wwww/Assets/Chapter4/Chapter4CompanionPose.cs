@@ -299,7 +299,7 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
         var thigh = left ? leftThigh : rightThigh;
         var calf = left ? leftCalf : rightCalf;
         var foot = left ? leftFoot : rightFoot;
-        Plant(thigh, calf, foot, target, forward + right * (left ? -.08f : .08f), 1);
+        Chapter1IncidentRig.Solve(thigh, calf, foot, target, forward + right * (left ? -.08f : .08f));
         foot.rotation = Quaternion.AngleAxis(toe * motionWeight, right) * rotation;
     }
 
@@ -403,6 +403,9 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
 
     static void Plant(Transform thigh, Transform calf, Transform foot, Vector3 target, Vector3 bend, float weight)
     {
-        if (thigh && calf && foot) Chapter1IncidentRig.Solve(thigh, calf, foot, Vector3.Lerp(foot.position, target, weight), bend);
+        if (!thigh || !calf || !foot) return;
+        var sole = foot.rotation;
+        Chapter1IncidentRig.Solve(thigh, calf, foot, Vector3.Lerp(foot.position, target, weight), bend);
+        foot.rotation = sole;
     }
 }
