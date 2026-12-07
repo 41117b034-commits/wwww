@@ -59,6 +59,7 @@ public sealed class Chapter2Exploration : MonoBehaviour
         skipLabel.text = "跳過自由探索"; skipLabel.fontSize = 26;
         skipLabel.resizeTextForBestFit = true; skipLabel.resizeTextMinSize = 18; skipLabel.resizeTextMaxSize = 26;
         skipExplorationButton.onClick.AddListener(SkipExploration);
+        ChapterVRMenuPointer.For(chapter.ui.canvas).RegisterContextButton(skipExplorationButton);
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
         title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.965f, .98f), TextAnchor.MiddleLeft);
         title.color = new Color(.91f, .79f, .51f);

@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using TMPro;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.OpenXR;
@@ -29,6 +31,8 @@ public sealed class SettingsMenuVR : MonoBehaviour
     Quaternion originalRotation;
     Button chinese, seediq;
     TextMeshProUGUI chineseLabel, seediqLabel;
+    readonly List<Graphic> decorativeGraphics = new List<Graphic>();
+    readonly List<(Graphic graphic, Vector4 padding)> volumeTargets = new List<(Graphic, Vector4)>();
     bool inVR, needsPlacement;
 
     void Awake()
@@ -80,15 +84,61 @@ public sealed class SettingsMenuVR : MonoBehaviour
         if (!rig)
         {
             rig = Instantiate(rigPrefab, transform, false);
+            foreach (var ray in rig.GetComponentsInChildren<CurveVisualController>(true))
+            {
+                // The starter rig retracts to 25 cm over empty space. Keep the
+                // pointing direction visible while the player is finding a button.
+                ray.lineDynamicsMode = LineDynamicsMode.Traditional;
+                ray.extendLineToEmptyHit = true;
+                ray.restingVisualLineLength = ViewingDistance + .6f;
+                StyleRay(ray.noValidHitProperties, ChapterVRMenuPointer.IdleColor);
+                StyleRay(ray.uiHitProperties, ChapterVRMenuPointer.HoverColor);
+                StyleRay(ray.uiPressHitProperties, Color.white);
+            }
             var locomotion = rig.GetComponentInChildren<LocomotionMediator>(true);
             if (locomotion) locomotion.gameObject.SetActive(false);
         }
         else rig.gameObject.SetActive(true);
+        PrepareRayTargets();
         menu.worldCamera = rig.Camera;
         menu.enabled = false;
         panel.localScale = originalScale * (CanvasWidth / (panel.rect.width * originalScale.x));
         inVR = needsPlacement = true;
         UpdateLanguageLabels();
+    }
+
+    static void StyleRay(LineProperties style, Color color)
+    {
+        style.smoothlyCurveLine = false;
+        style.adjustWidth = style.adjustGradient = true;
+        style.starWidth = style.endWidth = .006f;
+        style.endWidthScaleDistanceFactor = 0f;
+        var gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+        style.gradient = gradient;
+    }
+
+    void PrepareRayTargets()
+    {
+        foreach (var graphic in menu.GetComponentsInChildren<Graphic>(true))
+        {
+            if (!graphic.raycastTarget) continue;
+            var control = graphic.GetComponentInParent<Selectable>(true);
+            if (!control || !control.enabled || !control.interactable)
+            {
+                decorativeGraphics.Add(graphic);
+                graphic.raycastTarget = false;
+            }
+            else if (graphic == control.targetGraphic)
+            {
+                var label = control.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (!label || (label.text.Trim() != "+" && label.text.Trim() != "-")) continue;
+                // Give the small volume symbols a wider hit area within their row.
+                volumeTargets.Add((graphic, graphic.raycastPadding));
+                graphic.raycastPadding -= Vector4.one * 8f;
+            }
+        }
     }
 
     void LateUpdate()
@@ -122,6 +172,12 @@ public sealed class SettingsMenuVR : MonoBehaviour
     void ExitVR()
     {
         inVR = false;
+        foreach (var graphic in decorativeGraphics)
+            if (graphic) graphic.raycastTarget = true;
+        foreach (var target in volumeTargets)
+            if (target.graphic) target.graphic.raycastPadding = target.padding;
+        decorativeGraphics.Clear();
+        volumeTargets.Clear();
         UnsubscribeTracking();
         buttons.Read(false, default, default);
         if (rig && rig.gameObject.activeInHierarchy) rig.gameObject.SetActive(false);

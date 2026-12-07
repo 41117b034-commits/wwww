@@ -138,6 +138,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
             }
             canvas.renderMode=RenderMode.WorldSpace;
             canvas.worldCamera = view;
+            ChapterVRMenuPointer.For(canvas);
             r.sizeDelta = new Vector2(1600, 900);
             PlaceVRCanvas(anchor);
             // Keep status text in the binocular centre without shrinking its glyphs or the film.

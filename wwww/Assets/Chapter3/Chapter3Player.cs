@@ -192,7 +192,7 @@ public sealed class Chapter3Player : MonoBehaviour
         }
         if (right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down))
         {
-            if (down && triggerArmed) ActionPressed = true;
+            if (down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger) ActionPressed = true;
             triggerArmed = !down;
         }
     }

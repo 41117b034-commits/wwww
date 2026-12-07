@@ -68,8 +68,8 @@ public sealed class Chapter4RetreatAction
         }
         if (player >= 58) Rockfall = true;
         int forkChoice = ForkButtonsAvailable ? flow.chapter.player.ReadChoice() : 0;
-        if (forkChoice == 1) Choice = RouteChoice.Sheltered;
-        else if (forkChoice == 2) Choice = RouteChoice.Exposed;
+        if (forkChoice == 1) ChooseFork(RouteChoice.Sheltered);
+        else if (forkChoice == 2) ChooseFork(RouteChoice.Exposed);
         else if (Rockfall && Choice == RouteChoice.Undecided && player >= 71.5f)
         {
             Vector3 feet = flow.chapter.player.transform.position;
@@ -82,6 +82,13 @@ public sealed class Chapter4RetreatAction
             shellClock -= dt;
             if (shellClock <= 0 && flow.chapter.Retreat.ScheduleImpact(BranchPoint(78, RouteChoice.Exposed), false)) shellClock = 15;
         }
+    }
+
+    public void ChooseFork(RouteChoice route)
+    {
+        if (ForkButtonsAvailable && !flow.chapter.WorldFrozen && !flow.chapter.gas.IsCollapsed &&
+            (route == RouteChoice.Sheltered || route == RouteChoice.Exposed))
+            Choice = route;
     }
 
     public bool Signal() => false;

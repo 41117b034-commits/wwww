@@ -53,7 +53,10 @@ public sealed class Chapter4Presentation : MonoBehaviour
     {
         if (objective) objective.transform.parent.gameObject.SetActive(false);
     }
-    public void SetObjective(string text, bool showActionHint = false)
+    Chapter4RetreatAction activeFork;
+    RectTransform forkOptions;
+
+    public void SetObjective(string text, bool showActionHint = false, Chapter4RetreatAction fork = null)
     {
         if (objective) objective.text = text;
         if (!navigation) return;
@@ -68,8 +71,30 @@ public sealed class Chapter4Presentation : MonoBehaviour
                 Place(navigationPlate, .5f - halfWidth, .235f, .5f + halfWidth, .325f);
             }
         }
-        if (navigation.gameObject.activeSelf != showActionHint) navigation.gameObject.SetActive(showActionHint);
+        if (activeFork != fork)
+        {
+            activeFork = fork;
+            if (fork != null && !forkOptions)
+            {
+                forkOptions = new GameObject("岔路選擇", typeof(RectTransform)).GetComponent<RectTransform>();
+                forkOptions.SetParent(navigationPlate, false);
+                Place(forkOptions, .02f, .06f, .98f, .94f);
+                AddForkButton("左手 X　走左路", .01f, .49f, Chapter4RetreatAction.RouteChoice.Sheltered);
+                AddForkButton("右手 A　走右路", .51f, .99f, Chapter4RetreatAction.RouteChoice.Exposed);
+            }
+            if (forkOptions) SetVisible(forkOptions, fork != null);
+        }
+        SetVisible(navigation.transform, showActionHint && fork == null);
         if (navigationPlate) SetVisible(navigationPlate, showActionHint && !menuPanel.activeSelf);
+    }
+
+    void AddForkButton(string title, float left, float right, Chapter4RetreatAction.RouteChoice route)
+    {
+        var button = CreateButton(forkOptions, title, objective.font, new Vector2(left, 0f), new Vector2(right, 1f), out var label);
+        StyleActionHint(label);
+        button.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        button.onClick.AddListener(() => activeFork?.ChooseFork(route));
+        ChapterVRMenuPointer.For(canvas).RegisterContextButton(button);
     }
 
     public void EnsureCombatUI()
@@ -169,6 +194,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     {
         if (endingPanel) return;
         contactButton = CreateButton(canvas.transform, "聯絡歐冰", objective.font, new Vector2(.52f, .72f), new Vector2(.975f, .825f), out contactText);
+        ChapterVRMenuPointer.For(canvas).RegisterContextButton(contactButton);
         contactText.fontSize = 23;
         var backdrop = Panel(canvas.transform, "個人結局與共同史實後記", Vector2.zero, Vector2.one, new Color(.025f, .037f, .03f, .98f), true);
         endingPanel = backdrop.gameObject;
@@ -386,7 +412,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     public void HideMenu()
     {
         if (menuPanel) menuPanel.SetActive(false);
-        if (navigationPlate && navigation) SetVisible(navigationPlate, navigation.gameObject.activeSelf);
+        if (navigationPlate && navigation) SetVisible(navigationPlate, navigation.gameObject.activeSelf || activeFork != null);
         if (fadeImage) SetFade(FadeAmount);
         if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
     }
@@ -407,6 +433,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
             desktopRotation = rect.localRotation;
             desktopScale = rect.localScale;
             canvas.renderMode = RenderMode.WorldSpace;
+            ChapterVRMenuPointer.For(canvas).RegisterContextButton(contactButton);
             rect.SetParent(null, false);
             rect.sizeDelta = new Vector2(1600, 900);
             rect.localScale = Vector3.one * .0017f;
@@ -449,11 +476,12 @@ public sealed class Chapter4Presentation : MonoBehaviour
         int index = player.ReadChoice();
         Button choice = index == 1 ? continueButton : index == 2 ? menuButton : null;
         if (choice && choice.isActiveAndEnabled && choice.IsInteractable()) choice.onClick.Invoke();
-        else UpdateGaze(player.SubmitPressed);
+        else if (!ChapterVRMenuPointer.HasTrackedHand) UpdateGaze(player.SubmitPressed);
     }
     public void UpdateGaze(bool submit)
     {
-        if (!vr || !menuPanel || !menuPanel.activeSelf || !EventSystem.current || !canvas.worldCamera) return;
+        if (!vr || !menuPanel || !menuPanel.activeSelf || !EventSystem.current || !canvas.worldCamera ||
+            !UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused) return;
         if (!raycaster) raycaster = canvas.GetComponent<GraphicRaycaster>();
         if (!raycaster) return;
         var pointer = new PointerEventData(EventSystem.current) { position = canvas.worldCamera.pixelRect.center };

@@ -22,6 +22,7 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         var action=Panel(root.transform,"目前操作提示",new Vector2(.29f,.32f),new Vector2(.79f,.46f));ui.actionPrompt=action.gameObject;
         ui.actionButton=action.gameObject.AddComponent<Button>();
         ui.actionButton.targetGraphic=action.GetComponent<Image>();
+        ChapterVRMenuPointer.For(presentation.canvas).RegisterContextButton(ui.actionButton);
         ui.actionButton.targetGraphic.raycastTarget=false;ui.actionButton.enabled=false;
         var key=Panel(action,"按鍵",new Vector2(.025f,.18f),new Vector2(.15f,.82f));
         key.GetComponent<Image>().color=new Color(.78f,.64f,.32f,1);key.GetComponent<Image>().raycastTarget=false;

@@ -154,7 +154,7 @@ public sealed class Chapter4Player : MonoBehaviour
         right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger);
         bool menu = leftMenu || rightMenu;
         MenuPressed = focused && (Keyboard.current?.escapeKey.wasPressedThisFrame == true || (menu && !previousMenu));
-        SubmitPressed = focused && trigger && !previousTrigger;
+        SubmitPressed = focused && trigger && !previousTrigger && !ChapterVRMenuPointer.OwnsRightTrigger;
         Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;

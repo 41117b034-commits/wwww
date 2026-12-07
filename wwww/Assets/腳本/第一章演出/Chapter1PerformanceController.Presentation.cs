@@ -69,6 +69,7 @@ public partial class Chapter1PerformanceController
             foodActionBadge = CreateActionBadge(foodDirection);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
+        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas).RegisterContextButton(danceJoinButton);
         if (fadeCanvas)
             fadeCanvas.alpha = autoStartOnAwake || autoBeginStoryIfControllerExists ? 1f : 0f;
     }

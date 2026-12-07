@@ -69,6 +69,7 @@ public sealed class Chapter3Presentation : MonoBehaviour
             desktopAnchoredPosition = r.anchoredPosition3D;
             desktopRotation = r.localRotation; desktopScale = r.localScale;
             canvas.renderMode = RenderMode.WorldSpace;
+            ChapterVRMenuPointer.For(canvas);
             r.SetParent(canvas.worldCamera.transform, false); r.sizeDelta = new Vector2(1600,900);
             r.anchorMin = r.anchorMax = r.pivot = new Vector2(.5f, .5f);
             r.localPosition = new Vector3(0,0,2.7f); r.localRotation = Quaternion.identity; r.localScale = Vector3.one * .0023f;

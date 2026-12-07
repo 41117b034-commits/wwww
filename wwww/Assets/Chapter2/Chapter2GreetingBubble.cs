@@ -73,6 +73,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
         r.anchorMin=new Vector2(.48f,.06f);r.anchorMax=new Vector2(.94f,.25f);r.offsetMin=r.offsetMax=Vector2.zero;
         reply.GetComponent<Image>().color = new Color(.27f,.31f,.22f);
         bubble.ReplyButton = reply.GetComponent<Button>();bubble.ReplyButton.targetGraphic=reply.GetComponent<Image>();
+        ChapterVRMenuPointer.For(owner.chapter.ui.canvas).RegisterContextButton(bubble.ReplyButton);
         bubble.ReplyButton.onClick.AddListener(()=>owner.TryOpen(npc));
         bubble.replyLabel=bubble.Label("交談",21,Vector2.zero,Vector2.one);
         bubble.replyLabel.rectTransform.SetParent(r,false);bubble.replyLabel.alignment=TextAnchor.MiddleCenter;

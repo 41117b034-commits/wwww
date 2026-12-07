@@ -316,7 +316,8 @@ public sealed class Chapter4Evacuation : MonoBehaviour
             objective = Action.Objective;
             showActionHint = Action.ShowForkButtons;
         }
-        chapter.presentation.SetObjective(objective, showActionHint);
+        chapter.presentation.SetObjective(objective, showActionHint,
+            !PartyGathered && !PlayerAtRefuge && !PlayerInShelter && Action.ShowForkButtons ? Action : null);
     }
     public Vector3 PointOnRoute(float distance) => Action == null ? BasePoint(distance) : Action.MapPoint(distance, BasePoint(distance));
 

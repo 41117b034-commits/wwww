@@ -72,10 +72,15 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     bool choppingInVR;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
-    GameObject openingControls;
+    UnityEngine.UI.Button openingSkipButton;
 
     void UpdateOpeningControls()
     {
+        if (openingSkipButton && openingSkipButton.enabled != player.IsVR)
+        {
+            openingSkipButton.enabled = player.IsVR;
+            openingSkipButton.targetGraphic.raycastTarget = player.IsVR;
+        }
         bool jump = player.RightPrimaryPressed;
 #if ENABLE_INPUT_SYSTEM
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -89,13 +94,17 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void ShowOpeningControls()
     {
         var go = new GameObject("Opening VR shortcuts", typeof(RectTransform), typeof(UnityEngine.UI.Image));
-        openingControls = go;
         go.layer = ui.videoImage.gameObject.layer;
         var r = (RectTransform)go.transform;
         r.SetParent(ui.videoImage.transform, false);
         r.anchorMin = new Vector2(.36f, .885f); r.anchorMax = new Vector2(.64f, .975f);
         r.offsetMin = r.offsetMax = Vector2.zero;
-        var bg = go.GetComponent<UnityEngine.UI.Image>(); bg.color = new Color(0, 0, 0, .85f); bg.raycastTarget = false;
+        var bg = go.GetComponent<UnityEngine.UI.Image>(); bg.color = new Color(0, 0, 0, .85f); bg.raycastTarget = player.IsVR;
+        openingSkipButton = go.AddComponent<UnityEngine.UI.Button>();
+        openingSkipButton.enabled = player.IsVR;
+        openingSkipButton.targetGraphic = bg;
+        openingSkipButton.onClick.AddListener(SkipIntro);
+        ChapterVRMenuPointer.For(ui.canvas).RegisterContextButton(openingSkipButton);
         var label = new GameObject("Shortcut label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
         label.layer = go.layer;
         var lr = (RectTransform)label.transform; lr.SetParent(r, false);
@@ -416,7 +425,13 @@ public sealed partial class Chapter2Controller : MonoBehaviour
 
     void ReleaseOpeningFilm()
     {
-        if (openingControls) { Destroy(openingControls); openingControls = null; }
+        if (openingSkipButton)
+        {
+            if (ui && ui.canvas && ui.canvas.TryGetComponent<ChapterVRMenuPointer>(out var pointer))
+                pointer.UnregisterContextButton(openingSkipButton);
+            Destroy(openingSkipButton.gameObject);
+            openingSkipButton = null;
+        }
         if (filmAudio) { filmAudio.Stop(); Destroy(filmAudio.gameObject); filmAudio = null; }
         if (video)
         {

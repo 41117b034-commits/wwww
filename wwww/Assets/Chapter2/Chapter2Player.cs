@@ -308,7 +308,8 @@ public sealed class Chapter2Player : MonoBehaviour
         left.TryGetFeatureValue(CommonUsages.primaryButton, out bool secondary);
         PrimaryPressed = Key(KeyControlName.One) || Buttons.XPressed;
         SecondaryPressed = Key(KeyControlName.Two) || Buttons.APressed;
-        ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) || (trigger && !previousTrigger);
+        ActionPressed = Key(KeyControlName.E) || Key(KeyControlName.Space) ||
+            (trigger && !previousTrigger && !ChapterVRMenuPointer.OwnsRightTrigger);
         previousTrigger = trigger; previousPrimary = primary; previousSecondary = secondary;
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
         if (!IsVR && canLook && Mouse.current != null && Mouse.current.rightButton.isPressed)
