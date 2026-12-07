@@ -25,12 +25,11 @@ public static class Chapter4CaveAuthoring
         new(25.35f,151.8f), new(24.85f,153.55f), new(23.65f,155.15f), new(21.05f,157.05f),
         new(18.15f,158.65f), new(15.45f,160.35f), new(13.65f,162.6f), new(12.6f,165.05f),
         new(12.25f,168.4f),
-        // The visible trail continues around another bend beyond the party's stopping point.
         new(12.45f,171.4f), new(13.6f,174.2f), new(16.3f,177.4f), new(20.5f,180.2f),
         new(26.2f,183.15f), new(33.1f,185.4f), new(39.9f,188.4f)
     };
     const int ForestStart = 4;
-    const int RefugeStation = 12;
+    const int RidgeTurnStation = 16;
 
     public static void Install()
     {
@@ -46,9 +45,7 @@ public static class Chapter4CaveAuthoring
     }
 
 
-    // The forest path opens into a shallow ravine on the far side of the ridge.
-    // This is a ceiling on ground elevation, so an existing lower surface and
-    // repeat installs keep their height.
+    // Cut the forest path into the valley and retain the ridge inside its last bend.
     public static float RearValleyHeight(float x, float z, float ground)
     {
         if (z < 145) return ground;
@@ -58,19 +55,25 @@ public static class Chapter4CaveAuthoring
         float entry = 1 - Mathf.InverseLerp(145,153,z);
         float path = 7.1f - .055f*(z-148) + .067f*bank*bank + 18*entry*entry;
         float valley = Mathf.Min(ground,path);
-        if (z < 150 || z > 196 || x > 49 || x < 1) return valley;
         var point = new Vector2(x,z);
-        for (int i = ForestStart; i < trailStations.Length - 1; i++)
+        if (z >= 150 && z <= 196 && x >= 1 && x <= 49)
         {
-            Vector2 a = trailStations[i], direction = trailStations[i+1] - a;
-            float t = Mathf.Clamp01(Vector2.Dot(point-a,direction) / direction.sqrMagnitude);
-            Vector2 center = a + direction*t;
-            float shoulder = Mathf.Lerp(2.2f, 3.3f, Mathf.InverseLerp(158,168,center.y));
-            float bankDistance = Mathf.Max(0, Vector2.Distance(point,center) - shoulder);
-            float trailHeight = Mathf.Lerp(7.05f,8.05f,Mathf.InverseLerp(152,168,center.y));
-            valley = Mathf.Min(valley, trailHeight + .16f*bankDistance*bankDistance);
+            for (int i = ForestStart; i < trailStations.Length - 1; i++)
+            {
+                Vector2 a = trailStations[i], direction = trailStations[i+1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(point-a,direction) / direction.sqrMagnitude);
+                Vector2 center = a + direction*t;
+                float shoulder = Mathf.Lerp(2.2f, 3.3f, Mathf.InverseLerp(158,168,center.y));
+                float bankDistance = Mathf.Max(0, Vector2.Distance(point,center) - shoulder);
+                float trailHeight = Mathf.Lerp(7.05f,8.05f,Mathf.InverseLerp(152,168,center.y));
+                valley = Mathf.Min(valley, trailHeight + .16f*bankDistance*bankDistance);
+            }
         }
-        return valley;
+        float rise = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(14.5f, 23, x)) *
+            Mathf.SmoothStep(1, 0, Mathf.InverseLerp(49, 65, x));
+        float across = (z - (167.5f + .13f * (x - 18))) / 8;
+        float profile = Mathf.Max(0, 1 - across * across);
+        return Mathf.Max(valley, (13.8f + .095f * (x - 23)) * rise * profile * profile);
     }
 
     static void FitRearGround(MeshCollider ground)
@@ -81,7 +84,7 @@ public static class Chapter4CaveAuthoring
         for(int i=0;i<points.Length;i++)
         {
             float y=RearValleyHeight(points[i].x,points[i].z,points[i].y);
-            if(y >= points[i].y) continue;
+            if(Mathf.Abs(y - points[i].y) < .001f) continue;
             points[i].y=y; changed=true;
         }
         if(!changed) return;
@@ -411,7 +414,7 @@ public static class Chapter4CaveAuthoring
         refuge.farHollow = Passage("後山林下的凹地",new Vector2(25.35f,150.5f),new Vector2(29.7f,165),10.4f);
         refuge.forestBend = Passage("後洞口左彎林徑", new Vector2(25.6f,150.95f), new Vector2(16.6f,160.4f),7.45f);
         refuge.rally = Passage("左側林徑會合處",new Vector2(19.8f,156.65f),new Vector2(11.1f,170.6f),8.1f);
-        refuge.escapeTrail = new Transform[RefugeStation + 1];
+        refuge.escapeTrail = new Transform[trailStations.Length];
         for (int i=0; i<refuge.escapeTrail.Length; i++)
         {
             Vector2 p=trailStations[i];
@@ -420,6 +423,7 @@ public static class Chapter4CaveAuthoring
             marker.position=new Vector3(p.x,Floor(p.x,p.y)+.08f,p.y);
             refuge.escapeTrail[i]=marker;
         }
+        refuge.ridgeTurn = refuge.escapeTrail[RidgeTurnStation];
         var skylight = new GameObject("後山出口的天光",typeof(Light)).GetComponent<Light>();
         skylight.transform.SetParent(root,false); skylight.transform.position=new Vector3(24.25f,Floor(24.25f,146.25f)+2.65f,146.25f);
         skylight.type=LightType.Point; skylight.color=new Color(.83f,.92f,.96f); skylight.range=14; skylight.intensity=3.25f;

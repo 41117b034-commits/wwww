@@ -28,7 +28,8 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public bool Inside(Chapter4Companion actor) => shelter && shelter.Sheltered(actor.transform.position);
     public int DepartedCount => party.Count;
     public int FallenCount => party.FindAll(a => a.Fallen).Count;
-    public int InsideCount => party.FindAll(a => RequiredForArrival(a) && CaveExit.Outside(a.transform.position)).Count;
+    public int InsideCount => party.FindAll(a => RequiredForArrival(a) &&
+        (a.Progress >= ridgeProgress || CaveExit.Outside(a.transform.position))).Count;
     public string FallenNames => string.Join("、", party.FindAll(a => a.Fallen).ConvertAll(a => a.displayName.Split('·')[0]));
     public bool Regrouping => regrouping;
     public bool OpeningRush => initialized && party.Exists(actor => !actor.JoinedRoute);
@@ -64,6 +65,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public bool ArrivalReady => PlayerAtRefuge && LegIndex == legs.Length - 1 && !chapter.gas.BlocksPartyAdvance &&
         (!chapter.contact || !chapter.contact.Responded || chapter.contact.Reunited);
     public bool FinishingEscape => chapter.ending && chapter.ending.HasStarted && !PartyGathered;
+    public bool PartyBehindRidge => RearProgress >= ridgeProgress;
     public int ActivePartyCount => party.Count - FallenCount;
     public IReadOnlyList<Chapter4Companion> Party => party;
     public Vector3 ScoutTarget => PointOnRoute(LegEnd);
@@ -77,6 +79,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     readonly List<Chapter4Companion> party = new List<Chapter4Companion>();
     Vector3[] route;
     float[] lengths;
+    float ridgeProgress;
     float stageClock;
     float blockedAt = -100;
     bool initialized;
@@ -103,6 +106,8 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         for (int i = 1; i < route.Length; i++)
             lengths[i] = lengths[i - 1] + Vector3.ProjectOnPlane(route[i] - route[i - 1], Vector3.up).magnitude;
         ApproachLength = lengths[chamberIndex];
+        int ridgeIndex = Array.IndexOf(chapter.routeCheckpoints, shelter.ridgeTurn);
+        ridgeProgress = ridgeIndex >= 0 ? lengths[ridgeIndex] : Mathf.Max(ApproachLength, RouteLength - 12);
         foreach (var leg in legs)
             if (leg.routeIndex < 1 || leg.routeIndex >= route.Length) throw new InvalidOperationException("Invalid scouting route index.");
         var previous = Chapter3ResultStore.Load();
@@ -138,9 +143,12 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         if (paused) return;
         if (chapter.ending && chapter.ending.HasStarted)
         {
-            // The player has crossed the lip. The remaining survivors keep the
-            // destinations they received when the slab moved, even during the film.
-            if (!PartyGathered && PartyOnForestTrail()) CurrentStage = Stage.Gathered;
+            if (!PartyGathered)
+            {
+                foreach (var actor in party)
+                    if (RequiredForArrival(actor) && !actor.AtDestination) return;
+                CurrentStage = Stage.Gathered;
+            }
             return;
         }
         float dt = Time.deltaTime;
@@ -173,13 +181,14 @@ public sealed class Chapter4Evacuation : MonoBehaviour
                 Say("lubi", "古慕，坐穩了再鬆手。我在你旁邊，你先慢慢把氣喘勻。", 8);
             }
             if (!leavingCave && chapter.player.InteractPressed) TrySignal();
-            float target = leavingCave ? RouteLength : Mathf.Min(RouteLength, Action.PartyLimit, Mathf.Max(Action.MinimumPartyAdvance, PlayerProgress + 1.5f));
+            // Hold the front of the group in sight until the player reaches the rear opening.
+            float target = leavingCave ? CaveExit.BlockedAt + 8 : Mathf.Min(RouteLength, Action.PartyLimit, Mathf.Max(Action.MinimumPartyAdvance, PlayerProgress + 1.5f));
             if (!CaveExit.Open) target = Mathf.Min(target, CaveExit.QueueEnd);
             for (int i = 0, slot = 0; i < party.Count; i++)
             {
                 if (!RequiredForArrival(party[i])) continue;
                 float position = Mathf.Max(0, target - slot * 1.45f);
-                if (party[i].OnForwardFlank) position = leavingCave ? RouteLength - 1 : Mathf.Min(Action.PartyLimit, RouteLength - 1, PlayerProgress + 4.8f);
+                if (party[i].OnForwardFlank) position = leavingCave ? target - 1 : Mathf.Min(Action.PartyLimit, RouteLength - 1, PlayerProgress + 4.8f);
                 if (!CaveExit.Open) position = Mathf.Min(position, CaveExit.QueueEnd);
                 if (!party[i].IndependentFollow) party[i].FollowTo(position, 0);
                 slot++;
@@ -189,11 +198,6 @@ public sealed class Chapter4Evacuation : MonoBehaviour
                 LegIndex++; stageClock = 0;
                 chapter.gas.CaptureCheckpoint(PlayerProgress);
                 RegroupDialogue(LegIndex);
-            }
-            if (ArrivalReady && PartyOnForestTrail())
-            {
-                CurrentStage = Stage.Gathered;
-                stageClock = 0;
             }
         }
         UpdateHUD();
@@ -226,12 +230,11 @@ public sealed class Chapter4Evacuation : MonoBehaviour
 
     public bool RequiredForArrival(Chapter4Companion actor) => !actor.Fallen && (!chapter.gas || !chapter.gas.ObingSeparated || actor.actorId != "obing" || chapter.contact && chapter.contact.Responded);
 
-    bool PartyOnForestTrail()
+    public void LeaveAlongForestTrail()
     {
+        int slot = 0;
         foreach (var actor in party)
-            if (RequiredForArrival(actor) && (!actor.AtDestination || !shelter.AtRefuge(actor.transform.position)))
-                return false;
-        return true;
+            if (RequiredForArrival(actor)) actor.FollowTo(RouteLength - 1.45f * slot++, 0);
     }
 
     public void Announce(string actorId, string text, float seconds) { Say(actorId, text, seconds); }

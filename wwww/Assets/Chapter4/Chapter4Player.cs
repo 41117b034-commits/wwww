@@ -172,7 +172,7 @@ public sealed class Chapter4Player : MonoBehaviour
 
         // Escape releases the pointer before the controller opens its menu.
         if (MenuPressed) ReleasePointer();
-        if (!canMove || MenuPressed) return;
+        if ((!canMove && !canLook) || MenuPressed) return;
 
         var mouse = Mouse.current;
         if (!IsVR && canLook && mouse != null && !overUI)
@@ -195,6 +195,13 @@ public sealed class Chapter4Player : MonoBehaviour
             }
         }
 
+        if (IsVR && canLook && right.TryGetFeatureValue(XRUsages.primary2DAxis, out Vector2 turn) &&
+            Mathf.Abs(turn.x) > .75f && Time.unscaledTime >= nextSnapTime)
+        {
+            transform.Rotate(0, Mathf.Sign(turn.x) * 30, 0);
+            nextSnapTime = Time.unscaledTime + .35f;
+        }
+        if (!canMove) return;
         Vector2 input = Vector2.zero;
         right.TryGetFeatureValue(XRUsages.gripButton, out bool grip);
         IsBracing = keyboard?.leftCtrlKey.isPressed == true || keyboard?.rightCtrlKey.isPressed == true || IsVR && grip;
@@ -204,13 +211,6 @@ public sealed class Chapter4Player : MonoBehaviour
                 (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0));
         if (IsVR && left.TryGetFeatureValue(XRUsages.primary2DAxis, out Vector2 stick))
             input += stick.sqrMagnitude > .04f ? stick : Vector2.zero;
-        if (IsVR && canLook && right.TryGetFeatureValue(XRUsages.primary2DAxis, out Vector2 turn) &&
-            Mathf.Abs(turn.x) > .75f && Time.unscaledTime >= nextSnapTime)
-        {
-            transform.Rotate(0, Mathf.Sign(turn.x) * 30, 0);
-            nextSnapTime = Time.unscaledTime + .35f;
-        }
-
         Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < .01f) forward = transform.forward;
         Vector3 velocity = Vector3.ClampMagnitude(forward * input.y + Vector3.Cross(Vector3.up, forward) * input.x, 1) * CurrentSpeed;
@@ -224,12 +224,26 @@ public sealed class Chapter4Player : MonoBehaviour
         if (canMove && motor && motor.enabled) motor.Move(Evacuation ? Evacuation.ConstrainPlayerStep(transform.position, displacement) : displacement);
     }
 
-    public void SetInputEnabled(bool enabled)
+    public void SetInputEnabled(bool enabled) => SetInputEnabled(enabled, false);
+
+    public void SetInputEnabled(bool enabled, bool allowLooking)
     {
-        canMove = canLook = enabled;
+        canMove = enabled;
+        canLook = enabled || allowLooking;
         if (!enabled) IsBracing = false;
         ignoreLookThroughFrame = Time.frameCount + 1;
-        if (!enabled) ReleasePointer();
+        if (!canLook) ReleasePointer();
+    }
+
+    public void WatchTrail(Vector3 target)
+    {
+        SetInputEnabled(false, true);
+        if (IsVR || !view) return;
+        Vector3 direction = Vector3.ProjectOnPlane(target - view.transform.position, Vector3.up);
+        if (direction.sqrMagnitude < .01f) return;
+        transform.rotation = Quaternion.LookRotation(direction);
+        pitch = 0;
+        view.transform.localRotation = Quaternion.identity;
     }
 
     // Only the desktop eye lowers. XR tracking always owns the headset pose.
