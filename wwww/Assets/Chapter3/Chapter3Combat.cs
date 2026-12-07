@@ -29,6 +29,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public int DefeatedCount {get;private set;}
     public bool Complete=>CurrentStage==Stage.Complete;
     readonly List<Chapter3Enemy> localEnemies=new List<Chapter3Enemy>();
+    readonly RaycastHit[] traceHits=new RaycastHit[32];
     Chapter3CompanionReaction[] localCompanions;
     public List<Chapter3Enemy> Enemies=>SchoolEncounter?SchoolEncounter.Enemies:localEnemies;
     public Chapter3CompanionReaction[] Companions=>SchoolEncounter?SchoolEncounter.Companions:localCompanions;
@@ -117,7 +118,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         {
             UpdateCompanionCover();UpdateCoverGuide();
             player.speed=weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
-            bool near=weapons.Selected==Chapter3Weapons.Weapon.Rifle&&Vector3.Distance(player.transform.position,ammoPoint.position)<2.2f;
+            bool near=weapons.CanRefill&&Vector3.Distance(player.InteractionPosition,ammoPoint.position)<2.2f;
             if(near&&player.ActionPressed)weapons.Refill();
             string warning=Enemies.Exists(e=>e&&!e.Defeated&&e.Telegraphing)?"警察正在瞄準，移到岩石或木箱後！":"利用掩體接近敵人";
             combatText.text=weapons.Reloading?"單發裝填  "+Mathf.CeilToInt(weapons.ReloadProgress*100)+"%":!string.IsNullOrEmpty(weapons.Feedback)?weapons.Feedback:progress+"\n"+warning;
@@ -250,18 +251,27 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     }
     public bool Trace(Vector3 origin,Vector3 direction,float distance,out RaycastHit result)
     {
-        var hits=Physics.RaycastAll(origin,direction,distance,~0,QueryTriggerInteraction.Collide);
-        System.Array.Sort(hits,(a,b)=>a.distance.CompareTo(b.distance));
-        foreach(var hit in hits)
+        var hits=traceHits;
+        int count=Physics.RaycastNonAlloc(origin,direction,hits,distance,~0,QueryTriggerInteraction.Collide);
+        if(count==hits.Length)
         {
+            hits=Physics.RaycastAll(origin,direction,distance,~0,QueryTriggerInteraction.Collide);
+            count=hits.Length;
+        }
+        result=default;
+        float nearest=float.PositiveInfinity;
+        for(int i=0;i<count;i++)
+        {
+            var hit=hits[i];
+            if(hit.distance>=nearest)continue;
             if(hit.collider.transform.IsChildOf(player.transform)||hit.collider.transform.IsChildOf(weapons.transform))continue;
             var posed=hit.collider.GetComponent<Chapter3CompanionHitZone>();
             if(hit.collider.isTrigger&&!posed)continue;
             var companion=hit.collider.GetComponentInParent<Chapter3CompanionReaction>();
             if(companion&&companion.HasPoseHitZones&&!posed)continue;
-            result=hit;return true;
+            nearest=hit.distance;result=hit;
         }
-        result=default;return false;
+        return nearest<float.PositiveInfinity;
     }
     public bool ClearLine(Vector3 from,Vector3 to,Chapter3Enemy source)
     {

@@ -43,10 +43,12 @@ public static class Chapter3CorrectionsAuthoring
             capsule.center=new Vector3(0,.88f/s.y,0);capsule.isTrigger=false;
         }
         var weapons=flow.combat.weapons;
+        var vrHandMesh=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Chapter4/PlayerGripHand.asset");
         foreach(var hand in new[]{weapons.rightHand,weapons.leftHand})
         {
             var filter=hand.GetComponentInChildren<MeshFilter>(true);var arm=filter.GetComponent<Chapter3ViewArm>();
             if(!arm)arm=filter.gameObject.AddComponent<Chapter3ViewArm>();arm.view=flow.player.view;arm.left=hand==weapons.leftHand;
+            arm.vrHandMesh=vrHandMesh;
         }
         EditorSceneManager.MarkSceneDirty(flow.gameObject.scene);EditorSceneManager.SaveScene(flow.gameObject.scene);AssetDatabase.SaveAssets();
     }

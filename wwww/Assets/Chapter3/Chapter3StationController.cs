@@ -91,9 +91,9 @@ public sealed class Chapter3StationController : MonoBehaviour
             var target=knife?knifeFocus:rifleFocus;
             var other=knife?rifleFocus:knifeFocus;
             string name=knife?"獵刀":"村田十八年式步槍";
-            bool near=Flat(player.transform.position,target.position)<=2;
+            bool near=Flat(player.InteractionPosition,target.position)<=2;
             string pickupHint=player.IsVR?"按右手 A 拿起":"拿起";
-            ui.hint.text=near?pickupHint+name:Flat(player.transform.position,other.position)<=2?
+            ui.hint.text=near?pickupHint+name:Flat(player.InteractionPosition,other.position)<=2?
                 "你選了"+name+"，請依黃色箭頭領取；只能持有一種武器。":"依黃色箭頭，到"+(knife?"右":"左")+"側木桌領取"+name+"。";
             bool keyboardPickup=Keyboard.current?.eKey.wasPressedThisFrame==true;
             if(ChosenWeapon.HasValue && (keyboardPickup || player.RightAPressed))
@@ -107,7 +107,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         if(HasWeapon&&CurrentStage!=Stage.Readiness&&CurrentStage!=Stage.Refused&&CurrentStage!=Stage.Ended&&(!ui.chat||!ui.chat.activeInHierarchy))
         {
             var other=HasKnife?rifleFocus:knifeFocus;
-            if(Flat(player.transform.position,other.position)<=2)ui.hint.text="只能持有一種武器，你已經拿了"+WeaponName+"。";
+            if(Flat(player.InteractionPosition,other.position)<=2)ui.hint.text="只能持有一種武器，你已經拿了"+WeaponName+"。";
         }
     }
     IEnumerator Arrival()
@@ -167,7 +167,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         }
         var target=weapon==Chapter3Weapons.Weapon.Knife?knifeFocus:rifleFocus;
         if(CurrentStage!=Stage.Equipment||ChosenWeapon!=weapon||equipmentBusy)return false;
-        if(!keyboardPickup&&Flat(player.transform.position,target.position)>2)return false;
+        if(!keyboardPickup&&Flat(player.InteractionPosition,target.position)>2)return false;
         HasKnife=weapon==Chapter3Weapons.Weapon.Knife;HasRifle=weapon==Chapter3Weapons.Weapon.Rifle;equipmentBusy=true;
         (HasKnife?knifePickup:riflePickup).gameObject.SetActive(false);
         if(flow)

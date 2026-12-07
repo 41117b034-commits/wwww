@@ -118877,6 +118877,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   view: {fileID: 768898909}
   left: 1
+  vrHandMesh: {fileID: 4300000, guid: 789bf5a7210e4fedb2d881759e182fb1, type: 2}
 --- !u!1 &1069550542
 GameObject:
   m_ObjectHideFlags: 0
@@ -180763,6 +180764,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   view: {fileID: 768898909}
   left: 0
+  vrHandMesh: {fileID: 4300000, guid: 789bf5a7210e4fedb2d881759e182fb1, type: 2}
 --- !u!1 &1599615889
 GameObject:
   m_ObjectHideFlags: 0

@@ -89,7 +89,7 @@ public sealed class Chapter3Controller : MonoBehaviour
         if(CurrentStage==Stage.Conversation && CompletedTurns==RequiredTurns)ui.depart.interactable=Time.unscaledTime>=readableAfter;
         if(CurrentStage==Stage.Equipment)
         {
-            float d=FlatDistance(player.transform.position,knifePickup.position);
+            float d=FlatDistance(player.InteractionPosition,knifePickup.position);
             ui.hint.text=d<=2 ? (player.IsVR ? "按右手 A 拿起獵刀" : "拿起獵刀") : "走到巴萬身旁的木桌，領取獵刀。";
             if(Time.frameCount!=departFrame && (player.RightAPressed || Keyboard.current?.eKey.wasPressedThisFrame==true))TakeKnife();
         }
@@ -175,7 +175,7 @@ public sealed class Chapter3Controller : MonoBehaviour
     }
     public bool TakeKnife()
     {
-        if(CurrentStage!=Stage.Equipment||HasKnife||FlatDistance(player.transform.position,knifePickup.position)>2)return false;
+        if(CurrentStage!=Stage.Equipment||HasKnife||FlatDistance(player.InteractionPosition,knifePickup.position)>2)return false;
         HasKnife=true;knifePickup.gameObject.SetActive(false);
         Chapter3PickupArrow.Hide(ui);
         // Equipment is carried sheathed; fighting and rifle handling belong to the next part.

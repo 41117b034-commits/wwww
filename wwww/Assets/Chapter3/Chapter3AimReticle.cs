@@ -10,6 +10,43 @@ public sealed class Chapter3AimReticle : MaskableGraphic
     static readonly Color32 Amber = new Color32(255, 206, 103, 255);
     Chapter3Weapons.Weapon weapon;
     float focus;
+    Canvas worldCanvas;
+    Transform hudParent;
+    int hudIndex;
+
+    public bool PlaceInWorld(Transform owner, Camera view, Vector3 point)
+    {
+        Vector3 offset = point - view.transform.position;
+        if (Vector3.Dot(offset, view.transform.forward) <= view.nearClipPlane + .015f) return false;
+        if (!worldCanvas)
+        {
+            worldCanvas = new GameObject("手把準星", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
+            worldCanvas.gameObject.layer = gameObject.layer;
+            worldCanvas.transform.SetParent(owner, false);
+            worldCanvas.renderMode = RenderMode.WorldSpace;
+            worldCanvas.worldCamera = view;
+            ((RectTransform)worldCanvas.transform).sizeDelta = rectTransform.sizeDelta;
+        }
+        if (transform.parent != worldCanvas.transform)
+        {
+            hudParent = transform.parent;
+            hudIndex = transform.GetSiblingIndex();
+            transform.SetParent(worldCanvas.transform, false);
+            rectTransform.anchoredPosition3D = Vector3.zero;
+        }
+        worldCanvas.transform.SetPositionAndRotation(point - offset * .002f, view.transform.rotation);
+        worldCanvas.transform.localScale = Vector3.one * (.00082f * offset.magnitude);
+        return true;
+    }
+
+    public void RestoreHud()
+    {
+        if (!hudParent) return;
+        transform.SetParent(hudParent, false);
+        transform.SetSiblingIndex(hudIndex);
+        rectTransform.anchoredPosition3D = Vector3.zero;
+        hudParent = null;
+    }
 
     public void SetState(bool visible, Chapter3Weapons.Weapon selected, float aim)
     {

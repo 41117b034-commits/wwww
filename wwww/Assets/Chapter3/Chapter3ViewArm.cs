@@ -1,14 +1,17 @@
 using UnityEngine;
 
-// Keep the existing grip and wrist mesh, extending its forearm to a shoulder
-// outside the first-person frame. The cut edge cannot swing into view.
+// Tracked controllers use a closed wrist. Desktop arms extend to the shoulder.
 [DefaultExecutionOrder(4600)]
 [RequireComponent(typeof(MeshFilter))]
 public sealed class Chapter3ViewArm : MonoBehaviour
 {
     public Camera view;
     public bool left;
+    public Mesh vrHandMesh;
     public Transform ShoulderAnchor { get; set; }
+    Chapter3Player player;
+    MeshFilter filter;
+    Mesh sourceMesh;
     Mesh mesh;
     Vector3[] source,vertices,sourceNormals,normals;
     Vector3 end;
@@ -21,7 +24,13 @@ public sealed class Chapter3ViewArm : MonoBehaviour
     const float Wrist=-.115f;
     void Awake()
     {
-        var filter=GetComponent<MeshFilter>();mesh=Instantiate(filter.sharedMesh);mesh.name="Chapter 3 continuous view arm";
+        player=GetComponentInParent<Chapter3Player>();
+        filter=GetComponent<MeshFilter>();
+        sourceMesh=filter.sharedMesh;
+    }
+    void PrepareDesktopArm()
+    {
+        mesh=Instantiate(sourceMesh);mesh.name="Chapter 3 continuous view arm";
         filter.sharedMesh=mesh;mesh.MarkDynamic();source=mesh.vertices;vertices=(Vector3[])source.Clone();
         minimum=mesh.bounds.min.z;int count=0;
         foreach(var p in source)if(p.z<minimum+.006f){end+=p;count++;}
@@ -39,9 +48,25 @@ public sealed class Chapter3ViewArm : MonoBehaviour
     }
     void LateUpdate()
     {
-        if(!view||mesh==null)return;
-        Vector3 shoulderWorld = ShoulderAnchor ? ShoulderAnchor.position
-            : view.transform.TransformPoint(new Vector3(left ? -.95f : .95f, -.65f, -.35f));
+        if(!view)return;
+        if(player&&player.IsVR&&vrHandMesh)
+        {
+            if(filter.sharedMesh!=vrHandMesh)filter.sharedMesh=vrHandMesh;
+            return;
+        }
+        if(!sourceMesh)return;
+        if(!mesh)PrepareDesktopArm();
+        else if(filter.sharedMesh!=mesh)
+        {
+            filter.sharedMesh=mesh;
+            posed=false;
+        }
+        Vector3 shoulderWorld;
+        if(ShoulderAnchor) shoulderWorld=ShoulderAnchor.position;
+        else if(player&&player.IsVR)
+            shoulderWorld=view.transform.position + player.transform.right*(left ? -.19f : .19f)
+                - Vector3.up*.22f - player.transform.forward*.10f;
+        else shoulderWorld=view.transform.TransformPoint(new Vector3(left ? -.95f : .95f, -.65f, -.35f));
         Vector3 shoulder = transform.InverseTransformPoint(shoulderWorld);
         Vector3 extension=shoulder-end;
         // Camera and grip move together while walking/looking. Rebuild only

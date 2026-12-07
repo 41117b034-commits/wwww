@@ -13,7 +13,8 @@ public sealed partial class Chapter3SchoolBattle
     float gateConfirmSeconds;
     public bool CanAskBawan => Fighting && Selected == Mission.Bawan && Step == 1 && !GateCommanded
         && guideIndex >= activeRoute.Length && Flat(school.bawan.transform.position, GateWorkPosition) <= .35f
-        && Flat(player.transform.position, school.bawan.transform.position) <= 4f;
+        && Flat(player.InteractionPosition, GateWorkPosition) >= 1.05f
+        && Flat(player.InteractionPosition, school.bawan.transform.position) <= 4f;
     public bool GatePaused { get; private set; }
     public bool BawanCovering => Fighting && Selected == Mission.Bawan && Step == 0 && Time.time < bawanCoverUntil;
     public int BawanCoverBursts { get; private set; }
@@ -44,7 +45,7 @@ public sealed partial class Chapter3SchoolBattle
             MoveRoute(school.bawan, guideMotor, activeRoute, ref guideIndex, true, Vector3.left * 1.15f);
             var guard = BreakthroughGuard(0);
             UpdateBawanCover(guard);
-            bool near = Flat(player.transform.position, Barricades[0].position) < 3.4f;
+            bool near = Flat(player.InteractionPosition, Barricades[0].position) <= 3.4f;
             bool guarded = !guard || !guard.Defeated;
             WorkBarricade(player.HoldAction(CanMoveBolt), Time.deltaTime);
             if (!Fighting || Step != 0) return;
@@ -65,7 +66,7 @@ public sealed partial class Chapter3SchoolBattle
         {
             if (!Fighting || Selected != Mission.Bawan || Step != 0 || combat.weapons.Reloading) return false;
             var guard = BreakthroughGuard(0);
-            return guard && guard.Defeated && Flat(player.transform.position, Barricades[0].position) <= 3.4f;
+            return guard && guard.Defeated && Flat(player.InteractionPosition, Barricades[0].position) <= 3.4f;
         }
     }
     public bool WorkBarricade(bool held, float delta)
@@ -211,18 +212,17 @@ public sealed partial class Chapter3SchoolBattle
             MoveRoute(school.bawan, guideMotor, activeRoute, ref guideIndex, true, Vector3.left * 1.15f);
         bool arrived = guideIndex >= activeRoute.Length;
         Vector3 workPosition = GateWorkPosition; workPosition.y = 0;
-        bool playerBlocking = Flat(player.transform.position, workPosition) < 1.05f;
+        bool playerBlocking = Flat(player.InteractionPosition, workPosition) < 1.05f;
         if (arrived && !playerBlocking) gateWorkMotor.Move(school.bawan, workPosition, Chapter3Player.WalkSpeed);
         bool atHandle = arrived && !playerBlocking && Flat(school.bawan.transform.position, workPosition) < .28f;
         if (atHandle) school.bawan.Face(sideGateLeaf.TransformPoint(new Vector3(-1.1f, 0, .4f)));
-        bool awayFromAmmo = Flat(player.transform.position, Ammo.position) >= 2;
         if (player.IsVR)
         {
-            bool holding = player.HoldAction(awayFromAmmo && CanAskBawan);
+            bool holding = player.HoldAction(CanAskBawan);
             gateConfirmSeconds = holding ? gateConfirmSeconds + Time.deltaTime : 0;
             if (gateConfirmSeconds >= 1.25f) CommandSideGate();
         }
-        else if (awayFromAmmo && player.ActionPressed) CommandSideGate();
+        else if (!CanUseSupply && player.ActionPressed) CommandSideGate();
 
         var guard = BreakthroughGuard(1);
         if (guard && guard.Shots > gateObservedShots)

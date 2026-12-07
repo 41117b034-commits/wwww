@@ -35,6 +35,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     public Chapter3CompanionReaction[] Companions {get;private set;}
     public Transform[] Barricades {get;private set;}
     public Transform Ammo {get;private set;}
+    bool CanUseSupply => Ammo && combat.weapons.CanRefill && Flat(player.InteractionPosition,Ammo.position)<2;
     TextMesh ammoLabel;
     Chapter3SchoolController school;
     Chapter3Combat combat;
@@ -204,11 +205,12 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(Selected==Mission.Tado)UpdateAssault();else if(Selected==Mission.Bawan)UpdateBreakthrough();else UpdateCover();
         if(!Fighting)return;
         MoveOtherSquad();
-        bool supply=combat.weapons.Selected==Chapter3Weapons.Weapon.Rifle&&Flat(player.transform.position,Ammo.position)<2;
+        bool supply=CanUseSupply;
         if(supply&&!RetreatInputActive)
         {
             if(player.ActionPressed)combat.weapons.Refill();
-            ui.hint.text=player.IsVR?"右手扳機補充備彈":"在箱子旁補充備彈";
+            if(player.IsVR&&(CanMoveBolt||CanAskBawan))ui.hint.text+=" · 右手扳機補充備彈";
+            else ui.hint.text=player.IsVR?"右手扳機補充備彈":"在箱子旁補充備彈";
         }
         UpdateActionPrompt(supply);
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
@@ -358,12 +360,13 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
             else Menu.HideAction();
             return;
         }
-        if(supply){Menu.ShowAction(player.IsVR?"扳機":"",player.InteractKey+" 補充備彈","離開補給箱後，再示意同伴行動");return;}
+        if(supply && !(player.IsVR && (CanMoveBolt || CanAskBawan)))
+        {Menu.ShowAction(player.IsVR?"扳機":"",player.InteractKey+" 補充備彈","補充步槍的備用彈藥");return;}
         if(Selected==Mission.Pihu)
         {
             if(CrossingArrived&&!CurrentThreatCleared){Menu.ShowAction("!","比胡已到，先處理警察","通路安全後再一起前進");return;}
             if(!AtCrossing||ThreatRevealing||Returning||CrossingArrived){Menu.HideAction();return;}
-            if(Flat(player.transform.position,school.pihu.transform.position)>18)
+            if(Flat(player.InteractionPosition,school.pihu.transform.position)>18)
                 Menu.ShowAction("!","靠近比胡","回到能照應他的位置，再按"+player.InteractKey+"示意");
             else Menu.ShowAction(player.IsVR?"扳機":"",Advancing?"示意比胡撤回":"示意比胡前進",
                 Advancing?"比胡正在穿越通道":CurrentThreatCleared?"警察已倒下，比胡正等你的信號":"先留意警察，準備好再示意");
@@ -373,18 +376,18 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         {
             var guard=BreakthroughGuard(0);
             if(!guard||!guard.Defeated){Menu.HideAction();return;}
-            bool near=Flat(player.transform.position,Barricades[0].position)<=3.4f;
+            bool near=Flat(player.InteractionPosition,Barricades[0].position)<=3.4f;
             Menu.ShowAction(near?(player.IsVR?"A":""):"!",near?"按住"+player.HoldKey+"移開門閂":"走近便門的門閂",
                 combat.weapons.Reloading?"等待裝填完成":near?"保持按住  "+Mathf.FloorToInt(WorkProgress/1.8f*100)+"%":"警察已倒下，沿箭頭到門邊");
             return;
         }
         if(Step!=1){Menu.HideAction();return;}
-        bool blocking=Flat(player.transform.position,GateWorkPosition)<1.05f;
+        bool blocking=Flat(player.InteractionPosition,GateWorkPosition)<1.05f;
         bool atHandle=guideIndex>=activeRoute.Length&&Flat(school.bawan.transform.position,GateWorkPosition)<=.35f;
         if(blocking)Menu.ShowAction("!","讓出門邊位置","站到通道旁，讓巴萬走到推門處");
         else if(!GateCommanded&&atHandle)
         {
-            bool near=Flat(player.transform.position,school.bawan.transform.position)<=4;
+            bool near=Flat(player.InteractionPosition,school.bawan.transform.position)<=4;
             Menu.ShowAction(near?(player.IsVR?"A":""):"!",near?"請巴萬推開側門":"靠近巴萬",
                 player.IsVR?"到位後長按右手 A　"+Mathf.Clamp(Mathf.FloorToInt(gateConfirmSeconds/1.25f*100),0,100)+"%":"到他身旁示意開門，接著照應通道");
         }

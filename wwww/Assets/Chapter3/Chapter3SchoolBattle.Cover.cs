@@ -46,7 +46,7 @@ public sealed partial class Chapter3SchoolBattle
         }
         else
         {
-            if(player.ActionPressed&&Flat(player.transform.position,Ammo.position)>=2)CommandEscort();
+            if(player.ActionPressed&&!CanUseSupply)CommandEscort();
             if(Returning)
             {
                 guideMotor.Move(school.pihu,safePihu,3.8f);
@@ -98,7 +98,7 @@ public sealed partial class Chapter3SchoolBattle
     public bool CommandEscort()
     {
         if(!Fighting||Selected!=Mission.Pihu||!AtCrossing||Returning||ThreatRevealing||CrossingArrived)return false;
-        if(Flat(player.transform.position,school.pihu.transform.position)>18)
+        if(Flat(player.InteractionPosition,school.pihu.transform.position)>18)
         {Notice(school.pihu.DisplayName,"離得太遠了，回到能照應我的位置！",2.5f);return false;}
         if(Advancing)
         {

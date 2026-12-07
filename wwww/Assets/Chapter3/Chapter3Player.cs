@@ -22,14 +22,19 @@ public sealed class Chapter3Player : MonoBehaviour
     public bool IsVR { get; private set; }
     // Keep the visual lift out of body-based story triggers. Leaning and crouching still move the body point.
     public Vector3 TorsoPosition => view.transform.position - Vector3.up * (.38f + (IsVR ? vrEyeHeightOffset : 0f));
+    public Vector3 InteractionPosition => IsVR
+        ? new Vector3(view.transform.position.x, transform.position.y, view.transform.position.z)
+        : transform.position;
     public bool ControlsFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : Application.isFocused;
     public bool ActionPressed { get; private set; }
     readonly ChapterVRButtons buttons = new ChapterVRButtons();
     int menuFrame = -1;
     bool holdingAction;
     public bool RightAPressed => buttons.APressed && menuFrame != Time.frameCount;
+    public bool RightAHeld => buttons.AHeld;
     public bool RightBPressed => buttons.BPressed && menuFrame != Time.frameCount;
     public bool LeftXHeld => buttons.XHeld;
+    public bool RifleAimHeld { get; private set; }
     public bool ChoiceHeld => buttons.XHeld || buttons.AHeld;
     public string HoldKey => IsVR ? "右手 A" : "互動鍵";
     public string InteractKey => IsVR ? "右手扳機" : "互動鍵";
@@ -64,7 +69,9 @@ public sealed class Chapter3Player : MonoBehaviour
     UnityEngine.XR.InputDevice head;
     Vector3 desktopEye;
     float pitch, gravity, nextSnap;
-    bool previousTrigger;
+    bool triggerArmed;
+    static readonly InputFeatureUsage<Quaternion> PointerRotation = new InputFeatureUsage<Quaternion>("PointerRotation");
+    static readonly InputFeatureUsage<InputTrackingState> PointerState = new InputFeatureUsage<InputTrackingState>("PointerTrackingState");
     bool hasFlickSample, flickArmed;
     UnityEngine.XR.InputDevice previousRightDevice;
     float lastFlickSample;
@@ -80,7 +87,7 @@ public sealed class Chapter3Player : MonoBehaviour
     void OnEnable()
     {
         if (!view) return;
-        hasFlickSample = holdingAction = false;
+        hasFlickSample = holdingAction = triggerArmed = RifleAimHeld = false;
         buttons.Read(false, default, default);
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
@@ -113,9 +120,33 @@ public sealed class Chapter3Player : MonoBehaviour
         var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
         if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
             !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
-        if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
+        view.transform.localPosition = TrackingPosition(position, origin);
+    }
+    Vector3 TrackingPosition(Vector3 position, TrackingOriginModeFlags origin)
+    {
         position.y += vrEyeHeightOffset;
-        view.transform.localPosition = position;
+        if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
+        return position;
+    }
+    public bool TryGetHandPose(XRNode node, out Pose pose)
+    {
+        pose = default;
+        if (!IsVR || !ControlsFocused) return false;
+        var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+        var hand = InputDevices.GetDeviceAtXRNode(node);
+        if (origin == TrackingOriginModeFlags.Unknown ||
+            !TrackedPosition(hand, InputTrackingState.Position | InputTrackingState.Rotation, out var position) ||
+            !hand.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation)) return false;
+        pose = new Pose(transform.TransformPoint(TrackingPosition(position, origin)), transform.rotation * rotation);
+        return true;
+    }
+    public Quaternion RightPointerRotation(Quaternion gripRotation)
+    {
+        var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+        if (right.TryGetFeatureValue(PointerState, out var state) && (state & InputTrackingState.Rotation) == 0)
+            return gripRotation;
+        return right.TryGetFeatureValue(PointerRotation, out var direction) && Quaternion.Dot(direction, direction) > .9f
+            ? transform.rotation * direction : gripRotation;
     }
     void Update()
     {
@@ -123,16 +154,13 @@ public sealed class Chapter3Player : MonoBehaviour
         var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         ReadControllerActions(right, left);
-        right.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);
-        ActionPressed = Keyboard.current?.eKey.wasPressedThisFrame == true || (trigger && !previousTrigger);
-        previousTrigger = trigger;
         if (!IsVR && !DialogueFraming && canLook && (Mouse.current?.rightButton.isPressed == true || ((combat || (school&&school.Battle&&school.Battle.CombatActive)) && Cursor.lockState==CursorLockMode.Locked)))
         {
             var d = Mouse.current.delta.ReadValue() * .08f;
             transform.Rotate(0, d.x, 0); pitch = Mathf.Clamp(pitch - d.y, -70, 70);
             view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
-        if (!canMove || DialogueFraming) return;
+        if (!canMove || DialogueFraming || (IsVR && !ControlsFocused)) return;
         Vector2 move = Vector2.zero;
         var k = Keyboard.current;
         if (k != null) move = new Vector2((k.dKey.isPressed?1:0)-(k.aKey.isPressed?1:0), (k.wKey.isPressed?1:0)-(k.sKey.isPressed?1:0));
@@ -147,16 +175,24 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     void ReadControllerActions(UnityEngine.XR.InputDevice right, UnityEngine.XR.InputDevice left)
     {
-        buttons.Read(IsVR && ControlsFocused, left, right);
+        bool vrInput = IsVR && ControlsFocused;
+        buttons.Read(vrInput, left, right);
+        RifleAimHeld = vrInput && (LeftXHeld || (left.TryGetFeatureValue(CommonUsages.gripButton, out bool grip) && grip));
         if (!buttons.AHeld) holdingAction = false;
         RightHandFlicked = false;
+        ActionPressed = ControlsFocused && Keyboard.current?.eKey.wasPressedThisFrame == true;
         if (!IsVR || !ControlsFocused || !right.isValid)
         {
-            hasFlickSample = false;
+            hasFlickSample = triggerArmed = false;
             return;
         }
-        if (right != previousRightDevice) hasFlickSample = false;
+        if (right != previousRightDevice) hasFlickSample = triggerArmed = false;
         previousRightDevice = right;
+        if (right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down))
+        {
+            if (down && triggerArmed) ActionPressed = true;
+            triggerArmed = !down;
+        }
         RightHandFlicked = ReadFlick(right);
     }
     bool ReadFlick(UnityEngine.XR.InputDevice right)

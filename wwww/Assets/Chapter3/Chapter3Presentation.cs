@@ -22,6 +22,8 @@ public sealed class Chapter3Presentation : MonoBehaviour
     RectTransform expandedSubtitlePanel;
     Vector2 subtitlePanelSize;
     Vector3 subtitlePanelPosition;
+    Outline vrHintOutline;
+    int desktopHintSize;
     public void GetEndingLabels(out Text title, out Text body)
     {
         title = body = null;
@@ -46,6 +48,18 @@ public sealed class Chapter3Presentation : MonoBehaviour
         var r = (RectTransform)canvas.transform;
         if (enabled)
         {
+            if (hint)
+            {
+                desktopHintSize = hint.fontSize;
+                hint.fontSize = Mathf.Max(desktopHintSize, 30);
+                if (!vrHintOutline)
+                {
+                    vrHintOutline = hint.gameObject.AddComponent<Outline>();
+                    vrHintOutline.effectColor = new Color(.07f, .065f, .05f, .95f);
+                    vrHintOutline.effectDistance = new Vector2(1.5f, -1.5f);
+                }
+                vrHintOutline.enabled = true;
+            }
             // Capture before switching render mode: Unity can resize/reposition
             // a root Canvas as soon as its render mode changes.
             desktopParent = r.parent; desktopSiblingIndex = r.GetSiblingIndex();
@@ -61,6 +75,11 @@ public sealed class Chapter3Presentation : MonoBehaviour
         }
         else
         {
+            if (vrHintOutline)
+            {
+                vrHintOutline.enabled = false;
+                hint.fontSize = desktopHintSize;
+            }
             // Detach from the headset and restore the original desktop layout.
             // Anchored position preserves the layout if its parent was resized
             // while VR was active; the screen-space Canvas then fits its camera.

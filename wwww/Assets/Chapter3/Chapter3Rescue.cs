@@ -107,13 +107,13 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         }
         if(CurrentStage==Stage.AwaitingLift)
         {
-            bool near=Flat(player.transform.position,school.pihu.transform.position)<=2;
+            bool near=Flat(player.InteractionPosition,school.pihu.transform.position)<=2;
             WorkLift(player.HoldAction(CanLift),Time.deltaTime);
             if(!Supporting)
             {
                 player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
                 ui.objective.text="救援比胡 · 靠近並背起他";
-                ui.hint.text=Flat(player.transform.position,school.pihu.transform.position)<.65f?"退後半步，站到比胡身旁再按住"+player.HoldKey+"背起。":near?"按住"+player.HoldKey+"背起比胡　"+Mathf.FloorToInt(LiftProgress*100)+"%":"靠近比胡 · 先處理掩體後的警察，再背他離開";
+                ui.hint.text=Flat(player.InteractionPosition,school.pihu.transform.position)<.65f?"退後半步，站到比胡身旁再按住"+player.HoldKey+"背起。":near?"按住"+player.HoldKey+"背起比胡　"+Mathf.FloorToInt(LiftProgress*100)+"%":"靠近比胡 · 先處理掩體後的警察，再背他離開";
             }
         }
         else if(Supporting)
@@ -245,7 +245,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         get
         {
             if(CurrentStage!=Stage.AwaitingLift||combat.weapons.Reloading||Time.time<hurtAt+.5f)return false;
-            float distance=Flat(player.transform.position,school.pihu.transform.position);
+            float distance=Flat(player.InteractionPosition,school.pihu.transform.position);
             return distance>=.65f&&distance<=2f;
         }
     }

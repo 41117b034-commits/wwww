@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 public sealed class Chapter3Weapons : MonoBehaviour
 {
@@ -24,6 +25,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public bool Ready => combat && combat.Fighting && !Reloading && Time.time >= busyUntil &&
         !(combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Supporting);
     public int Reserve { get; private set; } = 8;
+    public bool CanRefill => combat && combat.Fighting && Selected == Weapon.Rifle && !Reloading && Reserve < 8;
     public int Shots { get; private set; }
     public int Slashes { get; private set; }
     public int Reloads { get; private set; }
@@ -35,6 +37,13 @@ public sealed class Chapter3Weapons : MonoBehaviour
     // Centre of the space enclosed by the fingers in the baked hand mesh.
     // The left hand uses the same mesh on a mirrored transform.
     static readonly Vector3 PalmGrip = new Vector3(-.010f, -.006f, -.047f);
+    static readonly Vector3 KnifeGrip = new Vector3(-.005f, -.027f, 0);
+    static readonly Vector3 RifleGrip = new Vector3(-.012f, -.055f, -.36f);
+    static readonly Vector3 RifleSupportGrip = new Vector3(-.008f, -.013f, .10f);
+    static readonly Quaternion KnifePalmRotation = Quaternion.AngleAxis(18, Vector3.forward) * Quaternion.Euler(-65, 0, 0);
+    static readonly Quaternion RiflePalmRotation = Quaternion.AngleAxis(68, Vector3.forward) * Quaternion.Euler(-75, 0, 0);
+    static readonly Quaternion LeftPalmRotation = Quaternion.AngleAxis(-35, Vector3.forward) * Quaternion.Euler(-90, 0, 0);
+    const float RifleRange = 65f, KnifeRange = 2.2f;
     float reloadEndsAt;
     bool queuedAttack, queuedReload;
     public bool AttackQueued => queuedAttack;
@@ -68,11 +77,12 @@ public sealed class Chapter3Weapons : MonoBehaviour
         bool captured = Cursor.lockState == CursorLockMode.Locked;
         if (k?.digit1Key.wasPressedThisFrame == true) Select(Weapon.Knife);
         if (k?.digit2Key.wasPressedThisFrame == true) Select(Weapon.Rifle);
-        Aiming = Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.LeftXHeld : m?.rightButton.isPressed == true);
+        bool rightTracked = !player.IsVR || player.TryGetHandPose(XRNode.RightHand, out _);
+        Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld : m?.rightButton.isPressed == true);
         if (player.IsVR ? player.RightBPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
-            if (HandNeededForInteraction()) queuedAttack = false;
+            if (!rightTracked || HandNeededForInteraction()) queuedAttack = false;
             else if (Selected == Weapon.Knife ? player.RightHandFlicked : player.RightAPressed) RequestAttack();
         }
         else if (m?.leftButton.wasPressedThisFrame == true)
@@ -90,7 +100,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
     bool HandNeededForInteraction()
     {
         var school = combat.SchoolEncounter;
-        return school && (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
+        return school && (Selected == Weapon.Rifle || combat.player.RightAHeld) &&
+            (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
     }
     public bool RequestAttack()
     {
@@ -151,13 +162,29 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public bool Attack()
     {
         if (!Ready) { NoticeNotReady(); return false; }
-        if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash()); return true; }
-        if (!Loaded) { Notice(Reserve > 0 ? ReloadFeedback("空膛") : $"彈藥用盡，到身後木箱{SupplyHint}。"); busyUntil = Time.time + .25f; return false; }
-        var camera = combat.player.view;
+        var player = combat.player;
+        Ray ray = new Ray(player.view.transform.position, player.view.transform.forward);
+        if (player.IsVR)
+        {
+            if (!player.TryGetHandPose(XRNode.RightHand, out var hand) || HandNeededForInteraction()) return false;
+            ray = HandRay(hand);
+        }
+        if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash(ray, player.IsVR)); return true; }
+        if (!Loaded)
+        {
+            string message = ReloadFeedback("空膛");
+            if (Reserve <= 0)
+            {
+                bool onForestPath = combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Active;
+                message = onForestPath ? "備彈用盡。" : combat.player.IsVR
+                    ? "備彈用盡，靠近補給箱按右手扳機補充備彈。" : "備彈用盡，到補給箱補充備彈。";
+            }
+            Notice(message); busyUntil = Time.time + .25f; return false;
+        }
         // Bone-following hit zones and moved cover must be in the same physics
         // pose as the most recently rendered frame, even between fixed steps.
         Physics.SyncTransforms();
-        bool traced = combat.Trace(camera.transform.position, camera.transform.forward, 65, out RaycastHit hit);
+        bool traced = combat.Trace(ray.origin, ray.direction, RifleRange, out RaycastHit hit);
         // A loaded trigger pull always produces the shot/recoil/ammo response.
         // Protected people still block the bullet and take no player damage;
         // they no longer silently cancel the weapon before its firing effects.
@@ -175,7 +202,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             var campus = combat.SchoolEncounter.CampusAmbient;
             var teacher = hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>();
-            if (campus && campus.HitSupportTeacher(teacher, 100, camera.transform.position, out bool teacherDown))
+            if (campus && campus.HitSupportTeacher(teacher, 100, ray.origin, out bool teacherDown))
             { Notice(teacherDown ? "命中，交戰教師倒下" : "命中交戰教師"); return true; }
         }
         if (traced && hit.collider.GetComponentInParent<Chapter3Bystander>())
@@ -186,28 +213,38 @@ public sealed class Chapter3Weapons : MonoBehaviour
             if (enemy)
             {
                 var zone = hit.collider.GetComponent<Chapter3EnemyHitZone>();
-                if (zone) enemy.HitByRifle(zone, camera.transform.position);
-                else enemy.Hit(100, camera.transform.position);
+                if (zone) enemy.HitByRifle(zone, ray.origin);
+                else enemy.Hit(100, ray.origin);
                 Notice(enemy.Defeated ? "命中，警察倒下" : "命中腿部，警察受傷蹲低");
             }
             else Notice("子彈被掩體擋住，未擊中警察。移出掩體邊緣再瞄準。", 3);
         }
         return true;
     }
-    IEnumerator Slash()
+    Ray HandRay(Pose hand)
+    {
+        var direction = Selected == Weapon.Rifle ? combat.player.RightPointerRotation(hand.rotation) : hand.rotation;
+        return new Ray(hand.position, direction * Vector3.forward);
+    }
+    IEnumerator Slash(Ray ray, bool tracked)
     {
         yield return new WaitForSeconds(.22f);
         if (!combat.Fighting) yield break;
         var view = combat.player.view.transform;
+        if (tracked)
+        {
+            if (!combat.player.TryGetHandPose(XRNode.RightHand, out _) || HandNeededForInteraction()) yield break;
+        }
+        else ray = new Ray(view.position, view.forward);
         Physics.SyncTransforms();
         // A swept fan gives the visible cut some width; each swing damages one target once.
-        Chapter3Enemy victim = null; float nearest = 2.2f;
+        Chapter3Enemy victim = null; float nearest = KnifeRange;
         foreach (var enemy in combat.Enemies)
         {
             if (!enemy || enemy.Defeated) continue;
-            Vector3 to = enemy.AimPoint - view.position; float d = to.magnitude;
-            if (d > nearest || Vector3.Angle(view.forward, to) > 42) continue;
-            if (combat.Trace(view.position, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3Enemy>() == enemy)
+            Vector3 to = enemy.AimPoint - ray.origin; float d = to.magnitude;
+            if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+            if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3Enemy>() == enemy)
             { victim = enemy; nearest = d; }
         }
         var campus = combat.SchoolEncounter ? combat.SchoolEncounter.CampusAmbient : null;
@@ -215,27 +252,27 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (campus) for (int i = 0; i < Chapter3SchoolAmbient.RequiredTeacherSupportCount; i++)
             {
                 var teacher = campus.SupportTeacher(i); if (!campus.IsLivingSupportTeacher(teacher)) continue;
-                Vector3 to = teacher.NeckPoint - Vector3.up * .22f - view.position; float d = to.magnitude;
-                if (d > nearest || Vector3.Angle(view.forward, to) > 42) continue;
-                if (combat.Trace(view.position, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>() == teacher)
+                Vector3 to = teacher.NeckPoint - Vector3.up * .22f - ray.origin; float d = to.magnitude;
+                if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+                if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>() == teacher)
                 { teacherVictim = teacher; nearest = d; }
             }
         Chapter3CompanionReaction friend = null;
         foreach (var companion in combat.Companions)
         {
             if (!companion) continue;
-            Vector3 to = companion.AimPoint - view.position; float d = to.magnitude;
-            if (d > nearest || Vector3.Angle(view.forward, to) > 42) continue;
-            if (combat.Trace(view.position, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3CompanionReaction>() == companion)
+            Vector3 to = companion.AimPoint - ray.origin; float d = to.magnitude;
+            if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+            if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3CompanionReaction>() == companion)
             { friend = companion; nearest = d; }
         }
         if (friend) { friend.KnifeHit(); }
         else if (teacherVictim)
         {
-            bool hit = campus.HitSupportTeacher(teacherVictim, 60, view.position, out bool teacherDown);
+            bool hit = campus.HitSupportTeacher(teacherVictim, 60, ray.origin, out bool teacherDown);
             Notice(hit ? (teacherDown ? "獵刀命中，交戰教師倒下" : "獵刀命中交戰教師") : "沒有擊中，靠近再揮刀。");
         }
-        else if (victim) { victim.Hit(60, view.position); Notice("獵刀命中"); } else Notice("沒有擊中，靠近再揮刀。");
+        else if (victim) { victim.Hit(60, ray.origin); Notice("獵刀命中"); } else Notice("沒有擊中，靠近再揮刀。");
     }
     void NoticeNotReady()
     {
@@ -262,19 +299,30 @@ public sealed class Chapter3Weapons : MonoBehaviour
         StopReloadAudio(); Reloading = false; ReloadProgress = 0; if (bolt) bolt.localPosition = boltHome;
     }
     public bool Refill()
-    { if (!combat.Fighting || Selected != Weapon.Rifle || Reloading || Reserve >= 8) return false; Reserve = 8; Notice(ReloadFeedback("取得備用彈藥")); return true; }
+    { if (!CanRefill) return false; Reserve = 8; Notice(ReloadFeedback("取得備用彈藥")); return true; }
     string ReloadFeedback(string message) => message + (combat.player.IsVR ? "。" : "，裝填。");
-    string SupplyHint => combat.player.IsVR ? "按右手扳機補給" : "補給";
-    public string Controls => combat.player.IsVR
-        ? (Selected == Weapon.Knife ? "甩動右手揮刀" : "按住左手 X 瞄準 · 右手 A 射擊")
-        : (Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶");
+    public string Controls
+    {
+        get
+        {
+            if (!combat.player.IsVR) return Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶";
+            if (!combat.player.TryGetHandPose(XRNode.RightHand, out _)) return "等待右手手把恢復追蹤";
+            return Selected == Weapon.Knife ? "甩動右手揮刀" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 A 射擊";
+        }
+    }
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }
     void LateUpdate() { Present(); }
     // Also called on the combat transition, before its first rendered frame.
     public void Present()
     {
         if (!combat || !gameObject.activeInHierarchy) return;
-        bool showReloadPrompt = combat.player.IsVR && Selected == Weapon.Rifle && !Loaded && Reserve > 0 &&
+        var player = combat.player;
+        bool vr = player.IsVR;
+        Transform parent = vr ? player.transform : player.view.transform;
+        if (transform.parent != parent) transform.SetParent(parent, false);
+        Pose hand = default;
+        bool rightTracked = !vr || player.TryGetHandPose(XRNode.RightHand, out hand);
+        bool showReloadPrompt = vr && Selected == Weapon.Rifle && !Loaded && Reserve > 0 &&
             combat.Fighting && (Reloading || !combat.SchoolEncounter || !combat.SchoolEncounter.RetreatInputActive);
         if (showReloadPrompt && !vrReloadPrompt)
             vrReloadPrompt = combat.ui.CreateRifleReloadPrompt(combat.hud.transform);
@@ -282,21 +330,69 @@ public sealed class Chapter3Weapons : MonoBehaviour
             vrReloadPrompt.SetActive(showReloadPrompt);
         if (Time.time > feedbackUntil) Feedback = "";
         float aimTarget = Aiming ? 1 : 0; aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, Time.deltaTime * 6);
-        bool showReticle = combat.Fighting && !Supporting() && !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive)
-            && !(combat.player.IsVR && HandNeededForInteraction()) && (Selected == Weapon.Knife || Loaded);
+        bool showReticle = rightTracked && combat.Fighting && !Supporting() && !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive)
+            && !(vr && HandNeededForInteraction()) && (Selected == Weapon.Knife || Loaded);
+        if (vr && showReticle)
+        {
+            Ray ray = HandRay(hand);
+            float range = Selected == Weapon.Knife ? KnifeRange : RifleRange;
+            Vector3 point = combat.Trace(ray.origin, ray.direction, range, out var hit) ? hit.point : ray.GetPoint(range);
+            showReticle = combat.crosshair.PlaceInWorld(transform, player.view, point);
+        }
+        else if (!vr) combat.crosshair.RestoreHud();
         combat.crosshair.SetState(showReticle, Selected, aimWeight);
-        if (combat.Fighting && !combat.player.IsVR) combat.player.view.fieldOfView = Mathf.Lerp(60, 43, aimWeight);
-        knife.gameObject.SetActive(Selected == Weapon.Knife); rifle.gameObject.SetActive(Selected == Weapon.Rifle);
+        if (combat.Fighting && !vr) player.view.fieldOfView = Mathf.Lerp(60, 43, aimWeight);
+        knife.gameObject.SetActive(rightTracked && Selected == Weapon.Knife);
+        rifle.gameObject.SetActive(rightTracked && Selected == Weapon.Rifle);
         float swing = Mathf.Clamp01((Time.time - swingAt) / .58f);
         float arc = Mathf.Sin(swing * Mathf.PI);
-        knife.localPosition = new Vector3(.25f - arc * .48f, -.17f + arc * .10f, .60f + arc * .12f);
-        knife.localRotation = Quaternion.Euler(-12 + arc * 38, -15 - arc * 32, -20 + arc * 104);
         float recoil = Mathf.Max(0, 1 - (Time.time - firedAt) / .25f);
         float reloadTilt = Reloading ? Mathf.Sin(ReloadProgress * Mathf.PI) : 0;
-        Vector3 carry = combat.player.IsVR ? new Vector3(.12f, -.17f, .88f) : new Vector3(.22f, -.22f, .85f);
-        float sideView = combat.player.IsVR ? 1 - aimWeight : 0;
-        rifle.localPosition = Vector3.Lerp(carry, new Vector3(0, -.115f, .95f), aimWeight) + new Vector3(0, -reloadTilt * .08f, -recoil * .065f);
-        rifle.localRotation = Quaternion.Euler(-sideView * 3 - recoil * 3, -sideView * 20 - reloadTilt * 13, -sideView * 3 + reloadTilt * 18);
+        Quaternion rifleMotion = Quaternion.Euler(-recoil * 3, -reloadTilt * 13, reloadTilt * 18);
+        if (vr)
+        {
+            if (rightHand) rightHand.gameObject.SetActive(rightTracked);
+            if (rightTracked)
+            {
+                bool blade = Selected == Weapon.Knife;
+                // The imported blade points along local Y; the controller points along Z.
+                var rotation = blade ? hand.rotation * Quaternion.Euler(90, 0, 0) : player.RightPointerRotation(hand.rotation) * rifleMotion;
+                PlaceGrip(blade ? knife : rifle, blade ? KnifeGrip : RifleGrip, hand.position, rotation);
+                if (rightHand)
+                {
+                    var palm = blade ? KnifePalmRotation : RiflePalmRotation;
+                    PlaceGrip(rightHand, PalmGrip, hand.position, hand.rotation * palm);
+                }
+            }
+            if (leftHand)
+            {
+                Pose support = default;
+                bool visible = Selected == Weapon.Rifle && player.TryGetHandPose(XRNode.LeftHand, out support);
+                leftHand.gameObject.SetActive(visible);
+                if (visible)
+                {
+                    var contact = support.position;
+                    var orientation = support.rotation * LeftPalmRotation;
+                    if (rightTracked)
+                    {
+                        var grip = rifle.TransformPoint(RifleSupportGrip);
+                        float distance = Vector3.Distance(contact, grip);
+                        float assist = 1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.07f, .17f, distance));
+                        contact = Vector3.Lerp(contact, grip, assist);
+                        orientation = Quaternion.Slerp(orientation, rifle.rotation * LeftPalmRotation, assist);
+                    }
+                    PlaceGrip(leftHand, PalmGrip, contact, orientation);
+                }
+            }
+        }
+        else
+        {
+            knife.localPosition = new Vector3(.25f - arc * .48f, -.17f + arc * .10f, .60f + arc * .12f);
+            knife.localRotation = Quaternion.Euler(-12 + arc * 38, -15 - arc * 32, -20 + arc * 104);
+            rifle.localPosition = Vector3.Lerp(new Vector3(.22f, -.22f, .85f), new Vector3(0, -.115f, .95f), aimWeight)
+                + new Vector3(0, -reloadTilt * .08f, -recoil * .065f);
+            rifle.localRotation = rifleMotion;
+        }
         if (flash) flash.SetActive(Time.time - firedAt < .055f);
         if (bolt)
         {
@@ -314,25 +410,26 @@ public sealed class Chapter3Weapons : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && ReloadProgress > .22f && ReloadProgress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f); spentCase.localRotation = Quaternion.Euler(t * 180, t * 90, 0);
         }
+        if (vr) return;
         if (rightHand)
         {
             rightHand.gameObject.SetActive(true);
             bool holdingKnife = Selected == Weapon.Knife;
-            Vector3 grip = holdingKnife ? knife.TransformPoint(new Vector3(-.005f, -.027f, 0)) : rifle.TransformPoint(new Vector3(-.012f, -.055f, -.36f));
+            Vector3 grip = holdingKnife ? knife.TransformPoint(KnifeGrip) : rifle.TransformPoint(RifleGrip);
             if (Reloading && bolt) grip = Vector3.Lerp(grip, bolt.TransformPoint(new Vector3(.09f, .059f, -.285f)), reloadTilt);
             Quaternion handPose = holdingKnife ? knife.rotation : rifle.rotation * Quaternion.AngleAxis(68f * (1 - reloadTilt), Vector3.forward) * Quaternion.Euler(-75, 0, 0);
-            PlaceHand(rightHand, grip, handPose);
+            PlaceGrip(rightHand, PalmGrip, grip, handPose);
         }
         if (leftHand)
         {
             leftHand.gameObject.SetActive(Selected == Weapon.Rifle);
             if (Selected == Weapon.Rifle)
-                PlaceHand(leftHand, rifle.TransformPoint(new Vector3(-.008f, -.013f, .10f)), rifle.rotation * Quaternion.AngleAxis(-35f, Vector3.forward) * Quaternion.Euler(-90, 0, 0));
+                PlaceGrip(leftHand, PalmGrip, rifle.TransformPoint(RifleSupportGrip), rifle.rotation * LeftPalmRotation);
         }
     }
-    static void PlaceHand(Transform hand, Vector3 contact, Quaternion rotation)
+    static void PlaceGrip(Transform model, Vector3 localGrip, Vector3 contact, Quaternion rotation)
     {
-        hand.rotation = rotation;
-        hand.position += contact - hand.TransformPoint(PalmGrip);
+        model.rotation = rotation;
+        model.position += contact - model.TransformPoint(localGrip);
     }
 }
