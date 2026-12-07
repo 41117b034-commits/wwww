@@ -9,6 +9,7 @@ public sealed class GameDialogueOverlayGraphic : MonoBehaviour,IMaterialModifier
     public Material GetModifiedMaterial(Material source)
     {
         if(!isActiveAndEnabled||!source)return source;
+        if(string.Equals(source.GetTag("WusheViewOverlay", false), "true", System.StringComparison.OrdinalIgnoreCase))return source;
         bool tmp=source.shader&&source.shader.name.StartsWith("TextMeshPro/");
         if(!uiShader)uiShader=Resources.Load<Shader>("DialogueUI/ReadableUI");
         if(!tmpShader)tmpShader=Resources.Load<Shader>("DialogueUI/ReadableTMP");

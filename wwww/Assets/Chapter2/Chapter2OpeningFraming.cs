@@ -17,19 +17,25 @@ public sealed class Chapter2OpeningFraming : ScriptableObject
         [Range(0f, 1f), Tooltip("畫面中央的片內字幕寬度，佔原片寬度的比例。VR 會把這整行留在雙眼都能看到的位置。")]
         public float centeredCaptionWidth;
 
+        public Rect PictureRect(VideoClip clip)
+        {
+            var inset = new Vector2((float)insetPixels.x / clip.width, (float)insetPixels.y / clip.height);
+            return new Rect(inset, Vector2.one - 2f * inset);
+        }
+
         public Rect SourceRect(VideoClip clip, float displayAspect)
         {
             float pixelAspect = clip.pixelAspectRatioDenominator > 0
                 ? (float)clip.pixelAspectRatioNumerator / clip.pixelAspectRatioDenominator : 1f;
-            var inset = new Vector2((float)insetPixels.x / clip.width, (float)insetPixels.y / clip.height);
-            Vector2 size = Vector2.one - 2f * inset;
+            Rect picture = PictureRect(clip);
+            Vector2 size = picture.size;
             float pictureAspect = clip.width * pixelAspect * size.x / (clip.height * size.y);
             float ratio = displayAspect / pictureAspect;
             // Solid card edges extend with the texture's clamp mode. Live shots fill the frame.
             size.x *= showWholeCard ? Mathf.Max(1f, ratio) : Mathf.Min(1f, ratio);
             size.y *= showWholeCard ? Mathf.Max(1f, 1f / ratio) : Mathf.Min(1f, 1f / ratio);
             Vector2 origin = (Vector2.one - size) * .5f;
-            if (keepBottomCaption) origin.y = inset.y;
+            if (keepBottomCaption) origin.y = picture.yMin;
             return new Rect(origin, size);
         }
     }

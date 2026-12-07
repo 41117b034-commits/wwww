@@ -5,7 +5,6 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using UnityEngine.XR;
-using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.OpenXR;
@@ -30,7 +29,6 @@ public sealed class SettingsMenuVR : MonoBehaviour
     Vector3 originalPosition, originalScale;
     Quaternion originalRotation;
     Button chinese, seediq;
-    TextMeshProUGUI chineseLabel, seediqLabel;
     readonly List<Graphic> decorativeGraphics = new List<Graphic>();
     readonly List<(Graphic graphic, Vector4 padding)> volumeTargets = new List<(Graphic, Vector4)>();
     bool inVR, needsPlacement;
@@ -48,9 +46,8 @@ public sealed class SettingsMenuVR : MonoBehaviour
 
     public void BindLanguageButton(GameSubtitleLanguage language, Button button, TextMeshProUGUI label)
     {
-        if (language == GameSubtitleLanguage.Chinese) { chinese = button; chineseLabel = label; }
-        if (language == GameSubtitleLanguage.Seediq) { seediq = button; seediqLabel = label; }
-        UpdateLanguageLabels();
+        if (language == GameSubtitleLanguage.Chinese) { chinese = button; label.text = "中文"; }
+        if (language == GameSubtitleLanguage.Seediq) { seediq = button; label.text = "賽德克語"; }
     }
 
     void Update()
@@ -84,17 +81,7 @@ public sealed class SettingsMenuVR : MonoBehaviour
         if (!rig)
         {
             rig = Instantiate(rigPrefab, transform, false);
-            foreach (var ray in rig.GetComponentsInChildren<CurveVisualController>(true))
-            {
-                // The starter rig retracts to 25 cm over empty space. Keep the
-                // pointing direction visible while the player is finding a button.
-                ray.lineDynamicsMode = LineDynamicsMode.Traditional;
-                ray.extendLineToEmptyHit = true;
-                ray.restingVisualLineLength = ViewingDistance + .6f;
-                StyleRay(ray.noValidHitProperties, ChapterVRMenuPointer.IdleColor);
-                StyleRay(ray.uiHitProperties, ChapterVRMenuPointer.HoverColor);
-                StyleRay(ray.uiPressHitProperties, Color.white);
-            }
+            MenuPointerVisuals.Attach(rig, ViewingDistance);
             var locomotion = rig.GetComponentInChildren<LocomotionMediator>(true);
             if (locomotion) locomotion.gameObject.SetActive(false);
         }
@@ -104,19 +91,6 @@ public sealed class SettingsMenuVR : MonoBehaviour
         menu.enabled = false;
         panel.localScale = originalScale * (CanvasWidth / (panel.rect.width * originalScale.x));
         inVR = needsPlacement = true;
-        UpdateLanguageLabels();
-    }
-
-    static void StyleRay(LineProperties style, Color color)
-    {
-        style.smoothlyCurveLine = false;
-        style.adjustWidth = style.adjustGradient = true;
-        style.starWidth = style.endWidth = .006f;
-        style.endWidthScaleDistanceFactor = 0f;
-        var gradient = new Gradient();
-        gradient.SetKeys(new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-        style.gradient = gradient;
     }
 
     void PrepareRayTargets()
@@ -191,13 +165,6 @@ public sealed class SettingsMenuVR : MonoBehaviour
             panel.localScale = originalScale;
             panel.SetPositionAndRotation(originalPosition, originalRotation);
         }
-        UpdateLanguageLabels();
-    }
-
-    void UpdateLanguageLabels()
-    {
-        if (chineseLabel) chineseLabel.text = inVR ? "<size=82%>中文</size>  <size=58%>左手 X</size>" : "中文";
-        if (seediqLabel) seediqLabel.text = inVR ? "<size=82%>賽德克語</size>  <size=58%>右手 A</size>" : "賽德克語";
     }
 
     void OnDisable()

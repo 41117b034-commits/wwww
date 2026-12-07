@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.SceneManagement;
@@ -218,32 +219,22 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private IEnumerator OpenChapter(string sceneName, int chapterIndex)
     {
-        // Keep the chapter heading on the same canvas as the menu (including XR).
-        // Hide the buttons immediately so a second click cannot change the route.
         TextMeshProUGUI title = FindTextStartingWith("霧社事件");
         Canvas canvas = title ? title.GetComponentInParent<Canvas>() : null;
         var hidden = new List<GameObject>();
-        Image panel = null;
         if (canvas)
         {
-            RectTransform root = (RectTransform)canvas.transform;
-            for (int i = 0; i < root.childCount; i++)
+            foreach (Transform child in canvas.transform)
             {
-                GameObject child = root.GetChild(i).gameObject;
-                if (!child.activeSelf) continue;
-                hidden.Add(child);
-                child.SetActive(false);
+                if (!child.gameObject.activeSelf) continue;
+                hidden.Add(child.gameObject);
+                child.gameObject.SetActive(false);
             }
-            panel = CreateDialogImage("Chapter Entry", root, new Color(.10f, .075f, .055f, .94f));
-            RectTransform rect = panel.rectTransform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(133f, 42f);
-            CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
-                new Vector2(0, 4), new Vector2(128, 17), 7f, new Color(1f, .9f, .68f));
-            CreateDialogText("Status", rect, title, "載入中…",
-                new Vector2(0, -9), new Vector2(100, 9), 4.2f, new Color(.94f, .9f, .83f));
         }
+        Camera view = canvas && canvas.worldCamera ? canvas.worldCamera : Camera.main;
+        var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
+        if (pointers) pointers.HideForLoading();
+        Canvas loading = ShowChapterLoading(view, title, chapterIndex);
         // Present the new heading before opening the scene file. Some platforms
         // still do synchronous preparation at the start of LoadSceneAsync.
         yield return null;
@@ -266,12 +257,49 @@ public sealed class MenuPresentationController : MonoBehaviour
             Application.backgroundLoadingPriority = previousPriority;
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
-            if (panel)
-            {
-                Destroy(panel.gameObject);
-                foreach (var child in hidden) if (child) child.SetActive(true);
-            }
+            if (loading) Destroy(loading.gameObject);
+            if (pointers) pointers.RestoreAfterLoading();
+            foreach (var child in hidden) if (child) child.SetActive(true);
         }
+    }
+
+    private static Canvas ShowChapterLoading(Camera view, TextMeshProUGUI title, int chapterIndex)
+    {
+        var root = new GameObject("Chapter Loading Canvas", typeof(RectTransform), typeof(Canvas));
+        root.layer = LayerMask.NameToLayer("UI");
+        var canvas = root.GetComponent<Canvas>();
+        var rect = (RectTransform)root.transform;
+        canvas.sortingOrder = 1000;
+        if (view && HeadsetConnected)
+        {
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = view;
+            rect.SetParent(view.transform, false);
+            rect.sizeDelta = new Vector2(160f, 90f);
+            rect.localScale = Vector3.one * .017f;
+            rect.localPosition = Vector3.forward * 2.5f;
+        }
+        else
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = root.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(160f, 90f);
+            scaler.matchWidthOrHeight = .5f;
+        }
+        Image background = CreateDialogImage("Chapter Entry", rect, new Color(.10f, .075f, .055f, 1f));
+        var full = background.rectTransform;
+        full.anchorMin = Vector2.zero;
+        full.anchorMax = Vector2.one;
+        full.offsetMin = full.offsetMax = Vector2.zero;
+        if (canvas.renderMode == RenderMode.WorldSpace) GameViewFade.Attach(background);
+        CreateDialogText("Chapter", full, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
+            new Vector2(0, 4), new Vector2(120, 16), 6.5f, new Color(1f, .9f, .68f));
+        CreateDialogText("Status", full, title, "載入中…",
+            new Vector2(0, -7), new Vector2(65, 8), 4f, new Color(.94f, .9f, .83f));
+        if (canvas.renderMode == RenderMode.WorldSpace) GameDialogueOverlay.Ensure(canvas);
+        Canvas.ForceUpdateCanvases();
+        return canvas;
     }
 
     private static void EnlargeBrownMenuPanels()
@@ -540,7 +568,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         rect.localScale = Vector3.one;
 
         TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
-        text.font = fontTemplate.font;
+        if (fontTemplate) text.font = fontTemplate.font;
         text.text = value;
         text.color = color;
         text.fontStyle = FontStyles.Bold;
@@ -1106,6 +1134,15 @@ public sealed class MenuPresentationController : MonoBehaviour
 
         CenterCanvasVertically(canvas, true);
         ConfigureChapterBackButton(canvas, chapterLabels[0]);
+        if (Application.isPlaying && canvas.worldCamera)
+        {
+            var view = canvas.worldCamera;
+            var corners = new Vector3[4];
+            canvasRect.GetWorldCorners(corners);
+            float distance = 0f;
+            foreach (var corner in corners) distance = Mathf.Max(distance, Vector3.Distance(view.transform.position, corner));
+            MenuPointerVisuals.Attach(view.GetComponentInParent<XROrigin>(), distance + 1f);
+        }
         Canvas.ForceUpdateCanvases();
     }
 

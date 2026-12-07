@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -10,6 +11,7 @@ public class UIButtonSound : MonoBehaviour
 
     private static UIButtonSound instance;
     private AudioSource audioSource;
+    private double lastClickTime = double.NegativeInfinity;
 
     private void Awake()
     {
@@ -85,41 +87,27 @@ public class UIButtonSound : MonoBehaviour
             return;
         }
 
+        // Some menu cards serialize this callback, others are bound at runtime.
+        // A scene-local UIAudio can also be replaced by the persistent instance.
+        for (int i = 0; i < button.onClick.GetPersistentEventCount(); ++i)
+        {
+            if (button.onClick.GetPersistentTarget(i) is UIButtonSound &&
+                button.onClick.GetPersistentMethodName(i) == nameof(PlayClickSound))
+                button.onClick.SetPersistentListenerState(i, UnityEventCallState.Off);
+        }
         button.onClick.RemoveListener(PlayClickSound);
-        if (!HasPersistentClickListener(button))
-        {
-            button.onClick.AddListener(PlayClickSound);
-        }
-    }
-
-    private bool HasPersistentClickListener(Button button)
-    {
-        int listenerCount = button.onClick.GetPersistentEventCount();
-        for (int i = 0; i < listenerCount; i++)
-        {
-            if (button.onClick.GetPersistentTarget(i) == this
-                && button.onClick.GetPersistentMethodName(i) == nameof(PlayClickSound))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        button.onClick.AddListener(PlayClickSound);
     }
 
     public void PlayClickSound()
     {
-        if (clickSound == null)
-        {
-            Debug.LogWarning("UIAudio has no click sound assigned.", this);
-            return;
-        }
-
-        if (audioSource == null)
-        {
-            audioSource = GetComponent<AudioSource>();
-        }
-
-        audioSource.PlayOneShot(clickSound);
+        var output = instance;
+        if (!output || !output.clickSound || !output.audioSource) return;
+        double now = Time.realtimeSinceStartupAsDouble;
+        // Coalesce duplicate submits from the same release, including adjacent input updates.
+        if (now - output.lastClickTime < .055) return;
+        output.lastClickTime = now;
+        output.audioSource.clip = output.clickSound;
+        output.audioSource.Play();
     }
 }
