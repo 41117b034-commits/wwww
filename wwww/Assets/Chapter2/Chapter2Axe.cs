@@ -92,7 +92,9 @@ public sealed class Chapter2Axe : MonoBehaviour
             { start = previous; movingSamples = 0; }
             lastMotionTime = current.time;
             movingSamples++;
-            if (!trunk || movingSamples < 3 || advance < .45f * dt) return false;
+            // Two consecutive movements establish a stroke. At low frame rates
+            // the second segment can already pass through the bark.
+            if (!trunk || movingSamples < 2 || advance < .45f * dt) return false;
 
             // Transform both ends with the same origin. Locomotion or a snap turn
             // cannot sweep a stationary controller through the tree.

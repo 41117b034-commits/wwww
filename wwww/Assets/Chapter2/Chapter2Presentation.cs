@@ -114,13 +114,14 @@ public sealed class Chapter2Presentation : MonoBehaviour
         locationCaptionGroup.alpha=Mathf.Clamp01(alpha);
         locationCaptionGroup.gameObject.SetActive(!string.IsNullOrEmpty(text));
     }
-    public void ConfigureVR(bool value, bool conversationOpen = false, bool trackedPose = true)
+    public void ConfigureVR(bool value, bool conversationOpen = false, bool trackedPose = true, Transform choppingTree = null)
     {
         readyToAnchor = trackedPose;
-        bool anchor = readyToAnchor && !filmViewActive && (choicePanel.activeSelf || conversationOpen);
+        Transform meterTarget = meterPanel.activeSelf ? choppingTree : null;
+        bool anchor = readyToAnchor && !filmViewActive && (choicePanel.activeSelf || conversationOpen || meterTarget);
         if (value == inVR)
         {
-            if (inVR && worldAnchored != anchor) PlaceVRCanvas(anchor);
+            if (inVR && worldAnchored != anchor) PlaceVRCanvas(anchor, meterTarget);
             return;
         }
         inVR = value;
@@ -142,7 +143,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
             canvas.worldCamera = view;
             ChapterVRMenuPointer.For(canvas);
             r.sizeDelta = new Vector2(1600, 900);
-            PlaceVRCanvas(anchor);
+            PlaceVRCanvas(anchor, meterTarget);
             // Keep status text in the binocular centre without shrinking its glyphs or the film.
             status.anchorMin = new Vector2(.22f, .06f);
             status.anchorMax = new Vector2(.78f, .84f);
@@ -164,14 +165,14 @@ public sealed class Chapter2Presentation : MonoBehaviour
         status.offsetMin = status.offsetMax = Vector2.zero;
         if (showingCouncilVote) ShowCouncilVote();
     }
-    void PlaceVRCanvas(bool anchor)
+    void PlaceVRCanvas(bool anchor, Transform facing = null)
     {
         worldAnchored = anchor;
         var panel = canvas.transform;
         var eye = view.transform;
         if (anchor)
         {
-            Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+            Vector3 forward = Vector3.ProjectOnPlane(facing ? facing.position - eye.position : eye.forward, Vector3.up);
             if (forward.sqrMagnitude < .001f)
                 forward = Vector3.Cross(eye.right, Vector3.up);
             forward.Normalize();

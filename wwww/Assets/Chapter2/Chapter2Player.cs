@@ -72,18 +72,11 @@ public sealed class Chapter2Player : MonoBehaviour
     }
     // Place the tracked viewer at a shot's horizontal location, while keeping its
     // measured eye height above a walkable surface and retaining head pitch/roll.
-    public void WarpViewToGround(Vector3 position, Vector3 lookAt)
+    public void WarpViewToGround(Vector3 position, Vector3 lookAt, float? forestFloor = null)
     {
         if (!view) return;
         if (!IsVR) { Warp(position, lookAt); return; }
-        float groundY = transform.position.y;
-        float highest = float.NegativeInfinity;
-        foreach (var hit in Physics.RaycastAll(position + Vector3.up * 5f, Vector3.down, 100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-        {
-            if (hit.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<Chapter2Actor>()) continue;
-            if (hit.normal.y < .65f) continue;
-            if (hit.point.y > highest) { highest = hit.point.y; groundY = hit.point.y + .02f; }
-        }
+        float groundY = forestFloor.HasValue ? forestFloor.Value + .02f : WalkableHeight(position);
         Vector3 flatTarget = Vector3.ProjectOnPlane(lookAt - position, Vector3.up);
         Vector3 currentForward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up);
         if (flatTarget.sqrMagnitude > .0001f && currentForward.sqrMagnitude > .0001f)
@@ -96,6 +89,18 @@ public sealed class Chapter2Player : MonoBehaviour
         Vector3 next = transform.position;
         next += Vector3.ProjectOnPlane(position - view.transform.position, Vector3.up); next.y = groundY;
         RestoreGroundPosition(next);
+    }
+    float WalkableHeight(Vector3 position)
+    {
+        float groundY = transform.position.y;
+        float highest = float.NegativeInfinity;
+        foreach (var hit in Physics.RaycastAll(position + Vector3.up * 5f, Vector3.down, 100f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.transform.IsChildOf(transform) || hit.collider.GetComponentInParent<Chapter2Actor>()) continue;
+            if (hit.normal.y < .65f) continue;
+            if (hit.point.y > highest) { highest = hit.point.y; groundY = hit.point.y + .02f; }
+        }
+        return groundY;
     }
     // Measure without writing transforms or changing rendering/tracking settings.
     float diagnosticStarted, diagnosticFrameTotal, diagnosticLongestFrame;

@@ -162,7 +162,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     {
         if (!player || !ui) return;
         renderQuality.Configure(player.IsVR, forestDetail && forestDetail.isActiveAndEnabled, fireLight);
-        ui.ConfigureVR(player.IsVR, exploration && exploration.ChatOpen, player.HasTrackedHeadPose);
+        ui.ConfigureVR(player.IsVR, exploration && exploration.ChatOpen, player.HasTrackedHeadPose, sacredTree);
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
         if (CurrentStage == Stage.TreeChoice)
         {
@@ -181,10 +181,12 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     public void SelectA() { if (CurrentStage != Stage.Vote || !player.IsVR) Choose(0); }
     public void SelectB() { if (CurrentStage != Stage.Vote) Choose(1); }
-    public bool TryGetChopContact(out RaycastHit contact)
+    public bool TryGetChopContact(out RaycastHit contact) => TryGetChopContact(player.view.transform.position, out contact);
+
+    bool TryGetChopContact(Vector3 origin, out RaycastHit contact)
     {
         contact = default;
-        Vector3 origin = player.view.transform.position; origin.y = sacredTree.position.y + 1.15f;
+        origin.y = sacredTree.position.y + 1.15f;
         Vector3 inward = sacredTree.position + Vector3.up * 1.15f - origin;
         return trunkSurface && trunkSurface.Raycast(new Ray(origin, inward.normalized), out contact, 2.9f);
     }
@@ -213,9 +215,11 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         StartCoroutine(SwingAxe(tool, contact, ui.InChopWindow(RhythmPhase)));
         return true;
     }
-    void ShowChoppingInstructions()
+    void ConfigureChoppingMode()
     {
         choppingInVR = player.IsVR;
+        // Room-scale head and hand poses keep updating while the virtual stance stays put.
+        player.canMove = !choppingInVR && (!choppingAxe || !choppingAxe.IsSwinging);
         ui.objective.text = choppingInVR ? "在綠色區間砍中樹幹五次" : "對準樹幹，小心落斧";
         ui.Line("伐木", choppingInVR ? "用任一手揮斧。白色游標在綠區時砍中樹幹，收手後等下一次。" : "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
         ui.hint.text = choppingInVR ? "" : DesktopChopHint;
@@ -224,7 +228,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void UpdateChopping()
     {
         if (!choppingAxe || ValidCuts >= 5) return;
-        if (choppingInVR != player.IsVR) ShowChoppingInstructions();
+        if (choppingInVR != player.IsVR) ConfigureChoppingMode();
         ui.SetRhythmCursor(RhythmPhase);
         if (!player.IsVR)
         {
@@ -524,10 +528,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     IEnumerator Fell()
     {
         yield return RestoreChoppingView();
-        SetStage(Stage.Chopping); canChop = true; player.canMove = true; axe.SetActive(true); chopStarted = Time.time;
-        if (TryGetChopContact(out RaycastHit focus)) player.FocusOn(focus.point);
+        SetStage(Stage.Chopping); canChop = true; axe.SetActive(true); chopStarted = Time.time;
         lastVRChopBeat = -1;
-        ShowChoppingInstructions(); ui.meterPanel.SetActive(true);
+        ConfigureChoppingMode(); ui.meterPanel.SetActive(true);
         while (ValidCuts < 5)
         {
             if (ConsecutiveFailedCuts >= 3)
@@ -536,9 +539,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                 axe.SetActive(false); yield return FrameSpeaker(officer);
                 yield return Say(officer, "日本警察", "木材不能再受損！放慢動作，重新找準落點。", 4);
                 yield return RestoreChoppingView(); axe.SetActive(true);
-                Integrity = 100; ValidCuts = 0; ConsecutiveFailedCuts = 0; chopStarted = Time.time; canChop = true; player.canMove = true;
+                Integrity = 100; ValidCuts = 0; ConsecutiveFailedCuts = 0; chopStarted = Time.time; canChop = true;
                 lastVRChopBeat = -1;
-                ShowChoppingInstructions(); ui.meterPanel.SetActive(true);
+                ConfigureChoppingMode(); ui.meterPanel.SetActive(true);
             }
             yield return null;
         }
@@ -567,7 +570,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     {
         player.canMove = false;
         yield return tool.Swing(contact, () => RecordCut(accurate));
-        if (CurrentStage == Stage.Chopping && canChop) player.canMove = true;
+        if (CurrentStage == Stage.Chopping && canChop) player.canMove = !player.IsVR;
     }
     void RecordCut(bool accurate)
     {

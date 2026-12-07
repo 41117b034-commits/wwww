@@ -159,20 +159,30 @@ public sealed partial class Chapter2Controller
 
     IEnumerator RestoreChoppingView()
     {
-        // Put the body at the actual interaction point, not merely a detached camera.
-        Vector3 point = treeApproach.position + Vector3.up * .08f;
-        if (player.IsVR) yield return Fade(1, .18f);
-        player.Warp(point, sacredTree.position);
-        if (TryGetChopContact(out RaycastHit hit))
+        player.canMove = false;
+        bool fade = player.IsVR;
+        if (fade) yield return Fade(1, .18f);
+        Vector3 approach = treeApproach.position;
+        if (player.IsVR)
         {
-            if (player.IsVR)
+            // Locate the bark from the scene marker, independently of where the
+            // headset happens to be within the player's tracking space.
+            Vector3 stance = approach;
+            if (TryGetChopContact(approach, out RaycastHit bark))
             {
-                Vector3 outward = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
-                player.WarpViewToGround(hit.point + outward * .61f, sacredTree.position);
+                Vector3 outward = Vector3.ProjectOnPlane(bark.normal, Vector3.up).normalized;
+                stance = bark.point + outward * .61f;
             }
-            else player.FocusOn(hit.point);
+            var boundary = player.worldBoundary;
+            float floor = boundary && boundary.GroundHeight(stance, out float y) ? y : approach.y;
+            player.WarpViewToGround(stance, sacredTree.position, floor);
         }
-        if (player.IsVR) yield return Fade(0, .25f);
+        else
+        {
+            player.Warp(approach + Vector3.up * .08f, sacredTree.position);
+            if (TryGetChopContact(out RaycastHit bark)) player.FocusOn(bark.point);
+        }
+        if (fade) yield return Fade(0, .25f);
         player.canLook = true; CameraBeat = "chopping";
     }
 }
