@@ -108,8 +108,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     public AudioSource heartbeatAudio;
 
     [Header("Wedding Music Volume")]
-    [Tooltip("婚禮鼓聲固定音量。這版預設 0.002，比原本 0.005 更小聲。")]
+    [Tooltip("婚宴音樂的平時音量。角色說話時可自動降低。")]
     [Range(0f, 1f)] public float weddingMusicVolume = 0.002f;
+    [SerializeField] private bool duckWeddingSongDuringSpeech;
 
     [Tooltip("族人歌聲固定音量。")]
     [Range(0f, 1f)] public float weddingVocalsVolume = 0.22f;
@@ -1132,7 +1133,14 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        weddingAmbience.volume = Mathf.Clamp01(weddingMusicVolume);
+        float target = Mathf.Clamp01(weddingMusicVolume);
+        if (!duckWeddingSongDuringSpeech) { weddingAmbience.volume = target; return; }
+        bool speaking = (receiverSpeechSource && receiverSpeechSource.isPlaying)
+            || (chineseSpeech && chineseSpeech.Output && chineseSpeech.Output.isPlaying)
+            || (policeDialogueAudio && policeDialogueAudio.isPlaying);
+        if (speaking) target *= .42f;
+        weddingAmbience.volume = Mathf.MoveTowards(weddingAmbience.volume, target,
+            (speaking ? 1.4f : .65f) * Time.unscaledDeltaTime);
     }
 
     private void ApplyWeddingVocalsVolume()
@@ -16964,8 +16972,8 @@ public class Chapter1ReceiverFacingLock : MonoBehaviour
 }
 
 /// <summary>
-/// Keeps an XR camera on the scripted cutscene pose through LateUpdate and
-/// the camera pre-cull callback, after tracked-pose systems have updated.
+/// Places the player at a witness mark. The XR camera keeps its tracked pose
+/// and the desktop camera can look around from the same position.
 /// </summary>
 [DefaultExecutionOrder(30000)]
 public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
@@ -16976,23 +16984,30 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
     private Transform targetView;
     private Transform rigRoot;
     private bool witnessing;
+    private bool witnessRigPlaced;
     private Vector2 lookOffset;
 
     public void Witness(Vector3 eye, Vector3 focus)
     {
         Vector3 forward = Vector3.ProjectOnPlane(focus - eye, Vector3.up);
         if (forward.sqrMagnitude < .001f) return;
-        witnessing = true;
-        worldPosition = eye;
-        worldRotation = Quaternion.LookRotation(forward);
-        lookOffset = Vector2.zero;
         if (HeadTracked && rigRoot && targetView)
         {
-            Vector3 current = Vector3.ProjectOnPlane(targetView.forward, Vector3.up);
-            if (current.sqrMagnitude > .001f)
-                rigRoot.RotateAround(targetView.position, Vector3.up, Vector3.SignedAngle(current, forward, Vector3.up));
-            rigRoot.position += eye - targetView.position;
+            // At a later cut, move the previous standing mark. A player who was
+            // looking to one side or leaning still has that same offset afterwards.
+            Vector3 pivot = witnessRigPlaced ? worldPosition : targetView.position;
+            Vector3 previous = witnessRigPlaced ? worldRotation * Vector3.forward : targetView.forward;
+            previous = Vector3.ProjectOnPlane(previous, Vector3.up);
+            if (previous.sqrMagnitude > .001f)
+                rigRoot.RotateAround(pivot, Vector3.up, Vector3.SignedAngle(previous, forward, Vector3.up));
+            rigRoot.position += eye - pivot;
+            witnessRigPlaced = true;
         }
+        else witnessRigPlaced = false;
+        witnessing = true;
+        worldPosition = eye;
+        worldRotation = Quaternion.LookRotation(focus - eye, Vector3.up);
+        lookOffset = Vector2.zero;
         ApplyPose();
     }
     private static bool HeadTracked => UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
@@ -17016,7 +17031,7 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
 
     public void Release()
     {
-        witnessing = false;
+        witnessing = witnessRigPlaced = false;
         locked = false;
         enabled = false;
     }

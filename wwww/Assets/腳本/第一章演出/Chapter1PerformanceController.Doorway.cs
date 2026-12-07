@@ -96,15 +96,6 @@ public partial class Chapter1PerformanceController
         SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, position,
             Quaternion.LookRotation(focus - position, Vector3.up) * Quaternion.Euler(0, 0, roll));
     }
-    Vector3 DoorwayTrackingPosition(Vector3 subject)
-    {
-        // The second officer remains on the west edge of the courtyard.
-        // Track from the open south lane to see the bride and the joined wrists.
-        Vector3 eye = subject + (doorwayOut * 1.68f + doorwayRight * 0.24f) * doorwayHeight;
-        if (TryGetIncidentSurfaceY(eye, out float ground)) eye.y = Mathf.Max(eye.y, ground);
-        return eye + Vector3.up * doorwayHeight * 1.02f;
-    }
-
     void TurnDoorwayActor(Chapter1IncidentRig rig, Vector3 direction, float degreesPerSecond)
     {
         Quaternion from = rig.transform.rotation;
@@ -147,14 +138,12 @@ public partial class Chapter1PerformanceController
         // The approach stops within reach of the bride before either wrist moves.
         Vector3 brideStart = WeddingActorFloor(femaleVillagerActor);
         Vector3 officerAtBride = brideStart + (doorwayPoliceRest - doorwayVictimRest);
-        var path = BuildWeddingRetreatPath(officer.position, officerAtBride,
-            WatchFireObstacleCenter(), doorwayHeight * 1.2f);
+        // Stay outside the front row, then turn in from the open side of the bride.
+        Vector3 aisle = brideStart - (doorwayRight * .28f + doorwayOut * 1.28f) * doorwayHeight;
+        var path = BuildWeddingRetreatPath(officer.position, aisle, WatchFireObstacleCenter(), doorwayHeight * 1.2f);
+        path.Add(officerAtBride);
         float distance = WatchPathLength(path);
         float runSeconds = Mathf.Max(0.95f, distance / (doorwayHeight * 1.38f));
-        Vector3 shotStart = incidentCameraView.position;
-        Quaternion shotRotation = incidentCameraView.rotation;
-        Camera camera = incidentCameraView.GetComponent<Camera>();
-        float initialFov = camera != null ? camera.fieldOfView : 50f;
         SetWeddingDramaBeat("police-run-to-bride");
         Vector3 firstStep = path.Find(point =>
             Vector3.ProjectOnPlane(point - officer.position, Vector3.up).sqrMagnitude > 0.01f);
@@ -175,14 +164,6 @@ public partial class Chapter1PerformanceController
             SampleWatchPath(doorwayOfficer, path, distance * t);
             Vector3 brideFacing = officer.position - femaleVillagerActor.position + doorwayOut * (doorwayHeight * 0.44f * t);
             TurnDoorwayActor(doorwayVictim, brideFacing, 120f);
-            Vector3 subject = Vector3.Lerp(WeddingActorFloor(officer), brideStart, 0.5f * t);
-            Vector3 position = DoorwayTrackingPosition(subject);
-            float blend = Mathf.SmoothStep(0f, 1f, elapsed / Mathf.Min(1.25f, runSeconds));
-            Vector3 eye = Vector3.Lerp(shotStart, position, blend);
-            Quaternion look = Quaternion.LookRotation(subject + Vector3.up * doorwayHeight * 0.57f - eye);
-            SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, eye,
-                Quaternion.Slerp(shotRotation, look, blend));
-            if (camera != null) camera.fieldOfView = Mathf.Lerp(initialFov, 49f, blend);
             yield return null;
         }
         PlaceDoorwayActor(doorwayOfficer, officerAtBride);
@@ -194,7 +175,6 @@ public partial class Chapter1PerformanceController
         SetWeddingDramaBeat("police-takes-wrist");
         Vector3 pickup = (officerAtBride + brideStart) * 0.5f;
         if (TryGetIncidentSurfaceY(pickup, out float pickupFloor)) pickup.y = pickupFloor;
-        SetDoorwayCamera(DoorwayTrackingPosition(pickup), pickup + Vector3.up * doorwayHeight * 0.57f, 49f);
         const float reachSeconds = 0.75f;
         for (float elapsed = 0f; elapsed < reachSeconds; elapsed += Time.deltaTime)
         {
@@ -213,6 +193,9 @@ public partial class Chapter1PerformanceController
         SetWeddingDramaBeat("doorway-drag");
         Vector3 halfWidth = Vector3.ProjectOnPlane(officerAtBride - brideStart, Vector3.up) * .5f;
         Vector3 arrival = (doorwayPoliceRest + doorwayVictimRest) * .5f;
+        Vector3 dragView = brideStart + (doorwayRight * 1.07f + doorwayOut * 1.12f) * doorwayHeight;
+        Vector3 firstFocus = pickup + (Vector3.up * .62f - doorwayOut * .42f) * doorwayHeight;
+        yield return CutWeddingWitness(dragView, firstFocus, 66f);
         // Enclose the wood rack, roast and stones, plus both bodies at their held-wrist spacing.
         Transform roast = FindTransformByName("烤豬");
         Vector3 fire = WatchFireObstacleCenter();
@@ -224,12 +207,12 @@ public partial class Chapter1PerformanceController
             fire = fireBounds.center;
             fireRadius = new Vector2(fireBounds.extents.x, fireBounds.extents.z).magnitude;
         }
-        var escort = BuildWeddingRetreatPath(pickup, arrival, fire,
+        Vector3 besideJars = WeddingStagePoint(-2.37f, -1.67f, doorwayHeight);
+        var escort = BuildWeddingRetreatPath(besideJars, arrival, fire,
             fireRadius + halfWidth.magnitude + .30f * doorwayHeight);
+        escort.Insert(0, pickup);
         float escortLength = WatchPathLength(escort);
-        Vector3 cameraEnd = door + doorwayOut * doorwayHeight * 2.1f - doorwayRight * doorwayHeight * 1.25f
-            + Vector3.up * doorwayHeight * 0.87f;
-        Vector3 finalFocus = door - doorwayRight * doorwayHeight * 0.66f + Vector3.up * doorwayHeight * 0.50f;
+        bool atDoorView = false;
         float dragSeconds = Mathf.Max(incidentDoorDragSeconds, escortLength / (doorwayHeight * 0.49f));
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayVictim.strideScale = 1.04f;
@@ -244,25 +227,21 @@ public partial class Chapter1PerformanceController
             TurnDoorwayActor(doorwayOfficer, tangent * .55f + towardBride, 140f);
             // She turns back toward the witnesses and sets her feet against the pull.
             TurnDoorwayActor(doorwayVictim, doorwayOut * .95f + doorwayRight * .60f, 115f);
-            Vector3 subject = (WeddingActorFloor(officer) + WeddingActorFloor(femaleVillagerActor)) * 0.5f;
-            float settle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, t));
-            Vector3 outside = Vector3.ProjectOnPlane(subject - fire, Vector3.up).normalized;
-            float showFire = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.06f, .31f, t))
-                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.64f, .91f, t)));
-            // Keep the camera across the joined arms. Looking along them puts the
-            // officer's jacket directly in front of the bride's face on the bend.
-            float sideAngle = Mathf.Clamp(Vector3.SignedAngle(doorwayOut, outside, Vector3.up), -32f, 32f);
-            Vector3 sideBearing = Quaternion.AngleAxis(sideAngle, Vector3.up) * doorwayOut;
-            Vector3 sideEye = subject + (sideBearing * 1.78f + Vector3.up * 1.12f) * doorwayHeight;
-            Vector3 trackingEye = Vector3.Lerp(DoorwayTrackingPosition(subject), sideEye, showFire);
-            Vector3 trackingFocus = subject + (Vector3.up * .61f - outside * (.15f * showFire)) * doorwayHeight;
-            SetDoorwayCamera(Vector3.Lerp(trackingEye, cameraEnd, settle),
-                Vector3.Lerp(trackingFocus, finalFocus, settle), 49f);
+            if (!atDoorView && t >= .65f)
+            {
+                // Once the pair clears the fire, watch them approach from beside the doorway.
+                atDoorView = true;
+                Vector3 porch = door + (doorwayOut * .47f - doorwayRight * 1.56f) * doorwayHeight;
+                Vector3 eye = DoorwayEyeAt(porch, .91f);
+                Vector3 arriving = DoorwayEyeAt(arrival, .60f) - eye;
+                Vector3 approaching = DoorwayEyeAt(pair, .62f) - eye;
+                Vector3 look = Vector3.Slerp(approaching.normalized, arriving.normalized, .65f);
+                yield return CutWeddingWitness(porch, eye + look * doorwayHeight, 72f);
+            }
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, doorwayPoliceRest);
         PlaceWatchActor(doorwayVictim, doorwayVictimRest);
-        SetDoorwayCamera(cameraEnd, finalFocus, 49f);
         doorwayOfficer.walking = doorwayVictim.walking = false;
         doorwayOfficer.dragDirection = doorwayVictim.dragDirection = Vector3.zero;
         doorwayVictim.braceWeight = 0f;
@@ -335,31 +314,15 @@ public partial class Chapter1PerformanceController
 
     IEnumerator ApproachAndHelpBride()
     {
-        // Start at the choice viewpoint. Stay on the woman's open side so the
-        // officer and the hut never pass between the player and her wrist.
         SetWeddingDramaBeat("intervene-approach");
         Coroutine call = StartCoroutine(PlayPoliceVoicedLine("你", "住手！放開她！", playerInterveneVoice, 1.8f));
-        Vector3 start = incidentCameraView.position;
-        Quaternion rotation = incidentCameraView.rotation;
+        // Step in on the courtyard side, facing her offered wrist. The officer
+        // can step straight out from the doorway without crossing her position.
         Vector3 near = DoorwayEyeAt(doorwayVictim.transform.position
-            + (doorwayOut * .54f - doorwayRight * .16f) * doorwayHeight, .85f);
-        Camera camera = incidentCameraView.GetComponent<Camera>();
-        float startFov = camera ? camera.fieldOfView : 49f;
+            + (doorwayOut * .85f + doorwayRight * .40f) * doorwayHeight, .91f);
         Transform wrist = doorwayVictim.gripWithLeft ? doorwayVictim.RightHand : doorwayVictim.LeftHand;
-        float seconds = Mathf.Clamp(GetFlatDistance(start, near) / (doorwayHeight * .85f), 1.65f, 3.4f);
-        bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
-        for (float time = 0; time < seconds; time += Time.deltaTime)
-        {
-            float t = Mathf.SmoothStep(0f, 1f, time / seconds);
-            Vector3 eye = Vector3.Lerp(start, near, t);
-            if (!headset) eye.y += Mathf.Sin(t * Mathf.PI * 6f) * Mathf.Sin(t * Mathf.PI) * doorwayHeight * .007f;
-            Vector3 focus = Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .64f);
-            SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, eye,
-                Quaternion.Slerp(rotation, Quaternion.LookRotation(focus - eye), t));
-            if (camera) camera.fieldOfView = Mathf.Lerp(startFov, 60f, t);
-            yield return null;
-        }
-        SetDoorwayCamera(near, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .64f), 60f);
+        Camera camera = incidentCameraView.GetComponent<Camera>();
+        yield return CutWeddingWitness(near, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .60f), 62f);
         yield return call;
 
         SetWeddingDramaBeat("intervene-reach");
@@ -460,7 +423,7 @@ public partial class Chapter1PerformanceController
             doorwayOfficer.transform.rotation = Quaternion.Slerp(from, facing, Mathf.SmoothStep(0, 1, t / .48f));
             PlaceDoorwayActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, Mathf.SmoothStep(0f, 1f, t)));
             Vector3 focus = doorwayOfficer.Head.position + Vector3.up * doorwayHeight * .07f;
-            if (camera) camera.fieldOfView = Mathf.Lerp(60f, 66f, t);
+            if (camera && !incidentCameraPoseLock) camera.fieldOfView = Mathf.Lerp(60f, 66f, t);
             Quaternion look = Quaternion.LookRotation(focus - eye);
             SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, eye,
                 Quaternion.Slerp(cameraFrom, look, Mathf.SmoothStep(0f, 1f, t / .72f)));

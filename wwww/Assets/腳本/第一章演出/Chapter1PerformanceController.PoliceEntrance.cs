@@ -17,6 +17,32 @@ public partial class Chapter1PerformanceController
     private bool weddingEntranceDance;
     public bool WeddingDanceHasStopped => policeSequenceStarted && !weddingEntranceDance;
 
+    private Vector3 WeddingStagePoint(float x, float z, float height)
+    {
+        return weddingDramaCenter + new Vector3(x, 0f, z) * height;
+    }
+
+    private Vector3 WeddingGuestViewGround(float height) => WeddingStagePoint(-3.70f, -1.32f, height);
+
+    private void SetWeddingWitness(Vector3 spot, Vector3 focus, float height, float fieldOfView)
+    {
+        if (!incidentCameraPoseLock) return;
+        if (TryGetIncidentSurfaceY(spot, out float floor)) spot.y = floor;
+        incidentCameraPoseLock.Witness(spot + Vector3.up * (.91f * height), focus);
+        var camera = incidentCameraView.GetComponent<Camera>();
+        if (camera && !UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid)
+            camera.fieldOfView = fieldOfView;
+    }
+
+    private IEnumerator CutWeddingWitness(Vector3 spot, Vector3 focus, float fieldOfView)
+    {
+        if (!incidentCameraPoseLock) yield break;
+        yield return Fade(0f, 1f, .16f);
+        yield return null;
+        SetWeddingWitness(spot, focus, doorwayHeight, fieldOfView);
+        yield return Fade(1f, 0f, .23f);
+    }
+
     private IEnumerator StableWeddingPoliceEntrance()
     {
         Transform first = primaryPoliceActor, second = secondaryPoliceActor;
@@ -29,6 +55,8 @@ public partial class Chapter1PerformanceController
             yield return AnimatePoliceEntranceFallback();
             yield break;
         }
+        yield return Fade(fadeCanvas ? fadeCanvas.alpha : 0f, 1f, .16f);
+        yield return null;
         SetActiveIncludingParents(first);
         SetActiveIncludingParents(second);
         PreparePoliceProportions();
@@ -60,20 +88,12 @@ public partial class Chapter1PerformanceController
         if (incidentHutDoor) incidentHutDoor.gameObject.SetActive(true);
         LeaveElderCupAtStand();
 
+        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring);
         incidentCameraView = GetPlayerViewTransform();
         if (incidentCameraView)
         {
             incidentCameraTrackedPoseDrivers = DisableCameraTrackedPoseDrivers(incidentCameraView);
             incidentCameraPoseLock = BeginCinematicCameraPoseLock(incidentCameraView);
-            // A fixed place at the edge of the courtyard keeps the procession and the hut in view.
-            Vector3 center = Vector3.Lerp(firstEnd, incidentDoorPosition, .40f);
-            Vector3 along = Vector3.ProjectOnPlane(incidentDoorPosition - firstEnd, Vector3.up).normalized;
-            Vector3 lateral = Vector3.Cross(Vector3.up, along);
-            if (Vector3.Dot(lateral, incidentDoorOutward) < 0) lateral = -lateral;
-            Vector3 eye = center + lateral * (height * 2.45f);
-            if (TryGetIncidentSurfaceY(eye, out float ground)) eye.y = ground;
-            eye.y += height * .91f;
-            incidentCameraPoseLock.Witness(eye, center);
             incidentHiddenHandRenderers = HidePlayerHandRenderers(out incidentHiddenHandRendererStates);
             witnessZoomCamera = incidentCameraView.GetComponent<Camera>();
             if (witnessZoomCamera)
@@ -81,6 +101,9 @@ public partial class Chapter1PerformanceController
                 witnessOriginalFieldOfView = witnessZoomCamera.fieldOfView;
                 witnessZoomApplied = true;
             }
+            Vector3 focus = Vector3.Lerp(firstEnd, secondEnd, .22f);
+            if (TryGetIncidentSurfaceY(focus, out float focusFloor)) focus.y = focusFloor;
+            SetWeddingWitness(WeddingGuestViewGround(height), focus + Vector3.up * (.66f * height), height, 68f);
         }
         (Vector3 eye, Vector3 focus) BehindOfficers()
         {
@@ -92,8 +115,8 @@ public partial class Chapter1PerformanceController
         var rear = BehindOfficers();
         SetDoorwayCamera(rear.eye, rear.focus, 57f);
         if (weddingPlayerSlotActive) SetWeddingPlayerSlotActive(false);
+        yield return Fade(1f, 0f, .23f);
         SetWeddingDramaBeat("police-entrance-short");
-        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring);
         const float walkSeconds = 3.1f;
         for (float elapsed = 0f; elapsed < walkSeconds + .25f; elapsed += Time.deltaTime)
         {
@@ -314,6 +337,12 @@ public partial class Chapter1PerformanceController
             if (lanes.Count == actors.Count) break;
         }
 
+        // Two reception guests share the player's side of the courtyard.
+        // Their backsteps open outwards, keeping a place between them throughout the order.
+        Vector3 viewer = WeddingGuestViewGround(height);
+        Vector3 towardOrder = Vector3.ProjectOnPlane(officer - viewer, Vector3.up).normalized;
+        Vector3 acrossOrder = Vector3.Cross(Vector3.up, towardOrder);
+        int besideViewer = 0;
         for (int i = 0; i < actors.Count; i++)
         {
             Transform actor = actors[i];
@@ -340,7 +369,7 @@ public partial class Chapter1PerformanceController
                     for (int n = 0; n < lanes.Count; n++)
                     {
                         Vector3 end = lanes[n].end;
-                        Vector3 aisle = new Vector3(end.x - height * .10f, end.y, frontZ - height * .60f);
+                        Vector3 aisle = new Vector3(end.x - height * .75f, end.y, frontZ - height * .60f);
                         float score = end.x - center.x + .30f * (end.z - frontZ);
                         if (score >= best || !routes.OpenLane(end, aisle)) continue;
                         best = score;
@@ -372,6 +401,12 @@ public partial class Chapter1PerformanceController
                         start = spot;
                         break;
                     }
+                }
+                if (!dancing && actor != femaleVillagerActor && besideViewer < 2)
+                {
+                    float flank = besideViewer++ == 0 ? -1f : 1f;
+                    start = viewer + (.64f * towardOrder + flank * .70f * acrossOrder) * height;
+                    member.gathered = start + (-.62f * towardOrder + flank * .37f * acrossOrder) * height;
                 }
                 lanes.RemoveAt(index);
             }

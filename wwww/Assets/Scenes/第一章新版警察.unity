@@ -5007,7 +5007,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028
@@ -6788,7 +6788,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028
@@ -7094,7 +7094,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028
@@ -8581,7 +8581,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028
@@ -8967,6 +8967,7 @@ MonoBehaviour:
   incidentDoorOutward: {x: 0, y: 0, z: -1}
   incidentDoorDragSeconds: 5.5
   incidentKnockoutHoldSeconds: 3
+  departureHut: {fileID: 412850014}
   openingSequence: {fileID: 1071793186}
   chapterObjective: {fileID: 2074181911}
   sceneryDetail:
@@ -9046,7 +9047,7 @@ MonoBehaviour:
   minimumWeddingCircleRadius: 11.9
   minimumWeddingNeighborSpacing: 6.05
   weddingCircleRadius: 18.5
-  weddingCircleTempoBpm: 88
+  weddingCircleTempoBpm: 100
   weddingCircleDegreesPerBeat: 1.8
   dialogueUI: {fileID: 0}
   choiceUI: {fileID: 209428539}
@@ -9055,7 +9056,8 @@ MonoBehaviour:
   weddingVocals: {fileID: 0}
   tensionAmbience: {fileID: 145637399}
   heartbeatAudio: {fileID: 0}
-  weddingMusicVolume: 0.27
+  weddingMusicVolume: 0.42
+  duckWeddingSongDuringSpeech: 1
   weddingVocalsVolume: 0.22
   lockWeddingMusicVolumeUntilPolice: 1
   lockWeddingVocalsVolumeUntilPolice: 1
@@ -16183,7 +16185,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028
@@ -16431,7 +16433,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1634240003}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7564096b3b2e5df40993c95b00b696ea, type: 3}
   m_Name: 
@@ -16447,18 +16449,18 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 6ba8aff4c2d445b2bab85c8d56f7f010, type: 3}
+  m_Resource: {fileID: 8300000, guid: 29bd0a63002849abb9071d8b57dad958, type: 3}
   m_PlayOnAwake: 1
-  m_Volume: 0.27
+  m_Volume: 0.42
   m_Pitch: 1
   Loop: 1
   Mute: 0
   Spatialize: 0
   SpatializePostEffects: 0
   Priority: 128
-  DopplerLevel: 1
-  MinDistance: 0.53466797
-  MaxDistance: 500
+  DopplerLevel: 0
+  MinDistance: 18.5
+  MaxDistance: 120
   Pan2D: 0
   rolloffMode: 0
   BypassEffects: 0
@@ -16493,7 +16495,7 @@ AudioSource:
     m_Curve:
     - serializedVersion: 3
       time: 0
-      value: 1
+      value: 0.52
       inSlope: 0
       outSlope: 0
       tangentMode: 0
@@ -16542,7 +16544,7 @@ Transform:
   m_GameObject: {fileID: 1634240003}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3735.93, y: -5809.87, z: -121.81}
+  m_LocalPosition: {x: 3724.6, y: -5808.6, z: -128.3}
   m_LocalScale: {x: 0.13015, y: 0.13015, z: 0.13015}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -16908,7 +16910,7 @@ MonoBehaviour:
   useFixedCircleRadius: 1
   fixedCircleRadius: 22
   preventHandHoldAutoShrink: 1
-  tempoBpm: 88
+  tempoBpm: 100
   degreesPerBeat: 1.65
   inOutDistance: 0.18
   stepBobHeight: 0.028

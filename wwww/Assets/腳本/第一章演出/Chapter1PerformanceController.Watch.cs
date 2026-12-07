@@ -11,6 +11,7 @@ public partial class Chapter1PerformanceController
     [SerializeField] Texture2D watchWornBrideCloth;
     AudioSource hutInteriorAudio;
     readonly Dictionary<Renderer, bool> hutHiddenRenderers = new Dictionary<Renderer, bool>();
+    [SerializeField] GameObject departureHut;
     bool doorwayWatchActive;
     float watchTensionVolume;
     Coroutine watchCrowdAdvance;
@@ -312,46 +313,69 @@ public partial class Chapter1PerformanceController
         }
         first.BeginDepartureWalk(0.12f);
         second.BeginDepartureWalk(0.48f);
-        Vector3 center = weddingDramaCenter;
-        // The old PoliceExitPoint is inside a raised hut. Finish the visible
-        // departure on the open approach to the lane, before its drying rack.
-        Vector3 exit = center + new Vector3(-5.80f, 0f, 2.04f) * doorwayHeight;
-        Vector3 cameraGround = WatchFinalCameraGround();
-        Vector3 direction = Vector3.left;
-        Vector3 right = Vector3.Cross(Vector3.up, direction);
-        Vector3 formation = cameraGround + direction * doorwayHeight * 1.75f;
         var crowd = WatchWitnesses();
-        var firstPath = BuildWeddingRetreatPath(first.transform.position,
-            formation - right * doorwayHeight * .34f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
-        var secondPath = BuildWeddingRetreatPath(second.transform.position,
-            formation + right * doorwayHeight * .34f - direction * doorwayHeight * .43f, WatchFireObstacleCenter(), doorwayHeight * 1.3f);
+        Vector3 firstMark = WeddingStagePoint(-4.88f, 1.65f, doorwayHeight);
+        Vector3 secondMark = WeddingStagePoint(-4.08f, 1.85f, doorwayHeight);
+        // One officer clears the woman and passes north of the witnesses.
+        // The guard comes around their southern flank. They meet beyond the last row.
+        var firstPath = new List<Vector3> {
+            first.transform.position,
+            first.transform.position + (doorwayOut * .62f + doorwayRight * .06f) * doorwayHeight,
+            WeddingStagePoint(-3.72f, 3.52f, doorwayHeight),
+            WeddingStagePoint(-4.62f, 2.79f, doorwayHeight), firstMark
+        };
+        var secondPath = new List<Vector3> {
+            second.transform.position, WeddingStagePoint(-4.52f, -3.36f, doorwayHeight),
+            WeddingStagePoint(-4.79f, -2.32f, doorwayHeight),
+            WeddingStagePoint(-4.34f, -.18f, doorwayHeight), secondMark
+        };
         SetWeddingDramaBeat("watch-police-regroup");
-        float departureStarted = Time.time;
-        // The released woman stays outside the hut. The officers walk back to
-        // the open courtyard; none of the actors are teleported to the ending.
-        yield return WalkWatchPaths(first, firstPath, second, secondPath, crowd, .60f);
-        Vector3 cameraPosition = cameraGround;
-        if (TryGetIncidentSurfaceY(cameraPosition, out float floor)) cameraPosition.y = floor;
-        cameraPosition += Vector3.up * doorwayHeight * 0.94f;
-        // Frame the nearer boots at the start as well as both backs down the lane.
-        Vector3 focus = Vector3.Lerp((first.transform.position + second.transform.position) * .5f, exit, .27f);
-        if (TryGetIncidentSurfaceY(focus, out float laneFloor)) focus.y = laneFloor;
-        SetDoorwayCamera(cameraPosition, focus + Vector3.up * (.43f * doorwayHeight), 53f);
         if (dialogueUI != null) dialogueUI.HideInstant();
+        Vector3 focus = WeddingStagePoint(-5.02f, 1.17f, doorwayHeight);
+        if (TryGetIncidentSurfaceY(focus, out float laneFloor)) focus.y = laneFloor;
+        yield return CutWeddingWitness(WatchFinalCameraGround(), focus + Vector3.up * (.61f * doorwayHeight), 68f);
+        float departureStarted = Time.time;
+        yield return WalkWatchPaths(first, firstPath, second, secondPath, crowd, .64f);
+
+        // Follow the lane around the house in single file. Both final marks are
+        // behind its far wall from the witnesses, even when the viewer turns.
+        var leaveFirst = WatchLaneBehindHut(firstMark);
+        var leaveSecond = new List<Vector3> { secondMark };
+        leaveSecond.AddRange(leaveFirst);
         SetWeddingDramaBeat("watch-police-departure");
-        var leaveFirst = new List<Vector3> { first.transform.position, exit - right * doorwayHeight * .34f };
-        var leaveSecond = new List<Vector3> { second.transform.position, exit + right * doorwayHeight * .34f - direction * doorwayHeight * .43f };
-        yield return WalkWatchPaths(first, leaveFirst, second, leaveSecond, crowd, .52f);
+        yield return WalkWatchPaths(first, leaveFirst, second, leaveSecond, crowd, .68f, GetFlatDistance(firstMark, secondMark));
+        first.gameObject.SetActive(false);
+        second.gameObject.SetActive(false);
         SetWeddingDramaBeat("watch-departure-tableau");
         float holdUntil = Mathf.Max(Time.time + .5f, departureStarted + minimumPoliceExitSeconds);
         yield return PlayWeddingClosingNarration();
         while (Time.time < holdUntil) yield return null;
     }
 
-    IEnumerator WalkWatchPaths(Chapter1IncidentRig first, List<Vector3> firstPath,
-        Chapter1IncidentRig second, List<Vector3> secondPath, List<Chapter1IncidentRig> crowd, float speedInHeights)
+    List<Vector3> WatchLaneBehindHut(Vector3 start)
     {
-        float a = WatchPathLength(firstPath), b = WatchPathLength(secondPath);
+        float h = doorwayHeight;
+        var wall = departureHut ? departureHut.GetComponent<Renderer>() : null;
+        Bounds bounds = wall ? wall.bounds : new Bounds(WeddingStagePoint(-7.42f, -1.32f, h),
+            new Vector3(2.86f, 2.74f, 3.63f) * h);
+        float east = bounds.max.x + .48f * h;
+        float south = bounds.min.z - .55f * h;
+        Vector3 Mark(float x, float z) => new Vector3(x, start.y, z);
+        return new List<Vector3> {
+            start, Mark(east, bounds.max.z + .18f * h),
+            Mark(east, bounds.min.z + .44f * h),
+            Mark(bounds.max.x + .21f * h, south + .18f * h),
+            Mark(bounds.max.x - .32f * h, south),
+            Mark(bounds.min.x + .29f * h, south),
+            Mark(bounds.min.x - .43f * h, south + .41f * h),
+            Mark(bounds.min.x - .48f * h, bounds.center.z - .69f * h)
+        };
+    }
+
+    IEnumerator WalkWatchPaths(Chapter1IncidentRig first, List<Vector3> firstPath,
+        Chapter1IncidentRig second, List<Vector3> secondPath, List<Chapter1IncidentRig> crowd, float speedInHeights, float trailingGap = 0f)
+    {
+        float a = WatchPathLength(firstPath), b = WatchPathLength(secondPath) - trailingGap;
         // Finish the turn before travelling so the first steps do not slide
         // sideways while the officers are still facing the courtyard.
         Quaternion firstFrom = first.transform.rotation, secondFrom = second.transform.rotation;
