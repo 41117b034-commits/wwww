@@ -172,8 +172,10 @@ public sealed partial class Chapter2Exploration
 
     void RefreshKeyboard()
     {
-        keyboardHint = !zhuyin.Composing ? "點選注音和聲調，再點選候選字。"
-            : zhuyin.Display + (zhuyin.Candidates.Count == 0 ? "　請繼續拼音或退格。" : "　點選候選字。");
+        if (zhuyin.Composing)
+            keyboardHint = zhuyin.Display + (zhuyin.Candidates.Count == 0 ? "　請繼續拼音或退格。" : "　點選候選字。");
+        else
+            keyboardHint = layoutVR ? "用任一手的雷射對準按鍵，扣放扳機輸入注音、聲調，再選字。" : "點選注音和聲調，再點選候選字。";
         int first = candidatePage * CandidatesPerPage;
         previousPage.interactable = first > 0;
         nextPage.interactable = first + CandidatesPerPage < zhuyin.Candidates.Count;
