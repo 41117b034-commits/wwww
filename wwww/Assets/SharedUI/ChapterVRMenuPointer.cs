@@ -40,7 +40,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     EventSystem events;
     TrackedDeviceGraphicRaycaster caster;
     Material lineMaterial;
-    Hand pressOwner;
+    readonly HashSet<Selectable> typingKeys = new HashSet<Selectable>();
+    Selectable lastClicked;
     int lastClickFrame = -1;
     static int rightUIFrame = -1, trackedFrame = -1;
     public static bool OwnsRightTrigger => rightUIFrame == Time.frameCount;
@@ -55,6 +56,19 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     }
 
     public void UnregisterContextButton(Selectable button) => contextualButtons.Remove(button);
+
+    // Two hands may hold different phonetic keys. Menu actions still take one press at a time.
+    public void RegisterTypingKey(Selectable key)
+    {
+        if (key) typingKeys.Add(key);
+    }
+
+    bool CanPress(Selectable target, Hand other)
+    {
+        bool typing = typingKeys.Contains(target);
+        if (other.pressed && (!typing || other.pressed == target || !typingKeys.Contains(other.pressed))) return false;
+        return lastClickFrame != Time.frameCount || (typing && lastClicked != target && typingKeys.Contains(lastClicked));
+    }
 
     public static ChapterVRMenuPointer For(Canvas canvas)
     {
@@ -180,11 +194,10 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         SetHover(hand, other, target);
         bool down = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) ? click :
             device.TryGetFeatureValue(CommonUsages.trigger, out float value) && value >= (hand.down ? .45f : .7f);
-        if (down && (target || modal || pressOwner == hand) && hand == right) rightUIFrame = Time.frameCount;
+        if (down && (target || modal || hand.pressed) && hand == right) rightUIFrame = Time.frameCount;
         if (hand.pressed && !Available(hand.pressed)) Release(hand, false);
-        if (down && !hand.down && hand.armed && target && pressOwner == null && lastClickFrame != Time.frameCount)
+        if (down && !hand.down && hand.armed && target && CanPress(target, other))
         {
-            pressOwner = hand;
             hand.pressed = target;
             var data = hand.pointer;
             data.pressPosition = data.position;
@@ -194,7 +207,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             data.eligibleForClick = true;
             ExecuteEvents.Execute(target.gameObject, data, ExecuteEvents.pointerDownHandler);
         }
-        if (!down && hand.down && pressOwner == hand) Release(hand, hand.pressed && hand.pressed == target);
+        if (!down && hand.down && hand.pressed) Release(hand, hand.pressed == target);
         hand.down = down;
         hand.armed = !down;
         Draw(hand, origin, end, show || target, Available(target));
@@ -215,13 +228,13 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     {
         var item = hand.pressed;
         hand.pressed = null;
-        if (pressOwner == hand) pressOwner = null;
         if (item)
         {
             ExecuteEvents.Execute(item.gameObject, hand.pointer, ExecuteEvents.pointerUpHandler);
             if (click && Available(item))
             {
                 lastClickFrame = Time.frameCount;
+                lastClicked = item;
                 ExecuteEvents.Execute(item.gameObject, hand.pointer, ExecuteEvents.pointerClickHandler);
             }
         }
@@ -289,7 +302,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     {
         if (hand.pointer != null)
         {
-            if (pressOwner == hand) Release(hand, false);
+            if (hand.pressed) Release(hand, false);
             SetHover(hand, other, null);
         }
         hand.armed = hand.down = false;

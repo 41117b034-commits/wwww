@@ -17149,7 +17149,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   chapter: {fileID: 206475605}
   interactionRadius: 3
-  useDictationInVR: 1
   allowSkipExploration: 1
 --- !u!114 &206475611
 MonoBehaviour:

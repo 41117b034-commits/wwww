@@ -7,11 +7,10 @@ using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UI;
 
 // Three-minute free roam. Every daytime character can be approached.
-public sealed class Chapter2Exploration : MonoBehaviour
+public sealed partial class Chapter2Exploration : MonoBehaviour
 {
     public Chapter2Controller chapter;
     public float interactionRadius = 3f;
-    public bool useDictationInVR = true;
     [Header("跳過自由探索")]
     public bool allowSkipExploration = true;
     bool skipRequested;
@@ -34,9 +33,8 @@ public sealed class Chapter2Exploration : MonoBehaviour
     GameObject panel;
     Button send, close;
     Text title, transcript, status, timer, skipLabel, closeLabel, sendLabel;
-    readonly Chapter2Dictation dictation = new Chapter2Dictation();
     ScrollRect scroll;
-    InputField input;
+    Chapter2QuestionInput input;
     float deadline, answerVisibleUntil;
     int conversationVersion;
     string pendingQuestion;
@@ -63,6 +61,10 @@ public sealed class Chapter2Exploration : MonoBehaviour
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
         title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.965f, .98f), TextAnchor.MiddleLeft);
         title.color = new Color(.91f, .79f, .51f);
+        chatTime = Label(panel.transform, "", 21, Vector2.zero, Vector2.one, TextAnchor.MiddleCenter);
+        keyboardToggle = Button(panel.transform, "Toggle Zhuyin keyboard", Vector2.zero, Vector2.one, out toggleLabel);
+        toggleLabel.fontSize = 23;
+        keyboardToggle.onClick.AddListener(() => SetKeyboardVisible(!keyboardOpen));
         close = Button(panel.transform, "Leave conversation", new Vector2(.035f, .025f), new Vector2(.48f, .16f), out closeLabel);
         closeLabel.text = "離開"; closeLabel.fontSize = 23; close.onClick.AddListener(CloseChat);
         var viewport = Box(panel.transform, "Conversation history", new Vector2(.035f, .43f), new Vector2(.965f, .85f), new Color(.01f, .02f, .016f, .55f));
@@ -76,14 +78,15 @@ public sealed class Chapter2Exploration : MonoBehaviour
         content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         scroll.content = content;
         var field = Box(panel.transform, "Question input", new Vector2(.035f, .275f), new Vector2(.965f, .41f), new Color(.12f, .16f, .14f, 1));
-        input = field.gameObject.AddComponent<InputField>(); input.targetGraphic = field.GetComponent<Image>();
+        input = field.gameObject.AddComponent<Chapter2QuestionInput>(); input.targetGraphic = field.GetComponent<Image>();
         var value = Label(field, "", 26, new Vector2(.025f, .04f), new Vector2(.975f, .96f), TextAnchor.MiddleLeft);
         var placeholder = Label(field, "你想問什麼？", 25, new Vector2(.025f, .04f), new Vector2(.975f, .96f), TextAnchor.MiddleLeft);
         placeholder.color = new Color(.72f, .76f, .7f, .8f);
         input.textComponent = value; input.placeholder = placeholder; input.characterLimit = 240; input.lineType = InputField.LineType.MultiLineSubmit;
+        input.Clicked = () => { if (chapter.player.IsVR && CanEditDraft && !keyboardOpen) SetKeyboardVisible(true); };
         input.onSubmit.AddListener(SubmitFromInput);
         send = Button(panel.transform, "Send question", new Vector2(.52f, .025f), new Vector2(.965f, .16f), out sendLabel);
-        sendLabel.text = "送出"; send.onClick.AddListener(() => SubmitFromInput(DraftQuestion()));
+        sendLabel.text = "送出"; send.onClick.AddListener(() => SubmitFromInput(input.text));
         status = Label(panel.transform, "", 21, new Vector2(.035f, .163f), new Vector2(.965f, .273f), TextAnchor.MiddleLeft);
         status.resizeTextForBestFit=true; status.resizeTextMinSize=17; status.resizeTextMaxSize=23;
         panel.SetActive(false); ShowExplorationControls(false);
@@ -134,20 +137,15 @@ public sealed class Chapter2Exploration : MonoBehaviour
             if (player.Buttons.XPressed || keyboard?.escapeKey.wasPressedThisFrame == true) { CloseChat(); return; }
             if (!current.isActiveAndEnabled || Distance(current) > interactionRadius + .05f) { CloseChat(); return; }
             current.GetComponent<Chapter2Actor>().speaking = !WaitingForReply && LastReply != null && Time.unscaledTime < answerVisibleUntil;
-            input.interactable = send.interactable = remaining > 0 && !WaitingForReply;
-            if (remaining <= 0) dictation.Stop();
-            if (useDictationInVR && player.Buttons.BPressed && send.interactable)
-            {
-                if (dictation.Listening)
-                {
-                    AppendDictation(dictation.Partial);
-                    dictation.Pause();
-                }
-                else StartDictation();
-            }
-            if (player.RightPrimaryPressed && send.interactable) SubmitFromInput(DraftQuestion());
+            if (layoutVR != player.IsVR) SetKeyboardVisible(player.IsVR || zhuyin.Composing);
+            chatTime.text = timer.text;
+            input.interactable = remaining > 0 && !WaitingForReply;
+            send.interactable = input.interactable && !zhuyin.Composing && !string.IsNullOrWhiteSpace(input.text);
+            if (keyboardKeys) keyboardKeys.interactable = input.interactable;
+            if (player.RightPrimaryPressed && send.interactable) SubmitFromInput(input.text);
             status.text = remaining <= 0 ? "探索時間已結束，等回應後出發。" :
-                WaitingForReply ? "對方正在回應……" : player.IsVR && useDictationInVR ? dictation.Hint : "輸入問題後選擇「送出」。";
+                WaitingForReply ? "對方正在回應……" : keyboardOpen ? keyboardHint :
+                zhuyin.Composing ? "點「注音鍵盤」繼續選字。" : "輸入問題後選擇「送出」。";
             return;
         }
         Nearest = null; float best = interactionRadius;
@@ -222,15 +220,16 @@ public sealed class Chapter2Exploration : MonoBehaviour
     {
         // IME may clear its composition on the same Enter that confirms a character.
         // Use the field's submit event, not end-edit: clicking away must not send.
-        if (imeComposing || !string.IsNullOrEmpty(Input.compositionString) ||
+        if (zhuyin.Composing || imeComposing || !string.IsNullOrEmpty(Input.compositionString) ||
             Time.frameCount <= lastCompositionFrame + 1 || !SubmitQuestion(question))
             StartCoroutine(RefocusQuestionInput());
     }
     IEnumerator RefocusQuestionInput()
     {
         // InputField deactivates after invoking onSubmit; reactivate on the next frame.
+        int version = conversationVersion;
         yield return null;
-        if (Active && current && RemainingSeconds > 0 && !WaitingForReply)
+        if (version == conversationVersion && CanEditDraft && !chapter.player.IsVR && !keyboardOpen)
         { input.interactable = true; input.ActivateInputField(); }
     }
     public bool TryOpen(Chapter2AmbientNPC npc)
@@ -246,43 +245,23 @@ public sealed class Chapter2Exploration : MonoBehaviour
             ? actor.Rig.Head.position.y - npc.transform.position.y + .07f
             : (actor.isChild ? 1.38f : 2.06f);
         chapter.player.BeginConversationView(npc.transform, eyeHeight);
-        title.text = DisplayName(npc); input.text = ""; LastError = null; LastReply = null; pendingQuestion = null;
+        title.text = DisplayName(npc); input.ClearDraft(); LastError = null; LastReply = null; pendingQuestion = null;
         chapter.ui.hint.text = "";
         panel.SetActive(true); HideGreetings(); RefreshTranscript();
-        bool vr = chapter.player.IsVR;
-        var rect = (RectTransform)panel.transform;
-        rect.anchorMin = vr ? new Vector2(.17f,.22f) : new Vector2(.10f,.025f);
-        rect.anchorMax = vr ? new Vector2(.83f,.76f) : new Vector2(.90f,.46f);
-        closeLabel.text = vr ? "左手 X　離開" : "離開";
-        sendLabel.text = vr ? "右手 A　送出" : "送出";
-        input.interactable = true; input.ActivateInputField();
-        if (vr && useDictationInVR) StartDictation();
+        timer.transform.parent.gameObject.SetActive(false);
+        SetKeyboardVisible(chapter.player.IsVR);
+        input.interactable = true;
+        send.interactable = false;
+        if (!chapter.player.IsVR) input.ActivateInputField();
         return true;
     }
-    void StartDictation()
-    {
-        int version = conversationVersion;
-        dictation.Start(words =>
-        {
-            if (version == conversationVersion) AppendDictation(words);
-        });
-    }
-    void AppendDictation(string words)
-    {
-        if (!Active || !current || WaitingForReply || string.IsNullOrWhiteSpace(words)) return;
-        string draft = input.text + words;
-        input.text = draft.Substring(0, Mathf.Min(input.characterLimit, draft.Length));
-        input.caretPosition = input.text.Length;
-    }
-    string DraftQuestion() => (input.text + dictation.Partial).Trim();
     public bool SubmitQuestion(string question)
     {
         question = question?.Trim();
-        if (!Active || !current || RemainingSeconds <= 0 || WaitingForReply || string.IsNullOrWhiteSpace(question)) return false;
+        if (!CanEditDraft || zhuyin.Composing || string.IsNullOrWhiteSpace(question)) return false;
         if (question.Length > 240) question = question.Substring(0, 240);
-        bool resumeVoice = dictation.Listening;
-        dictation.Stop();
-        LastError = null; pendingQuestion = question; input.text = ""; RefreshTranscript();
+        if (keyboardOpen) SetKeyboardVisible(false);
+        LastError = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
         var speaker = current; int version = conversationVersion;
         client.StartCoroutine(client.Ask(speaker, histories[speaker], question, (answer, error) =>
         {
@@ -290,7 +269,6 @@ public sealed class Chapter2Exploration : MonoBehaviour
             pendingQuestion = null; LastReply = answer; LastError = error;
             answerVisibleUntil = Time.unscaledTime + Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
             RefreshTranscript();
-            if (resumeVoice && chapter.player.IsVR && RemainingSeconds > 0) StartDictation();
             StartCoroutine(RefocusQuestionInput());
         }));
         return true;
@@ -308,13 +286,16 @@ public sealed class Chapter2Exploration : MonoBehaviour
     }
     public void CloseChat()
     {
-        dictation.Stop();
+        zhuyin.Clear();
+        candidatePage = 0;
+        keyboardOpen = false;
         conversationVersion++;
         if (chapter && chapter.player) chapter.player.EndConversationView();
         if (current) { current.ConversationPartner = null; current.GetComponent<Chapter2Actor>().speaking = false; }
         current = null; pendingQuestion = null; answerVisibleUntil = 0;
         if (client && client.Busy) client.CancelRequest();
-        if (panel) panel.SetActive(false);
+        if (panel) { panel.SetActive(false); input.ClearDraft(); }
+        if (timer) timer.transform.parent.gameObject.SetActive(Active);
         if (Active && chapter)
         { chapter.player.canMove = true; chapter.player.canLook = true; chapter.ui.hint.text = ""; }
     }
