@@ -33,6 +33,12 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     Vector3 deathForward, deathStartHipLocal, deathTargetHipLocal;
     Vector3 previousPosition;
     float limpPhase, motionWeight, rightSupportBlend;
+    Transform stretcher;
+    float stretcherProgress;
+    Vector3[] carriedPositions;
+    Quaternion[] carriedRotations;
+    Vector3 carriedRootPosition;
+    Quaternion carriedRootRotation;
     int supportArm;
     bool prepared, poseApplied, deathCaptured, deathApplied;
 
@@ -101,6 +107,7 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     public void ResetPose()
     {
         RestoreLastPose();
+        stretcher = null;
         InjuryWeight = SupportWeight = CarryWeight = DeathWeight = 0f;
         deathCaptured = false;
         deathStartHipLocal = deathTargetHipLocal = Vector3.zero;
@@ -124,6 +131,12 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     void LateUpdate()
     {
         if (!Prepare()) return;
+        if (stretcher)
+        {
+            CapturePose();
+            ApplyStretcherPose();
+            return;
+        }
         if(CarryWeight>0&&supportPlayer)actor.Face(actor.transform.position+carryForward);
         Vector3 movement = Vector3.ProjectOnPlane(actor.transform.position - previousPosition, Vector3.up);
         previousPosition = actor.transform.position;
@@ -512,6 +525,72 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
         previousPosition = actor.transform.position;
         prepared = true;
         return true;
+    }
+
+    public void BeginStretcher(Transform cloth)
+    {
+        if (!Prepare() || !cloth) return;
+        stretcher = cloth;
+        stretcherProgress = 0;
+        carriedPositions = new Vector3[posedBones.Length];
+        carriedRotations = new Quaternion[posedBones.Length];
+        for (int i = 0; i < posedBones.Length; i++)
+        {
+            carriedPositions[i] = posedBones[i].localPosition;
+            carriedRotations[i] = posedBones[i].localRotation;
+        }
+        carriedRootPosition = bodyRoot.position;
+        carriedRootRotation = bodyRoot.rotation;
+    }
+
+    public void LowerOntoStretcher(float progress)
+    {
+        stretcherProgress = Mathf.Clamp01(progress);
+        CarryWeight = 1f - stretcherProgress;
+    }
+
+    void ApplyStretcherPose()
+    {
+        Vector3 up = stretcher.up, headward = stretcher.forward, across = -stretcher.right;
+        // The authoring cube's upper face is at local Y = 0.5, including its scale.
+        Vector3 surface = stretcher.TransformPoint(Vector3.up * .5f);
+        Vector3 torso = ((arms[0].position + arms[1].position) * .5f - rig.Hips.position).normalized;
+        Quaternion lay = Quaternion.LookRotation(up, headward)
+            * Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(rig.Forward, torso), torso));
+        bodyRoot.rotation = lay * bodyRoot.rotation;
+        float height = rig.Height;
+        // Allow room for the tunic behind the pelvis. Settle the upper back
+        // towards the linen with the head still following its own neck joint.
+        bodyRoot.position += surface + up * (height * .158f) - rig.Hips.position;
+        if (spine && spine != bodyRoot && !rig.Hips.IsChildOf(spine))
+            spine.rotation = Quaternion.AngleAxis(8.5f, stretcher.right) * spine.rotation;
+        for (int i = 0; i < 2; i++)
+        {
+            Vector3 side = across * (i == 0 ? -1 : 1);
+            float leg = Vector3.Distance(thighs[i].position, knees[i].position) + Vector3.Distance(knees[i].position, feet[i].position);
+            Vector3 ankle = thighs[i].position - headward * (leg * .99f) + side * (.015f * height);
+            ankle += up * (height * .048f - Vector3.Dot(ankle - surface, up));
+            Quaternion foot = feet[i].rotation;
+            Chapter1IncidentRig.Solve(thighs[i], knees[i], feet[i], ankle, up + side * .12f);
+            feet[i].rotation = foot;
+            Vector3 wrist = rig.Hips.position + side * (height * .135f) - headward * (height * .045f);
+            wrist += up * (height * .115f - Vector3.Dot(wrist - surface, up));
+            RelaxHand(i, wrist, side + up * .22f);
+        }
+        Vector3 midpoint = (rig.Head.position + (feet[0].position + feet[1].position) * .5f) * .5f;
+        // The head joint is at the base of the skull. Leave room for the crown
+        // beyond it while keeping both heels over the foot end of the cloth.
+        bodyRoot.position += headward * (Vector3.Dot(surface - midpoint, headward) - height * .05f);
+        if (stretcherProgress < 1f)
+        {
+            for (int i = 1; i < posedBones.Length; i++)
+                posedBones[i].SetLocalPositionAndRotation(
+                    Vector3.Lerp(carriedPositions[i], posedBones[i].localPosition, stretcherProgress),
+                    Quaternion.Slerp(carriedRotations[i], posedBones[i].localRotation, stretcherProgress));
+            bodyRoot.SetPositionAndRotation(Vector3.Lerp(carriedRootPosition, bodyRoot.position, stretcherProgress),
+                Quaternion.Slerp(carriedRootRotation, bodyRoot.rotation, stretcherProgress));
+        }
+        RefreshFaceCut();
     }
 
     void CapturePose()

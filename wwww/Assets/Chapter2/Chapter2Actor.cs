@@ -3,6 +3,7 @@ using UnityEngine;
 [DefaultExecutionOrder(4200)]
 public sealed class Chapter2Actor : MonoBehaviour
 {
+    public static event System.Action<Chapter2Actor> RigReady;
     [Header("人物身分")]
     public string characterName;
     public string romanizedName;
@@ -68,6 +69,7 @@ public sealed class Chapter2Actor : MonoBehaviour
         previous = transform.position;
         seatOrigin = transform.position;
         skins = GetComponentsInChildren<SkinnedMeshRenderer>();
+        RigReady?.Invoke(this);
     }
     void Update()
     {
@@ -176,7 +178,9 @@ public sealed class Chapter2Actor : MonoBehaviour
         {
             skin.BakeMesh(fallMesh);
             fallMesh.GetVertices(fallVertices);
-            foreach (var vertex in fallVertices) low = Mathf.Min(low, skin.transform.TransformPoint(vertex).y);
+            var matrix = skin.transform.localToWorldMatrix;
+            foreach (var v in fallVertices)
+                low = Mathf.Min(low, matrix.m10*v.x + matrix.m11*v.y + matrix.m12*v.z + matrix.m13);
         }
         if (float.IsPositiveInfinity(low)) return;
         // Settle onto the floor in either direction. Up-only correction left

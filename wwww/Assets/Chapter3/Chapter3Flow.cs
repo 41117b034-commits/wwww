@@ -31,6 +31,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     void Awake()
     {
         activeFlow=this;
+        Chapter1IncidentRig.ShareCastGeometry(gameObject.scene);
         DialogueView=gameObject.AddComponent<Chapter3DialogueView>();DialogueView.Configure(this);ui.dialogueView=DialogueView;
         ui.voice=gameObject.AddComponent<Chapter3SeediqVoice>();ui.voice.Flow=this;
         if(village)village.flow=this;station.flow=this;combat.flow=this;

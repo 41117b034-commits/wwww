@@ -43,7 +43,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     static readonly Quaternion KnifePalmRotation = Quaternion.AngleAxis(18, Vector3.forward) * Quaternion.Euler(-65, 0, 0);
     static readonly Quaternion RiflePalmRotation = Quaternion.AngleAxis(68, Vector3.forward) * Quaternion.Euler(-75, 0, 0);
     static readonly Quaternion LeftPalmRotation = Quaternion.AngleAxis(-35, Vector3.forward) * Quaternion.Euler(-90, 0, 0);
-    const float RifleRange = 65f, KnifeRange = 2.2f;
+    const float RifleRange = 65f, KnifeRange = 3.4f, KnifeHalfAngle = 55f;
     float reloadEndsAt;
     bool queuedAttack, queuedReload;
     Pose? queuedKnifePose;
@@ -52,7 +52,18 @@ public sealed class Chapter3Weapons : MonoBehaviour
     Vector3 boltHome;
     bool initialized;
     void Awake() { Initialize(); }
-    void Initialize() { if (initialized) return; initialized = true; if (bolt) boltHome = bolt.localPosition; }
+    void Initialize()
+    {
+        if (initialized) return;
+        initialized = true;
+        if (bolt) boltHome = bolt.localPosition;
+        if (reloadClip && !reloadAudioSource)
+        {
+            reloadAudioSource = gameObject.AddComponent<AudioSource>();
+            reloadAudioSource.playOnAwake = false;
+            reloadAudioSource.spatialBlend = 0f;
+        }
+    }
     public void ResetEquipment()
     {
         Initialize(); StopReloadAudio(); StopAllCoroutines(); ClearInputBuffer(); Loaded = true; Reserve = 8; Reloading = false; Aiming = false; aimWeight = 0;
@@ -156,15 +167,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     }
     void PlayReloadAudio()
     {
-        if (!reloadClip) return;
-        if (!reloadAudioSource)
-        {
-            // Dedicated source: stopping a reload never stops gunshots or ambience.
-            reloadAudioSource = gameObject.AddComponent<AudioSource>();
-            reloadAudioSource.playOnAwake = false;
-            reloadAudioSource.loop = false;
-            reloadAudioSource.spatialBlend = 0f;
-        }
+        if (!reloadClip || !reloadAudioSource) return;
         if (audioSource) reloadAudioSource.outputAudioMixerGroup = audioSource.outputAudioMixerGroup;
         reloadAudioSource.clip = reloadClip;
         reloadAudioSource.volume = Mathf.Clamp01(reloadVolume);
@@ -251,7 +254,9 @@ public sealed class Chapter3Weapons : MonoBehaviour
     }
     IEnumerator Slash(Ray ray, bool tracked)
     {
-        yield return new WaitForSeconds(.22f);
+        // The tracked gesture has already reached its striking motion. Only the
+        // desktop button starts a wind-up animation that still has to play.
+        if (!tracked) yield return new WaitForSeconds(.22f);
         if (!combat.Fighting) yield break;
         var view = combat.player.view.transform;
         if (tracked)
@@ -266,7 +271,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             if (!enemy || enemy.Defeated) continue;
             Vector3 to = enemy.AimPoint - ray.origin; float d = to.magnitude;
-            if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+            if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
             if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3Enemy>() == enemy)
             { victim = enemy; nearest = d; }
         }
@@ -276,7 +281,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 var teacher = campus.SupportTeacher(i); if (!campus.IsLivingSupportTeacher(teacher)) continue;
                 Vector3 to = teacher.NeckPoint - Vector3.up * .22f - ray.origin; float d = to.magnitude;
-                if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+                if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
                 if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>() == teacher)
                 { teacherVictim = teacher; nearest = d; }
             }
@@ -285,7 +290,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             if (!companion) continue;
             Vector3 to = companion.AimPoint - ray.origin; float d = to.magnitude;
-            if (d > nearest || Vector3.Angle(ray.direction, to) > 42) continue;
+            if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
             if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3CompanionReaction>() == companion)
             { friend = companion; nearest = d; }
         }

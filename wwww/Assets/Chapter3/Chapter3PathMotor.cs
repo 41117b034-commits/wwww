@@ -12,6 +12,25 @@ public sealed class Chapter3PathMotor
     const int MaxSearchNodes=6000, NodesPerFrame=32, ShortcutChecksPerFrame=32;
     const float RetargetDistanceSquared=.64f;
     readonly List<Vector3> path=new List<Vector3>();
+    readonly List<Transform> overlappingPeople=new List<Transform>();
+    // Navigation runs on Unity's main thread. Reuse complete query results
+    // even when many people plan a route in response to the same signal.
+    static Collider[] overlaps=new Collider[24];
+    static RaycastHit[] sweeps=new RaycastHit[24];
+    static int Overlaps(Vector3 low,Vector3 high,float radius)
+    {
+        int count;
+        while((count=Physics.OverlapCapsuleNonAlloc(low,high,radius,overlaps,~0,QueryTriggerInteraction.Ignore))==overlaps.Length)
+            System.Array.Resize(ref overlaps,overlaps.Length*2);
+        return count;
+    }
+    static int Sweep(Vector3 low,Vector3 high,float radius,Vector3 delta)
+    {
+        int count;
+        while((count=Physics.CapsuleCastNonAlloc(low,high,radius,delta.normalized,sweeps,delta.magnitude,~0,QueryTriggerInteraction.Ignore))==sweeps.Length)
+            System.Array.Resize(ref sweeps,sweeps.Length*2);
+        return count;
+    }
     readonly List<Vector2Int> open=new List<Vector2Int>();
     readonly HashSet<Vector2Int> closed=new HashSet<Vector2Int>();
     readonly Dictionary<Vector2Int,float> cost=new Dictionary<Vector2Int,float>();
@@ -133,9 +152,11 @@ public sealed class Chapter3PathMotor
 
     bool SeparateCrowdOverlap(Chapter3SchoolCrowdActor actor,Vector3 start,Vector3 target,float speed,float groundedY,bool patrol)
     {
-        var people=new List<Transform>();
-        foreach(var c in Physics.OverlapCapsule(start+Vector3.up*Chapter3SchoolCrowdActor.MovementBottom,start+Vector3.up*Chapter3SchoolCrowdActor.MovementTop,Chapter3SchoolCrowdActor.MovementRadius,~0,QueryTriggerInteraction.Ignore))
+        var people=overlappingPeople;people.Clear();
+        int count=Overlaps(start+Vector3.up*Chapter3SchoolCrowdActor.MovementBottom,start+Vector3.up*Chapter3SchoolCrowdActor.MovementTop,Chapter3SchoolCrowdActor.MovementRadius);
+        for(int i=0;i<count;i++)
         {
+            var c=overlaps[i];
             if(c.transform.IsChildOf(actor.transform))continue;
             var crowd=c.GetComponentInParent<Chapter3SchoolCrowdActor>();var leader=c.GetComponentInParent<Chapter2Actor>();
             Transform person=crowd?crowd.transform:leader?leader.transform:c is CharacterController?c.transform:null;
@@ -187,8 +208,10 @@ public sealed class Chapter3PathMotor
     public static bool ClearWithdrawalCorner(Vector3 point,Chapter3SchoolCrowdActor walker)
     {
         point.y=0;
-        foreach(var collider in Physics.OverlapCapsule(point+Vector3.up*Chapter3SchoolCrowdActor.MovementBottom,point+Vector3.up*Chapter3SchoolCrowdActor.MovementTop,Chapter3SchoolCrowdActor.MovementRadius,~0,QueryTriggerInteraction.Ignore))
+        int count=Overlaps(point+Vector3.up*Chapter3SchoolCrowdActor.MovementBottom,point+Vector3.up*Chapter3SchoolCrowdActor.MovementTop,Chapter3SchoolCrowdActor.MovementRadius);
+        for(int i=0;i<count;i++)
         {
+            var collider=overlaps[i];
             var moving=collider.GetComponentInParent<Chapter3SchoolCrowdActor>();
             if(moving&&moving.FollowingWithdrawal&&!moving.IsFallen)continue;
             if(Blocks(collider,point,point,walker?walker.transform:null))return false;
@@ -239,11 +262,11 @@ public sealed class Chapter3PathMotor
         float radius=separating?Chapter3SchoolCrowdActor.MovementRadius:Radius;
         float bottom=separating?Chapter3SchoolCrowdActor.MovementBottom:.42f;
         float top=separating?Chapter3SchoolCrowdActor.MovementTop:1.25f;
-        foreach(var c in Physics.OverlapCapsule(to+Vector3.up*bottom,to+Vector3.up*top,radius,~0,QueryTriggerInteraction.Ignore))
-            if(Blocks(c,from,to,separating))return false;
+        int count=Overlaps(to+Vector3.up*bottom,to+Vector3.up*top,radius);
+        for(int i=0;i<count;i++)if(Blocks(overlaps[i],from,to,separating))return false;
         if(delta.sqrMagnitude<.000001f)return true;
-        foreach(var h in Physics.CapsuleCastAll(from+Vector3.up*bottom,from+Vector3.up*top,radius,delta.normalized,delta.magnitude,~0,QueryTriggerInteraction.Ignore))
-            if(Blocks(h.collider,from,to,separating))return false;
+        count=Sweep(from+Vector3.up*bottom,from+Vector3.up*top,radius,delta);
+        for(int i=0;i<count;i++)if(Blocks(sweeps[i].collider,from,to,separating))return false;
         return true;
     }
 

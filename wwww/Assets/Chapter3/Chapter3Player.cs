@@ -99,12 +99,54 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     void OnDisable()
     {
+        StopWorkHaptics();
         Application.onBeforeRender -= ApplyHeadPose;
         if (eyeSubsystem != null) eyeSubsystem.trackingOriginUpdated -= RecenterEyes;
         eyeSubsystem = null;
         eyeOrigin = TrackingOriginModeFlags.Unknown;
         if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
     }
+    float nextWorkPulse;
+    bool workHapticsActive;
+    void LateUpdate()
+    {
+        float strength = 0;
+        var battle = school ? school.Battle : null;
+        if (battle && IsVR && ControlsFocused && Time.timeScale > 0)
+        {
+            var rescue = battle.Rescue;
+            if (rescue && rescue.isActiveAndEnabled && rescue.Pose &&
+                (rescue.Supporting || rescue.CurrentStage == Chapter3Rescue.Stage.Handoff))
+                strength = .18f * rescue.Pose.CarryWeight;
+            else if (battle.isActiveAndEnabled && battle.Fighting && battle.Selected == Chapter3SchoolBattle.Mission.Bawan)
+            {
+                if (battle.Step == 0 && battle.WorkProgress > 0) strength = .22f;
+                if (battle.GateWorking && battle.GateWorkProgress < 1) strength = .30f;
+            }
+        }
+        if (strength <= .01f) { StopWorkHaptics(); return; }
+        if (workHapticsActive && Time.unscaledTime < nextWorkPulse) return;
+        // Short overlapping impulses keep resistance continuous and let tracking
+        // or focus loss expire an impulse even if the runtime stops delivering frames.
+        workHapticsActive = true;
+        nextWorkPulse = Time.unscaledTime + .12f;
+        PulseHand(XRNode.LeftHand, strength);
+        PulseHand(XRNode.RightHand, strength);
+    }
+    static void PulseHand(XRNode node, float strength)
+    {
+        var hand = InputDevices.GetDeviceAtXRNode(node);
+        if (hand.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse && caps.numChannels > 0)
+            hand.SendHapticImpulse(0, strength, .22f);
+    }
+    void StopWorkHaptics()
+    {
+        if (!workHapticsActive) return;
+        workHapticsActive = false;
+        InputDevices.GetDeviceAtXRNode(XRNode.LeftHand).StopHaptics();
+        InputDevices.GetDeviceAtXRNode(XRNode.RightHand).StopHaptics();
+    }
+    void OnApplicationFocus(bool focused) { if (!focused) StopWorkHaptics(); }
     void RefreshHead()
     {
         head = InputDevices.GetDeviceAtXRNode(XRNode.Head);

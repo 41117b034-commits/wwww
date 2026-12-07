@@ -25,6 +25,7 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
     readonly Dictionary<Renderer,bool> hidden=new Dictionary<Renderer,bool>();
     readonly Dictionary<Collider,bool> hiddenBodies=new Dictionary<Collider,bool>();
     AudioSource schoolForest;
+    Chapter3SchoolAmbient schoolCrowd;
     float forestVolume, began, lineUntil;
     bool prepared,heardLine,revealLine,gathering,openingReply;
     bool rearArrivalChosen;
@@ -52,6 +53,8 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
         environment.SetVisible(true);
         flow.schoolRegion.SetActive(true);
         flow.school.PrepareApproach();
+        schoolCrowd=flow.school.Battle.CampusAmbient;
+        if(schoolCrowd)schoolCrowd.SetDistantPreview(true);
         foreach(var actor in new[]{flow.school.bawan,flow.school.pihu})
         {
             foreach(var r in actor.GetComponentsInChildren<Renderer>(true)){hidden[r]=r.enabled;r.enabled=false;}
@@ -109,6 +112,10 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
     {
         if(!Active)return;
         var player=flow.player;
+        // The sports field is behind the wooded bend. Wake its people before
+        // the entrance becomes visible, after the station and hill encounter.
+        if(schoolCrowd && !schoolCrowd.gameObject.activeSelf && player.InteractionPosition.z>=-59f)
+            schoolCrowd.SetDistantPreview(false);
         flow.school.ApplyApproachLighting(player.transform.position.z);
         if(lineUntil>0&&Time.time>=lineUntil&&!flow.ui.VoiceBusy)
         {
@@ -116,10 +123,11 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
             if(!heardLine&&!openingReply)
             {openingReply=true;Say(RearActor,"我跟在後面，你們留意前方。",3.5f);}
         }
-        float gap=Flat(player.transform.position,LeadActor.transform.position);
-        float rearGap=Flat(RearActor.transform.position,LeadActor.transform.position);
-        Waiting=!gathering&&((gap>(Waiting?4.8f:6.2f)&&player.transform.position.z<LeadActor.transform.position.z-1)||rearGap>8);
         var points=WorldWaypoints;
+        bool atMeeting=CurrentWaypoint>=points.Length-2 && flow.school.PlayerNearTado;
+        float gap=Flat(player.InteractionPosition,LeadActor.transform.position);
+        float rearGap=Flat(RearActor.transform.position,LeadActor.transform.position);
+        Waiting=!gathering&&((!atMeeting&&gap>(Waiting?4.8f:6.2f)&&player.InteractionPosition.z<LeadActor.transform.position.z-1)||rearGap>8);
         Vector3 target=gathering?rally:points[CurrentWaypoint];
         if(!Waiting)
         {
@@ -194,7 +202,7 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
             Waiting?"同伴停下等你，走近後繼續":"跟上巴萬";
         if(revealLine&&lineUntil<=0&&!flow.ui.VoiceBusy&&atSchoolEntrance&&rearArrivalChosen&&Flat(RearActor.transform.position,rearArrival)<.25f&&
             Chapter3PathMotor.Clear(RearActor.transform.position,RearActor.transform.position)&&
-            player.transform.position.z>=points[points.Length-1].z-1&&environment.Walkable(player.transform.position))
+            (atMeeting || (player.InteractionPosition.z>=points[points.Length-1].z-1&&environment.Walkable(player.InteractionPosition))))
             flow.CompleteSchoolApproach();
     }
     void ShowTadoRoute()
@@ -294,6 +302,7 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
     }
     void RestoreSchool()
     {
+        if(schoolCrowd)schoolCrowd.SetDistantPreview(false);
         foreach(var pair in hidden)if(pair.Key)pair.Key.enabled=pair.Value;
         foreach(var pair in hiddenBodies)if(pair.Key)pair.Key.enabled=pair.Value;
         hidden.Clear();hiddenBodies.Clear();

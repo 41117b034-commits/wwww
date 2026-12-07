@@ -29,7 +29,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public int DefeatedCount {get;private set;}
     public bool Complete=>CurrentStage==Stage.Complete;
     readonly List<Chapter3Enemy> localEnemies=new List<Chapter3Enemy>();
-    readonly RaycastHit[] traceHits=new RaycastHit[32];
+    RaycastHit[] traceHits=new RaycastHit[32];
     Chapter3CompanionReaction[] localCompanions;
     public List<Chapter3Enemy> Enemies=>SchoolEncounter?SchoolEncounter.Enemies:localEnemies;
     public Chapter3CompanionReaction[] Companions=>SchoolEncounter?SchoolEncounter.Companions:localCompanions;
@@ -285,18 +285,12 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     }
     public bool Trace(Vector3 origin,Vector3 direction,float distance,out RaycastHit result)
     {
-        var hits=traceHits;
-        int count=Physics.RaycastNonAlloc(origin,direction,hits,distance,~0,QueryTriggerInteraction.Collide);
-        if(count==hits.Length)
-        {
-            hits=Physics.RaycastAll(origin,direction,distance,~0,QueryTriggerInteraction.Collide);
-            count=hits.Length;
-        }
+        int count=RayHits(origin,direction,distance,QueryTriggerInteraction.Collide);
         result=default;
         float nearest=float.PositiveInfinity;
         for(int i=0;i<count;i++)
         {
-            var hit=hits[i];
+            var hit=traceHits[i];
             if(hit.distance>=nearest)continue;
             if(hit.collider.transform.IsChildOf(player.transform)||hit.collider.transform.IsChildOf(weapons.transform))continue;
             var posed=hit.collider.GetComponent<Chapter3CompanionHitZone>();
@@ -310,13 +304,22 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     public bool ClearLine(Vector3 from,Vector3 to,Chapter3Enemy source)
     {
         Vector3 d=to-from;
-        foreach(var hit in Physics.RaycastAll(from,d.normalized,d.magnitude,~0,QueryTriggerInteraction.Ignore))
+        int count=RayHits(from,d.normalized,d.magnitude,QueryTriggerInteraction.Ignore);
+        for(int i=0;i<count;i++)
         {
+            var hit=traceHits[i];
             if(hit.collider.transform.IsChildOf(player.transform)||hit.collider.transform.IsChildOf(source.transform)||
                 (source.escortTarget&&hit.collider.transform.IsChildOf(source.escortTarget)))continue;
             return false;
         }
         return true;
+    }
+    int RayHits(Vector3 origin,Vector3 direction,float distance,QueryTriggerInteraction triggers)
+    {
+        int count;
+        while((count=Physics.RaycastNonAlloc(origin,direction,traceHits,distance,~0,triggers))==traceHits.Length)
+            System.Array.Resize(ref traceHits,traceHits.Length*2);
+        return count;
     }
     public Vector3 Constrain(Vector3 current,Vector3 desired)
     {

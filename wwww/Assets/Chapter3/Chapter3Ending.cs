@@ -60,9 +60,9 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         if(Result.pihuSurvived)
         {
             ui.objective.text="林間接應 · 比胡生還";
-            player.FocusOn(school.pihu.transform.position+Vector3.up*.8f);
-            yield return Say(school.tado,"比胡還活著。先讓他坐著休息，我會照看他。",4.8f);
-            yield return Say(school.pihu,"我還在……謝謝你沒有把我留在那裡。",4.8f);
+            player.FocusOn(school.pihu.Rig.Head.position);
+            yield return Say(school.tado,"我們這一隊四個人都到了。比胡受了傷，接下來需要照應。",4.8f);
+            yield return Say(school.pihu,"我還在……謝謝你沒有把我留在那裡。",4.8f,true,false);
             yield return Say(school.bawan,"人帶回來了。先讓比胡休息，等莫那過來。",3.8f);
         }
         else
@@ -302,7 +302,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
     IEnumerator Say(Chapter2Actor actor,string line,float duration,bool focus=true,bool facePlayer=true)
     {
         if(facePlayer)actor.Face(player.transform.position);actor.speaking=true;
-        if(focus)player.FocusOn(actor.transform.position+Vector3.up*1.2f);
+        if(focus)player.FocusOn(actor==school.pihu&&rescue.Delivered?actor.Rig.Head.position:actor.transform.position+Vector3.up*1.2f);
         ui.Say(actor.DisplayName,line);actor.GetComponent<Chapter2SpeechFace>()?.BeginLine(line,duration,null);
         yield return Chapter3Flow.WaitForLine(duration);actor.speaking=false;ui.Say("",null);
     }

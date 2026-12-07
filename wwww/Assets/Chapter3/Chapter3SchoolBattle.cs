@@ -106,7 +106,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     }
     public bool MeetTado()
     {
-        if(CurrentStage!=Stage.AwaitingTado||Flat(player.transform.position,school.tado.transform.position)>3)return false;
+        if(CurrentStage!=Stage.AwaitingTado||!school.PlayerNearTado)return false;
         CurrentStage=Stage.Observing;StartCoroutine(Briefing());return true;
     }
     IEnumerator Briefing()

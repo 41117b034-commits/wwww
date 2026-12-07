@@ -514,9 +514,12 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         return y>.77f?Blend(1,2,Mathf.InverseLerp(.77f,.86f,y)):Blend(0,1,Mathf.InverseLerp(.52f,.66f,y));
     }
     static BoneWeight Blend(int a,int b,float weight)=>new BoneWeight{boneIndex0=a,boneIndex1=b,weight0=1-weight,weight1=weight};
+    bool animationConfigured;
     public void SetAnimated(bool value)
     {
-        Initialize();animated=value;
+        Initialize();
+        if(animationConfigured && animated==value)return;
+        animationConfigured=true;animated=value;
         foreach(var part in parts){if(part.original)part.original.enabled=part.originalEnabled&&!value;if(part.posed)part.posed.enabled=part.originalEnabled&&value;}
         for(int i=0;i<nativeOriginals.Count;i++)if(nativeOriginals[i])nativeOriginals[i].enabled=nativeOriginalEnabled[i]&&!value;
         foreach(var skin in nativeSkins)if(skin)skin.enabled=value;
@@ -920,7 +923,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         if(fall>=.95f)
             foreach(var saved in capsules)if(saved.collider)
             {saved.collider.direction=0;saved.collider.center=new Vector3(body.center.x-height*.02f*fallSide,body.min.y+height*.17f,body.center.z);saved.collider.height=height;saved.collider.radius=height*.14f;}
-        if(fall>=1)finalFallPoseReady=true;
+        if(fall>=1&&groundCalibrated)finalFallPoseReady=true;
     }
     void GroundSyntheticPose()
     {
@@ -947,6 +950,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         bones[0].localPosition+=Vector3.up*(localFloor-lowest);
         CorrectRenderedGround(surface);
     }
+    static int lastGroundBakeFrame=-1;
     void CorrectRenderedGround(float surface)
     {
         int meshStamp=17;
@@ -955,6 +959,15 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         int pose=(walkWeight>.1f?1:0)+(waiting?2:0)+Mathf.RoundToInt(cowerWeight*4)*4+Mathf.RoundToInt(fall*4)*32;
         if(!groundCalibrated||meshStamp!=calibratedGroundMesh||pose!=calibratedGroundPose||Mathf.Abs(surface-calibratedGroundSurface)>.001f)
         {
+            // Everyone reacts to the same signal. The sampled feet already
+            // support each actor while fine skin measurements take turns.
+            if(lastGroundBakeFrame==Time.frameCount)
+            {
+                groundCalibrated=false;
+                bones[0].position+=Vector3.up*renderedGroundOffset;
+                return;
+            }
+            lastGroundBakeFrame=Time.frameCount;
             // Calibrate the rendered skin only when LOD, support plane or
             // posture changes. Keep the cheap shared samples for every frame.
             // Measure the real root/renderer response rather than relying
@@ -989,12 +1002,13 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
             var skin=part.posed;
             if(!skin||!skin.enabled||!skin.gameObject.activeInHierarchy||!skin.sharedMesh)continue;
             skin.BakeMesh(groundProbe,false);groundProbe.GetVertices(groundProbeVertices);
-            foreach(var vertex in groundProbeVertices)
-                minimum=Mathf.Min(minimum,skin.transform.TransformPoint(vertex).y);
+            var matrix=skin.transform.localToWorldMatrix;
+            foreach(var v in groundProbeVertices)
+                minimum=Mathf.Min(minimum,matrix.m10*v.x+matrix.m11*v.y+matrix.m12*v.z+matrix.m13);
         }
         return minimum;
     }
-    void OnDisable(){if(initialized)ResetPose();}
+    void OnDisable(){if(initialized && !(ambient && ambient.DistantPreview))ResetPose();}
     void OnDestroy()
     {
         for(int i=0;i<nativeOriginals.Count;i++)if(nativeOriginals[i])nativeOriginals[i].enabled=nativeOriginalEnabled[i];

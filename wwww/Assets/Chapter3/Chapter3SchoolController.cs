@@ -10,6 +10,7 @@ public sealed class Chapter3SchoolController : MonoBehaviour
     public Chapter3Presentation ui;
     public Chapter2Actor bawan, pihu, tado;
     public Light sun;
+    public Transform stretcherCloth;
     public Vector3 spawn = new Vector3(0,.06f,-18);
     public Transform[] landmarks;
     public Vector3[] breakthroughRoute, coverRoute, rescueRoute;
@@ -30,6 +31,8 @@ public sealed class Chapter3SchoolController : MonoBehaviour
     Chapter3SchoolCompanionPose tadoCoverPose;
     public Transform TadoCover {get;private set;}
     public bool ApproachPrepared=>approachPrepared;
+    // The meeting includes both sides of the gate rock and the approaching path.
+    public bool PlayerNearTado => tado && Flat(player.InteractionPosition,tado.transform.position) <= 7f;
 
     public void Begin()
     {
@@ -148,7 +151,7 @@ public sealed class Chapter3SchoolController : MonoBehaviour
         }
         Area=nearest<0?"校門前":landmarks[nearest].name;
         ui.objective.text="到校門旁與達多會合";
-        bool nearTado=Flat(position,tado.transform.position)<3;
+        bool nearTado=PlayerNearTado;
         ui.hint.text="沿黃色箭頭靠近達多，自動開始對話";
         if(nearTado&&!MetTado)
         {

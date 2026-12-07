@@ -47,7 +47,39 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     {
         public SkinnedMeshRenderer renderer;
         public Mesh original, posed;
+        public bool shared;
         public int left, right;
+    }
+    // Blend shape weights are per renderer. The vertex deltas can be shared
+    // by officers with the same source skin, bone slots and calibrated grip.
+    enum GripLimb : byte { Other, LeftHand, RightHand, LeftFoot, RightFoot }
+    sealed class GripShape
+    {
+        public Mesh source, posed;
+        public int leftShoe, rightShoe, leftGrip, rightGrip;
+        public Vector3 leftShift, rightShift;
+        public Quaternion leftPalm, rightPalm;
+        public float leftLength, rightLength;
+    }
+    sealed class CastGeometry
+    {
+        public readonly List<GripShape> grips = new List<GripShape>();
+        public readonly List<SoleCalibration> soles = new List<SoleCalibration>();
+        public readonly Dictionary<(Mesh,int,int,int,int),List<Vector3>[]> limbs = new Dictionary<(Mesh,int,int,int,int),List<Vector3>[]>();
+    }
+    static readonly Dictionary<int,CastGeometry> castGeometry = new Dictionary<int,CastGeometry>();
+    public static void ShareCastGeometry(UnityEngine.SceneManagement.Scene scene)
+    {
+        if (castGeometry.ContainsKey(scene.handle)) return;
+        if (castGeometry.Count == 0) UnityEngine.SceneManagement.SceneManager.sceneUnloaded += ReleaseCastGeometry;
+        castGeometry.Add(scene.handle,new CastGeometry());
+    }
+    static void ReleaseCastGeometry(UnityEngine.SceneManagement.Scene scene)
+    {
+        if (!castGeometry.TryGetValue(scene.handle, out var data)) return;
+        foreach (var shape in data.grips) if (shape.posed) Destroy(shape.posed);
+        castGeometry.Remove(scene.handle);
+        if (castGeometry.Count == 0) UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= ReleaseCastGeometry;
     }
     readonly List<GripMesh> gripMeshes = new List<GripMesh>();
     float phase, ankleClearance;
@@ -251,13 +283,17 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     public void Face(Vector3 direction)
     {
         direction = Vector3.ProjectOnPlane(direction, Vector3.up);
-        if (direction.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(direction, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(localForward, Vector3.up));
+        if (direction.sqrMagnitude <= .001f) return;
+        Quaternion facing = Quaternion.LookRotation(direction, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(localForward, Vector3.up));
+        if (!transform.rotation.Equals(facing)) transform.rotation = facing;
     }
     public void Ground(float groundY)
     {
         if (!ready) return;
         float localFootY = Mathf.Min(transform.TransformPoint(leftAnkle).y, transform.TransformPoint(rightAnkle).y) - transform.position.y;
-        var p = transform.position; p.y = groundY + ankleClearance - localFootY; transform.position = p;
+        var p = transform.position;
+        float height = groundY + ankleClearance - localFootY;
+        if (Mathf.Abs(p.y-height) > .00001f) {p.y=height;transform.position=p;}
     }
     public Vector3 OfferedWristPosition(Vector3 towardHelper)
     {
@@ -361,13 +397,13 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     }
     void CacheLimbGeometry(Vector3 forward, bool useBindFootHeading, float maxSoleTilt)
     {
-        foreach (var bone in new[] { leftHand, rightHand, leftFoot, rightFoot }) limbVertices[bone] = new List<Vector3>();
+        var limbs = new[] { leftHand, rightHand, leftFoot, rightFoot };
+        foreach (var bone in limbs) limbVertices[bone] = new List<Vector3>();
+        castGeometry.TryGetValue(gameObject.scene.handle,out var shared);
         foreach (var renderer in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
         {
             Mesh mesh = renderer.sharedMesh;
             if (mesh == null || !mesh.isReadable || mesh.GetBlendShapeIndex(Chapter2SpeechFace.Jaw) >= 0) continue;
-            Vector3[] vertices = mesh.vertices;
-            BoneWeight[] weights = mesh.boneWeights;
             Matrix4x4[] bindposes = mesh.bindposes;
             Transform[] rigBones = renderer.bones;
             Vector3 sourceForward = renderer.transform.InverseTransformDirection(forward);
@@ -380,26 +416,41 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 sourceUp = (bindposes[sourceHead].inverse.MultiplyPoint3x4(Vector3.zero) - bindposes[sourceHips].inverse.MultiplyPoint3x4(Vector3.zero)).normalized;
                 sourceForward = Vector3.Cross(span, sourceUp).normalized;
             }
-            var slots = new Dictionary<int, Transform>();
+            var slots = new Dictionary<int, int>();
             for (int i = 0; i < rigBones.Length && i < bindposes.Length; i++)
             {
                 Transform bone = rigBones[i];
                 if (bone == null || !limbVertices.ContainsKey(bone)) continue;
-                slots[i] = bone;
+                slots[i] = System.Array.IndexOf(limbs,bone);
                 Vector3 bindForward = bindposes[i].MultiplyVector(sourceForward).normalized;
                 Vector3 bindUp = bindposes[i].MultiplyVector(sourceUp).normalized;
                 meshBases[bone] = Quaternion.LookRotation(bindForward, bindUp);
             }
-            for (int i = 0; i < vertices.Length && i < weights.Length; i++)
+            var key = (mesh,System.Array.IndexOf(rigBones,leftHand),System.Array.IndexOf(rigBones,rightHand),
+                System.Array.IndexOf(rigBones,leftFoot),System.Array.IndexOf(rigBones,rightFoot));
+            int mapped = (key.Item2>=0?1:0)+(key.Item3>=0?1:0)+(key.Item4>=0?1:0)+(key.Item5>=0?1:0);
+            // Multiple slots can refer to the same limb on nonstandard skins.
+            // Parse those independently instead of identifying them by first slot.
+            bool reusable = shared != null && slots.Count == mapped;
+            List<Vector3>[] samples;
+            if (!reusable || !shared.limbs.TryGetValue(key,out samples))
             {
-                BoneWeight w = weights[i];
-                int slot = w.boneIndex0; float strength = w.weight0;
-                if (w.weight1 > strength) { slot = w.boneIndex1; strength = w.weight1; }
-                if (w.weight2 > strength) { slot = w.boneIndex2; strength = w.weight2; }
-                if (w.weight3 > strength) { slot = w.boneIndex3; strength = w.weight3; }
-                if (strength > 0.45f && slots.TryGetValue(slot, out Transform bone))
-                    limbVertices[bone].Add(bindposes[slot].MultiplyPoint3x4(vertices[i]));
+                samples = new[]{new List<Vector3>(),new List<Vector3>(),new List<Vector3>(),new List<Vector3>()};
+                Vector3[] vertices = mesh.vertices;
+                BoneWeight[] weights = mesh.boneWeights;
+                for (int i = 0; i < vertices.Length && i < weights.Length; i++)
+                {
+                    BoneWeight w = weights[i];
+                    int slot = w.boneIndex0; float strength = w.weight0;
+                    if (w.weight1 > strength) { slot = w.boneIndex1; strength = w.weight1; }
+                    if (w.weight2 > strength) { slot = w.boneIndex2; strength = w.weight2; }
+                    if (w.weight3 > strength) { slot = w.boneIndex3; strength = w.weight3; }
+                    if (strength > 0.45f && slots.TryGetValue(slot, out int limb))
+                        samples[limb].Add(bindposes[slot].MultiplyPoint3x4(vertices[i]));
+                }
+                if (reusable) shared.limbs.Add(key,samples);
             }
+            for (int i=0;i<limbs.Length;i++) limbVertices[limbs[i]].AddRange(samples[i]);
         }
         foreach (bool left in new[] { true, false })
         {
@@ -426,10 +477,29 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         else rightToeLocal = rightFoot.InverseTransformVector(forward * Height * 0.055f);
     }
+    // Identical imported shoes occur on multiple cast members and checkpoint
+    // respawns. Keep only mesh-space values, never scene actors or transforms.
+    sealed class SoleCalibration
+    {
+        public List<Vector3> vertices;
+        public Quaternion bind, level;
+        public float tilt;
+        public bool useHeading;
+        public bool Matches(List<Vector3> points, Quaternion basis, float limit, bool heading)
+        {
+            if (points.Count != vertices.Count || !basis.Equals(bind) || limit != tilt || heading != useHeading) return false;
+            for (int i = 0; i < points.Count; i++) if (!points[i].Equals(vertices[i])) return false;
+            return true;
+        }
+    }
     void CalibrateFootGeometry(Transform foot, bool useBindFootHeading, float maxSoleTilt)
     {
         var points = limbVertices[foot];
         if (points.Count < 30 || !meshBases.TryGetValue(foot, out Quaternion reference)) return;
+        castGeometry.TryGetValue(gameObject.scene.handle,out var data);
+        if (data != null) foreach (var previous in data.soles)
+            if (previous.Matches(points, reference, maxSoleTilt, useBindFootHeading))
+            { meshBases[foot] = previous.level; return; }
         // Bind axes describe the skeleton, not the generated shoe. In these
         // meshes the woman's toes point sideways and the left police shoe is
         // pitched down. Find the broad supporting sole, then its heel-to-toe
@@ -483,6 +553,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         Vector3 toeSide = useBindFootHeading && Mathf.Abs(Vector3.Dot(toe, heading)) > .25f ? heading : center;
         if (Vector3.Dot(toe, toeSide) < 0f) toe = -toe;
         meshBases[foot] = Quaternion.LookRotation(toe, soleUp);
+        if (data != null)
+            data.soles.Add(new SoleCalibration {vertices=points, bind=reference, level=meshBases[foot], tilt=maxSoleTilt, useHeading=useBindFootHeading});
     }
     void LevelMeshFoot(Transform foot, Vector3 forward)
     {
@@ -514,17 +586,50 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         {
             Mesh original = renderer.sharedMesh;
             if (original == null || !original.isReadable || original.GetBlendShapeIndex(Chapter2SpeechFace.Jaw) >= 0) continue;
+            var bindposes = original.bindposes;
+            var rigBones = renderer.bones;
+            int leftShoe=-1, rightShoe=-1, leftGrip=-1, rightGrip=-1;
+            float mean = (leftSole + rightSole) * .5f;
+            var roles = new GripLimb[Mathf.Min(rigBones.Length,bindposes.Length)];
+            var shoeOffsets = new Vector3[roles.Length];
+            bool duplicates=false;
+            for (int slot=0;slot<roles.Length;slot++)
+            {
+                var bone=rigBones[slot];
+                if (bone==leftHand) {duplicates|=leftGrip>=0;leftGrip=slot;roles[slot]=GripLimb.LeftHand;}
+                else if (bone==rightHand) {duplicates|=rightGrip>=0;rightGrip=slot;roles[slot]=GripLimb.RightHand;}
+                else if (bone==leftFoot || bone==rightFoot)
+                {
+                    bool left=bone==leftFoot;
+                    if (left) {duplicates|=leftShoe>=0;leftShoe=slot;roles[slot]=GripLimb.LeftFoot;}
+                    else {duplicates|=rightShoe>=0;rightShoe=slot;roles[slot]=GripLimb.RightFoot;}
+                    var shift = bone.InverseTransformVector(Vector3.up * ((left?leftSole:rightSole)-mean));
+                    shoeOffsets[slot]=bindposes[slot].inverse.MultiplyVector(shift);
+                }
+            }
+            Vector3 leftShift=leftShoe>=0?shoeOffsets[leftShoe]:Vector3.zero, rightShift=rightShoe>=0?shoeOffsets[rightShoe]:Vector3.zero;
+            castGeometry.TryGetValue(gameObject.scene.handle,out var data);
+            var shapes = duplicates ? null : data?.grips;
+            GripShape match = null;
+            if (shapes != null) foreach (var shape in shapes)
+                if (shape.source == original && shape.leftGrip == leftGrip && shape.rightGrip == rightGrip &&
+                    shape.leftShoe == leftShoe && shape.rightShoe == rightShoe && shape.leftShift == leftShift &&
+                    shape.rightShift == rightShift && shape.leftPalm == leftPalmBasis && shape.rightPalm == rightPalmBasis &&
+                    Mathf.Approximately(shape.leftLength, leftPalmLength) && Mathf.Approximately(shape.rightLength, rightPalmLength))
+                { match = shape; break; }
+            if (match != null)
+            {
+                BindGrip(renderer,original,match.posed,true);
+                continue;
+            }
             var vertices = original.vertices;
             var normals = original.normals;
             var weights = original.boneWeights;
-            var bindposes = original.bindposes;
-            var rigBones = renderer.bones;
             var leftDelta = new Vector3[vertices.Length];
             var rightDelta = new Vector3[vertices.Length];
             var leftNormals = new Vector3[vertices.Length];
             var rightNormals = new Vector3[vertices.Length];
             var soleDelta = new Vector3[vertices.Length];
-            float mean = (leftSole + rightSole) * 0.5f;
             for (int i = 0; i < vertices.Length && i < weights.Length; i++)
             {
                 BoneWeight w = weights[i];
@@ -532,16 +637,11 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 {
                     int slot = influence == 0 ? w.boneIndex0 : influence == 1 ? w.boneIndex1 : influence == 2 ? w.boneIndex2 : w.boneIndex3;
                     float weight = influence == 0 ? w.weight0 : influence == 1 ? w.weight1 : influence == 2 ? w.weight2 : w.weight3;
-                    if (weight <= 0f || slot >= rigBones.Length || slot >= bindposes.Length) continue;
-                    Transform bone = rigBones[slot];
-                    if (bone == leftFoot || bone == rightFoot)
-                    {
-                        float shift = (bone == leftFoot ? leftSole : rightSole) - mean;
-                        Vector3 localShift = bone.InverseTransformVector(Vector3.up * shift);
-                        soleDelta[i] += bindposes[slot].inverse.MultiplyVector(localShift) * weight;
-                    }
-                    if (bone != leftHand && bone != rightHand) continue;
-                    bool left = bone == leftHand;
+                    if (weight <= 0f || slot >= roles.Length) continue;
+                    GripLimb role=roles[slot];
+                    if (role==GripLimb.LeftFoot || role==GripLimb.RightFoot) soleDelta[i]+=shoeOffsets[slot]*weight;
+                    if (role!=GripLimb.LeftHand && role!=GripLimb.RightHand) continue;
+                    bool left=role==GripLimb.LeftHand;
                     Quaternion basis = left ? leftPalmBasis : rightPalmBasis;
                     Vector3 fingers = basis * Vector3.forward, normal = basis * Vector3.up;
                     Vector3 point = bindposes[slot].MultiplyPoint3x4(vertices[i]);
@@ -564,16 +664,22 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 }
             }
             var posed = Instantiate(original); posed.name = original.name + " incident grip";
-            int l = posed.blendShapeCount;
             posed.AddBlendShapeFrame("Incident left grip", 100f, leftDelta, leftNormals, null);
-            int r = posed.blendShapeCount;
             posed.AddBlendShapeFrame("Incident right grip", 100f, rightDelta, rightNormals, null);
-            int sole = posed.blendShapeCount;
             posed.AddBlendShapeFrame("Incident level soles", 100f, soleDelta, null, null);
-            renderer.sharedMesh = posed;
-            renderer.SetBlendShapeWeight(sole, 100f);
-            gripMeshes.Add(new GripMesh { renderer = renderer, original = original, posed = posed, left = l, right = r });
+            if (shapes != null) shapes.Add(new GripShape {source=original, posed=posed,
+                leftShoe=leftShoe, rightShoe=rightShoe, leftGrip=leftGrip, rightGrip=rightGrip,
+                leftShift=leftShift, rightShift=rightShift, leftPalm=leftPalmBasis, rightPalm=rightPalmBasis,
+                leftLength=leftPalmLength, rightLength=rightPalmLength});
+            BindGrip(renderer,original,posed,shapes!=null);
         }
+    }
+    void BindGrip(SkinnedMeshRenderer renderer, Mesh original, Mesh posed, bool shared)
+    {
+        int left = original.blendShapeCount;
+        renderer.sharedMesh = posed;
+        renderer.SetBlendShapeWeight(left+2,100f);
+        gripMeshes.Add(new GripMesh {renderer=renderer, original=original, posed=posed, left=left, right=left+1, shared=shared});
     }
     public void ClearInteractionPose()
     {
@@ -1213,7 +1319,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         foreach (var mesh in gripMeshes)
         {
             if (mesh.renderer != null && mesh.renderer.sharedMesh == mesh.posed) mesh.renderer.sharedMesh = mesh.original;
-            if (mesh.posed != null) Destroy(mesh.posed);
+            if (!mesh.shared && mesh.posed != null) Destroy(mesh.posed);
         }
     }
 }

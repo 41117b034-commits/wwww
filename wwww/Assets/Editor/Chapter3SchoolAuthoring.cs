@@ -428,7 +428,7 @@ public static class Chapter3SchoolAuthoring
         Crate(shelter,new Vector3(-2.8f,0,1.8f));Barrel(shelter,new Vector3(2.6f,0,1.9f));
         var stretcher=Group("待用擔架",shelter);stretcher.localPosition=new Vector3(0,.33f,1.3f);
         foreach(float x in new[]{-.38f,.38f})Beam("擔架木杆",stretcher,new Vector3(x,0,-1.4f),new Vector3(x,0,1.4f),.06f,wood);
-        Box("擔架棉布",stretcher,Vector3.zero,new Vector3(.7f,.05f,1.95f),linen);
+        school.stretcherCloth=Box("擔架棉布",stretcher,Vector3.zero,new Vector3(.7f,.05f,2.58f),linen);
         foreach(float x in new[]{-.37f,.37f})foreach(float z in new[]{-.82f,.82f})Box("擔架矮腳",stretcher,new Vector3(x,-.17f,z),new Vector3(.06f,.33f,.06f),dark);
         RoadSign(g,P(-19,-6),"校舍外廊 ←",25);RoadSign(g,P(20,-6),"倉房 →",-20);
         RoadSign(g,P(4,80),"山徑 →",0);RoadSign(g,P(7,101),"接應處 →",0);

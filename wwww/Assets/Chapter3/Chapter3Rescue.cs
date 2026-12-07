@@ -331,10 +331,23 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
             school.tado.Face(school.pihu.transform.position);
             player.FocusOn(school.tado.transform.position+Vector3.up*1.2f);
             yield return Say(school.tado,"到了，我接住他。你先喘口氣。",3.8f);
-            Vector3 seat;while(!TryPutDownPosition(out seat))yield return null;
-            yield return TransferCarry(seat,1,0,1.2f);
-            Pose.SetCarried(0,player.transform,carryForward);Delivered=true;
-            player.FocusOn(school.pihu.transform.position+Vector3.up*.9f);
+            Transform cloth=school.stretcherCloth;
+            var actor=school.pihu;
+            Vector3 start=actor.transform.position;
+            Vector3 destination=new Vector3(cloth.position.x,start.y,cloth.position.z);
+            Pose.BeginStretcher(cloth);
+            player.FocusOn(cloth.position);
+            const float loweringTime=2.2f;
+            for(float t=0;t<loweringTime;t+=Time.deltaTime)
+            {
+                float progress=Mathf.SmoothStep(0,1,t/loweringTime);
+                actor.transform.position=Vector3.Lerp(start,destination,progress);
+                Pose.LowerOntoStretcher(progress);
+                yield return null;
+            }
+            actor.transform.position=destination;
+            Pose.LowerOntoStretcher(1f);
+            Delivered=true;
             yield return Say(school.pihu,"謝謝……我還撐得住。",3.5f);
         }
         else
@@ -365,7 +378,8 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {if(!CombatActive)return;ui.Say(speaker,line);noticeUntil=Time.time+seconds;}
     IEnumerator Say(Chapter2Actor actor,string line,float duration)
     {
-        actor.Face(player.transform.position);actor.speaking=true;ui.Say(actor.DisplayName,line);
+        if(actor!=school.pihu||!Delivered)actor.Face(player.transform.position);
+        actor.speaking=true;ui.Say(actor.DisplayName,line);
         actor.GetComponent<Chapter2SpeechFace>()?.BeginLine(line,duration,null);
         yield return Chapter3Flow.WaitForLine(duration);actor.speaking=false;ui.Say("",null);
     }

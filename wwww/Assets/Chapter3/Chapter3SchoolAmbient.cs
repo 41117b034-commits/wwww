@@ -193,7 +193,15 @@ public sealed partial class Chapter3SchoolAmbient : MonoBehaviour
         foreach(var motor in motors)motor.Reset();
     }
     public void Suspend(){if(initialized)ResetCalm();}
-    void OnDisable(){Suspend();}
+    bool distantPreview;
+    internal bool DistantPreview=>distantPreview;
+    public void SetDistantPreview(bool hidden)
+    {
+        if(distantPreview==hidden)return;
+        distantPreview=hidden;
+        gameObject.SetActive(!hidden);
+    }
+    void OnDisable(){if(!distantPreview)Suspend();}
     void OnDestroy()
     {
         // Normally these are children of the unloading school. Also release
