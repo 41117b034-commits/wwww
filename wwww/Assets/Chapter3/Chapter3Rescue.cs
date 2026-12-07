@@ -180,7 +180,11 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
                 yield return null;
             }
             AmbushGuard.StagedCrouch=0;
-            while (ambushRevealing && !AmbushGuard.Defeated) yield return null;
+            // A player standing in the narrow rock exit must not block the story cue.
+            float exitDeadline = Time.time + 4.5f;
+            while (ambushRevealing && Time.time < exitDeadline) yield return null;
+            ambushRevealing = false;
+            AmbushRevealed = true;
             AmbushGuard.FireStagedShot();
         }
         AmbushShotFired=true;

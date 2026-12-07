@@ -5892,8 +5892,8 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 19d390e07cd5a854b9e67811227c5b45, type: 3}
-  m_PlayOnAwake: 1
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
   m_Volume: 0.05
   m_Pitch: 1
   Loop: 1
@@ -9055,7 +9055,7 @@ MonoBehaviour:
   weddingVocals: {fileID: 0}
   tensionAmbience: {fileID: 145637399}
   heartbeatAudio: {fileID: 0}
-  weddingMusicVolume: 0.005
+  weddingMusicVolume: 0.27
   weddingVocalsVolume: 0.22
   lockWeddingMusicVolumeUntilPolice: 1
   lockWeddingVocalsVolumeUntilPolice: 1
@@ -13873,12 +13873,12 @@ AudioSource:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1390977205}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
   m_Resource: {fileID: 8300000, guid: 7dd8e68e346da1343bd45d790d0245ae, type: 3}
-  m_PlayOnAwake: 1
+  m_PlayOnAwake: 0
   m_Volume: 0.48
   m_Pitch: 1
   Loop: 1
@@ -16444,9 +16444,9 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 7dd8e68e346da1343bd45d790d0245ae, type: 3}
+  m_Resource: {fileID: 8300000, guid: 6ba8aff4c2d445b2bab85c8d56f7f010, type: 3}
   m_PlayOnAwake: 1
-  m_Volume: 0.0005
+  m_Volume: 0.27
   m_Pitch: 1
   Loop: 1
   Mute: 0

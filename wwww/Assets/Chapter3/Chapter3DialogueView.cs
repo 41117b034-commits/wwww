@@ -11,6 +11,10 @@ public sealed class Chapter3DialogueView : MonoBehaviour
     Vector3 home,side,selectedSide;
     static readonly float[] CameraAngles={0f,30f,-30f,60f,-60f,90f,-90f,135f,-135f,180f};
     Quaternion homeLook,homeHeading;
+    readonly Collider[] overlaps = new Collider[32];
+    readonly RaycastHit[] castHits = new RaycastHit[32];
+    float nextCollisionCheck;
+    Vector3 lastFocus;
     bool framed;
     public bool Framing=>framed;
     public float ActualDistance {get;private set;}
@@ -36,6 +40,7 @@ public sealed class Chapter3DialogueView : MonoBehaviour
         if(side.sqrMagnitude<.01f)side=-actor.facing.normalized;
         if(side.sqrMagnitude<.01f)side=Vector3.back;
         selectedSide=side;
+        nextCollisionCheck=0;
         flow.player.DialogueFraming=true;
     }
     public static Chapter2Actor FindSpeaker(Chapter3Flow flow,string name)
@@ -61,18 +66,21 @@ public sealed class Chapter3DialogueView : MonoBehaviour
             (!flow.ui.subtitlePanel.activeInHierarchy&&!flow.ui.chat.activeInHierarchy)) {Release();return;}
         var rig=actor.Rig;
         Vector3 focus=rig&&rig.Head?rig.Head.position-Vector3.up*.15f:actor.transform.position+Vector3.up*1.35f;
-        Physics.SyncTransforms();
-        Vector3 selected=focus+selectedSide*Distance;bool clear=Clear(focus,selected);
-        // Keep a valid shot for this speaker instead of alternating sides as
-        // nearby companions animate. Their bodies also obstruct the camera.
-        if(!clear)foreach(float angle in CameraAngles)
+        if (Time.unscaledTime >= nextCollisionCheck || (focus-lastFocus).sqrMagnitude > .09f)
         {
-            Vector3 direction=Quaternion.Euler(0,angle,0)*side;
-            Vector3 candidate=focus+direction*Distance;
-            if(!Clear(focus,candidate))continue;
-            selected=candidate;selectedSide=direction;clear=true;break;
+            Physics.SyncTransforms();
+            bool clear=Clear(focus,focus+selectedSide*Distance);
+            if (!clear) foreach (float angle in CameraAngles)
+            {
+                Vector3 direction=Quaternion.Euler(0,angle,0)*side;
+                if (!Clear(focus,focus+direction*Distance)) continue;
+                selectedSide=direction; clear=true; break;
+            }
+            if (!clear) { Release(); return; }
+            nextCollisionCheck=Time.unscaledTime+.12f;
+            lastFocus=focus;
         }
-        if(!clear){Release();return;}
+        Vector3 selected=focus+selectedSide*Distance;
         flow.player.view.transform.SetPositionAndRotation(selected,Quaternion.LookRotation(focus-selected));
         ActualDistance=Vector3.Distance(selected,focus);
     }
@@ -80,12 +88,12 @@ public sealed class Chapter3DialogueView : MonoBehaviour
     {
         // A cast does not report a collider that already encloses its origin;
         // explicitly keep the lens outside other characters and scenery.
-        foreach(var c in Physics.OverlapSphere(point,.25f,~0,QueryTriggerInteraction.Ignore))
-            if(Obstructs(c))return false;
-        foreach(var hit in Physics.SphereCastAll(focus,.18f,(point-focus).normalized,Distance,~0,QueryTriggerInteraction.Ignore))
-        {
-            if(Obstructs(hit.collider))return false;
-        }
+        int count=Physics.OverlapSphereNonAlloc(point,.25f,overlaps,~0,QueryTriggerInteraction.Ignore);
+        if(count==overlaps.Length)return false;
+        for(int i=0;i<count;i++) if(Obstructs(overlaps[i]))return false;
+        count=Physics.SphereCastNonAlloc(focus,.18f,(point-focus).normalized,castHits,Distance,~0,QueryTriggerInteraction.Ignore);
+        if(count==castHits.Length)return false;
+        for(int i=0;i<count;i++) if(Obstructs(castHits[i].collider))return false;
         return true;
     }
     bool Obstructs(Collider c)

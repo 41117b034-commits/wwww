@@ -17,6 +17,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
     // mountain and rescue encounters keep their original enabled default.
     public bool AttackEnabled=true;
     public Chapter2Actor StagedAimTarget;
+    bool WaitingForStagedShot => StagedAimTarget && !AttackEnabled;
     public float StagedAimWeight;
     public float StagedCrouch { get; set; }
     public bool AlliesOnly;
@@ -125,12 +126,14 @@ public sealed class Chapter3Enemy : MonoBehaviour
             Telegraphing=false;nextAttack=Time.time+(knife?Mathf.Max(6.5f,attackInterval):attackInterval);
         }
     }
+    readonly RaycastHit[] advanceHits = new RaycastHit[24];
     bool AdvanceBlocked(Vector3 direction)
     {
         // Split bone hit zones can lie ahead of the actor root during a step.
         // They are part of this officer, never an obstacle to its own advance.
-        foreach(var hit in Physics.SphereCastAll(transform.position+Vector3.up*.7f,.3f,direction,.7f,~0,QueryTriggerInteraction.Ignore))
-            if(!hit.collider.transform.IsChildOf(transform))return true;
+        int count=Physics.SphereCastNonAlloc(transform.position+Vector3.up*.7f,.3f,direction,advanceHits,.7f,~0,QueryTriggerInteraction.Ignore);
+        if(count==advanceHits.Length)return true;
+        for(int i=0;i<count;i++) if(!advanceHits[i].collider.transform.IsChildOf(transform))return true;
         return false;
     }
     // The authored injury uses this already-visible officer's rifle and sound.
@@ -162,7 +165,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
     void OnDisable(){holdFireUntil=0;attackGranted=false;CancelAim();}
     public void HitByRifle(Chapter3EnemyHitZone zone,Vector3 from)
     {
-        if(!zone||zone.Enemy!=this||!isActiveAndEnabled||!combat||!combat.Fighting||Defeated)return;
+        if(!zone||zone.Enemy!=this||!isActiveAndEnabled||!combat||!combat.Fighting||Defeated||WaitingForStagedShot)return;
         bool leg=zone.Region==Chapter3EnemyHitZone.BodyRegion.Leg;
         Hit(leg?50:100,from);
         if(leg&&!Defeated)
@@ -173,7 +176,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
     }
     public void Hit(int damage,Vector3 from)
     {
-        if(!isActiveAndEnabled||!combat||!combat.Fighting||Defeated)return;
+        if(!isActiveAndEnabled||!combat||!combat.Fighting||Defeated||WaitingForStagedShot)return;
         Health=Mathf.Max(0,Health-damage);hitAt=Time.time;Telegraphing=false;nextAttack=Time.time+2.2f;
         if(Melee)Melee.ReactToHit();
         if(Defeated)

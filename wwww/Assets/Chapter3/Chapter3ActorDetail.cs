@@ -29,7 +29,8 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
     Chapter3Flow flow;
     Chapter3CrowdDetailCatalog catalog;
     string region;
-    float nextDiscovery,discoveryUntil;
+    float nextDiscovery,discoveryUntil,nextDistanceCheck;
+    int battleStage=-1, battleStep=-1, rescueStage=-1;
     public int BindingCount=>bindings.Count;
     public int DistantCount {get{int n=0;foreach(var b in bindings)if(b.far)n++;return n;}}
     public static IEnumerator LoadForChapter(Chapter3Flow flow)
@@ -47,8 +48,15 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
     {
         if(!flow||!flow.player||!catalog)return;
         var battle=flow.school?flow.school.Battle:null;
-        string state=flow.Region+(battle?"/"+battle.CurrentStage+"/"+battle.Step+"/"+(battle.Rescue?battle.Rescue.CurrentStage.ToString():""):"");
-        if(region!=state){region=state;nextDiscovery=0;discoveryUntil=Time.unscaledTime+4;}
+        int stage=battle?(int)battle.CurrentStage:-1, step=battle?battle.Step:-1;
+        int rescue=battle&&battle.Rescue?(int)battle.Rescue.CurrentStage:-1;
+        if(region!=flow.Region || battleStage!=stage || battleStep!=step || rescueStage!=rescue)
+        {
+            region=flow.Region; battleStage=stage; battleStep=step; rescueStage=rescue;
+            nextDiscovery=nextDistanceCheck=0; discoveryUntil=Time.unscaledTime+4;
+        }
+        if(Time.unscaledTime<nextDistanceCheck)return;
+        nextDistanceCheck=Time.unscaledTime+.09f;
         if(Time.unscaledTime>=nextDiscovery&&Time.unscaledTime<=discoveryUntil){Discover();nextDiscovery=Time.unscaledTime+1;}
         Vector3 eye=flow.player.view.transform.position;
         foreach(var b in bindings)

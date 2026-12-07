@@ -49,6 +49,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     }
     void Start()
     {
+        combat.ShowHealth(combat.Health);
         StartCoroutine(Chapter3CrowdDetail.LoadForChapter(this));
         StartCoroutine(Chapter3ActorDetail.LoadForChapter(this));
         // Retire the old authoring overlay even in an older saved scene.
@@ -124,21 +125,34 @@ public sealed class Chapter3Flow : MonoBehaviour
     void OnDestroy(){if(activeFlow==this)activeFlow=null;}
     public static IEnumerator WaitForLine(float seconds)
     {
-        float elapsed=0,voiceTail=0;
-        var voice=activeFlow&&activeFlow.ui ? activeFlow.ui.voice : null;
-        // A recorded line ends with its audio. The old subtitle estimate is
-        // only a fallback for lines without a recording, never extra silence.
-        bool voiced=voice&&(voice.Busy||voice.HasAudio);
-        while(true)
+        var voice = activeFlow && activeFlow.ui ? activeFlow.ui.voice : null;
+        float elapsed = 0f, quiet = 0f;
+        bool heard = false;
+        while (true)
         {
-            bool busy=voice&&voice.Busy;
-            if(voiced&&voice&&voice.HasAudio)
+            // The subtitle reading time is also the deadline for a silent network request.
+            // Once a recording starts, let the complete line play.
+            if (voice && voice.Speaking)
             {
-                voiceTail=busy?0:voiceTail+Time.deltaTime;
-                if(!busy&&voiceTail>=.12f)break;
+                heard = true;
+                quiet = 0f;
             }
-            else if(!busy&&elapsed>=seconds)break;
-            elapsed+=Time.deltaTime;yield return null;
+            else if (heard || (voice && voice.HasAudio))
+            {
+                // A long translated line may consist of multiple audio clips.
+                if (!voice || !voice.Busy)
+                {
+                    quiet += Time.deltaTime;
+                    if (quiet >= .12f) yield break;
+                }
+            }
+            else if (elapsed >= seconds)
+            {
+                if (voice && voice.Busy) voice.Stop();
+                yield break;
+            }
+            elapsed += Time.deltaTime;
+            yield return null;
         }
     }
 }

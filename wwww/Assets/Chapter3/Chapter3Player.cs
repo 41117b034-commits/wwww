@@ -216,7 +216,13 @@ public sealed class Chapter3Player : MonoBehaviour
             previousRightDevice = right;
             triggerArmed = false;
         }
-        if (right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down))
+        bool hasTrigger = right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down);
+        if (!hasTrigger && right.TryGetFeatureValue(CommonUsages.trigger, out float pressure))
+        {
+            down = pressure >= (triggerArmed ? .7f : .35f);
+            hasTrigger = true;
+        }
+        if (hasTrigger)
         {
             if (down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger) RifleTriggerPressed = ActionPressed = true;
             triggerArmed = !down;

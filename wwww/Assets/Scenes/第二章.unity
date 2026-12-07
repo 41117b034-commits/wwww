@@ -16874,7 +16874,7 @@ MonoBehaviour:
     role: 2
     chinese: "\u73fe\u5728\u958b\u59cb\u4f60\u53ef\u4ee5\u81ea\u7531\u63a2\u7d22\uff0c\u4e86\u89e3\u9019\u88e1\u7684\u74b0\u5883\u3002"
     clip: {fileID: 8300000, guid: 7b7d58f1964d45c0851aba6bfc46fb40, type: 3}
-    volumeDb: 12
+    volumeDb: -18.4
   - id: C2_011
     role: 2
     chinese: "\u6CBF\u8457\u9019\u689D\u5C0F\u5F91\uFF0C\u8DDF\u6211\u4F86\u3002\u4E0D\u8981\u96E2\u968A\u592A\u9060\u3002"

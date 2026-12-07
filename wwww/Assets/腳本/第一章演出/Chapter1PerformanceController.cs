@@ -1695,7 +1695,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         EnsureWeddingVocalsReference();
-        if (weddingVocals != null)
+        if (weddingVocals && weddingVocals.clip && weddingVocals.isActiveAndEnabled)
         {
             ApplyWeddingVocalsVolume();
             weddingVocals.playOnAwake = false;
@@ -1707,6 +1707,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         openingStoryPlaying = false;
+
+        Chapter1CupWine.Fill(ResolvePhysicalPickupPoint(true));
 
         // 到這裡才正式開始自由探索：先完成婚禮任務，再進入導火線事件。
         UnlockFreeExploration();
@@ -4886,19 +4888,21 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         {
             if (receiverSpeechSource) receiverSpeechSource.Stop();
             AudioClip clip = WeddingRecording(line);
-            if (clip) { /* The full line has its own recording. */ }
-            else if (weddingElder && isWine && receiver != weddingElder)
+            if (!clip)
             {
-                // The source transcript for this recording is exactly "Mhuwe su bale."
-                clip = Resources.Load<AudioClip>("Chapter3Voice/Audio/f68329268836638b9bc4");
-                line = "非常謝謝你。";
-            }
-            else
-            {
-                clip = IsFemaleThankYouReceiver(receiver) ? femaleReceiverThanksVoice : maleReceiverThanksVoice;
-                if (!clip) clip = isWine ? wineReceiverThanksVoice : foodReceiverThanksVoice;
-                if (!clip) clip = receiverThanksVoice;
-                if (weddingElder && !isWine && clip == femaleReceiverThanksVoice) line = "謝謝你。";
+                if (weddingElder && isWine && receiver != weddingElder)
+                {
+                    // The source transcript for this recording is exactly "Mhuwe su bale."
+                    clip = Resources.Load<AudioClip>("Chapter3Voice/Audio/f68329268836638b9bc4");
+                    line = "非常謝謝你。";
+                }
+                else
+                {
+                    clip = IsFemaleThankYouReceiver(receiver) ? femaleReceiverThanksVoice : maleReceiverThanksVoice;
+                    if (!clip) clip = isWine ? wineReceiverThanksVoice : foodReceiverThanksVoice;
+                    if (!clip) clip = receiverThanksVoice;
+                    if (weddingElder && !isWine && clip == femaleReceiverThanksVoice) line = "謝謝你。";
+                }
             }
             if (clip)
             {

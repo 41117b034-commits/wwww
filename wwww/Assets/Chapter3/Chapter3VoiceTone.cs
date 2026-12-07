@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.Threading.Tasks;
 using UnityEngine;
 
 // Reference: Chapter 1's male wedding guest (Assets/音樂/喝.mp3).
@@ -14,12 +16,35 @@ public static class Chapter3VoiceTone
     // first loaded; both offline and freshly synthesized lines take this path.
     public static AudioClip Prepare(AudioClip source)
     {
-        if(!source)return null;
-        var data=new float[source.samples*source.channels];
-        if(!source.GetData(data,0))return source;
+        if (!source) return null;
+        var data = new float[source.samples * source.channels];
+        if (!source.GetData(data,0)) return source;
         Process(data,source.channels,source.frequency);
-        var clip=AudioClip.Create(source.name+" (Chapter 1 male tone)",source.samples,source.channels,source.frequency,false);
-        clip.SetData(data,0);return clip;
+        return CreateFiltered(source,data);
+    }
+
+    static AudioClip CreateFiltered(AudioClip source, float[] data)
+    {
+        var clip = AudioClip.Create(source.name + " (Chapter 1 male tone)", source.samples, source.channels, source.frequency, false);
+        clip.SetData(data,0);
+        return clip;
+    }
+
+    public static IEnumerator Prepare(AudioClip source, Action<AudioClip> completed)
+    {
+        int samples = source.samples, channels = source.channels, rate = source.frequency;
+        var data = new float[samples * channels];
+        if (!source.GetData(data, 0)) { completed(source); yield break; }
+        // Only PCM math runs on the worker. Unity clip access stays on its main thread.
+        var filter = Task.Run(() => Process(data, channels, rate));
+        while (!filter.IsCompleted) yield return null;
+        if (filter.IsFaulted)
+        {
+            Debug.LogWarning("Chapter 3 voice filter: " + filter.Exception.GetBaseException().Message);
+            completed(source);
+            yield break;
+        }
+        completed(CreateFiltered(source,data));
     }
 
     public static void Process(float[] data,int channels,int rate)

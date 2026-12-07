@@ -101,7 +101,9 @@ public sealed class Chapter4CaveExit
         seal.enabled = false;
         placementRing = new GameObject("鬆石放置位置").AddComponent<LineRenderer>();
         placementRing.transform.SetParent(frame, false);
-        placementRing.sharedMaterial = Resources.GetBuiltinResource<Material>("Default-Line.mat");
+        placementRing.sharedMaterial = Canvas.GetDefaultCanvasMaterial();
+        placementRing.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        placementRing.receiveShadows = false;
         placementRing.loop = true;
         placementRing.useWorldSpace = true;
         placementRing.widthMultiplier = .032f;

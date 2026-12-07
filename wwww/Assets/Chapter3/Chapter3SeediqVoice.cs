@@ -60,17 +60,26 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
         if(bank.TryGetValue(line,out var entry)&&!string.IsNullOrEmpty(entry.resource))
         {
             var clip=Resources.Load<AudioClip>(entry.resource);
-            if(clip){LastTranslation=entry.seediq;translations[line]=entry.seediq;clip=Prepare(clip);cache[line]=clip;Play(clip);return;}
+            if(clip){LastTranslation=entry.seediq;translations[line]=entry.seediq;Busy=true;pending=StartCoroutine(PlayRecorded(line,clip));return;}
         }
         if(!AllowOnline||Time.realtimeSinceStartup<unavailableUntil)return;
         Busy=true;pending=StartCoroutine(Generate(line));
     }
     void Play(AudioClip clip){hasRecording=true;Busy=true;output.clip=clip;output.Play();}
-    AudioClip Prepare(AudioClip source)
+    IEnumerator PlayRecorded(string line, AudioClip source)
     {
-        var prepared=Chapter3VoiceTone.Prepare(source);
-        if(prepared!=source)downloaded.Add(prepared);
-        return prepared;
+        AudioClip ready = source;
+        yield return Prepare(source, result => ready = result);
+        cache[line] = ready;
+        pending = null;
+        Play(ready);
+    }
+    IEnumerator Prepare(AudioClip source, Action<AudioClip> completed)
+    {
+        AudioClip prepared = source;
+        yield return Chapter3VoiceTone.Prepare(source, result => prepared = result);
+        if (prepared != source) downloaded.Add(prepared);
+        completed(prepared);
     }
     void Update(){if(Busy&&pending==null&&!Speaking){Busy=false;if(voiceActor)voiceActor.speaking=false;}}
     void LateUpdate()
@@ -128,8 +137,8 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
                 if(download.result!=UnityWebRequest.Result.Success){Fail("官方音檔下載失敗："+download.error);yield break;}
                 clip=DownloadHandlerAudioClip.GetContent(download);
             }
-            downloaded.Add(clip);clip=Prepare(clip);if(chunks.Count==1){cache[line]=clip;translations[line]=LastTranslation;}
-            output.clip=clip;output.Play();while(output.isPlaying)yield return null;
+            downloaded.Add(clip);yield return Prepare(clip,resultClip=>clip=resultClip);if(chunks.Count==1){cache[line]=clip;translations[line]=LastTranslation;}
+            Play(clip);while(output.isPlaying)yield return null;
         }
         LastError=null;pending=null;Busy=false;
     }

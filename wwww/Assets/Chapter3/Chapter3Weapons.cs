@@ -116,7 +116,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     bool HandNeededForInteraction()
     {
         var school = combat.SchoolEncounter;
-        return school && (Selected == Weapon.Rifle || combat.player.RightAHeld) &&
+        return school && combat.player.RightAHeld &&
             (school.CanMoveBolt || school.CanAskBawan || (school.Rescue && school.Rescue.CanLift));
     }
     public bool RequestAttack() => RequestAttackAt(null);

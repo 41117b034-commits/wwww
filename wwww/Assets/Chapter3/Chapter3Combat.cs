@@ -112,7 +112,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
                 go.layer=parent.gameObject.layer;
                 return rect;
             }
-            var plate=Panel("玩家生命",hud.transform,new Vector2(.12f,.71f),new Vector2(.34f,.795f),new Color(.05f,.07f,.06f,.92f));
+            var plate=Panel("玩家生命",ui.canvas.transform,new Vector2(.12f,.71f),new Vector2(.34f,.795f),new Color(.05f,.07f,.06f,.92f));
+            plate.SetAsFirstSibling();
             var track=Panel("生命條",plate,new Vector2(.07f,.14f),new Vector2(.93f,.34f),new Color(.29f,.30f,.28f));
             healthFill=Panel("剩餘生命",track,Vector2.zero,Vector2.one,Color.white);
             var label=healthText.rectTransform;

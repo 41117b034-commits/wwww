@@ -10,7 +10,7 @@ public sealed class Chapter3DialogueFrameBudget
     {
         if(held||vr)return;
         held=true;previousRate=Application.targetFrameRate;previousVsync=QualitySettings.vSyncCount;
-        QualitySettings.vSyncCount=0;Application.targetFrameRate=20;
+        QualitySettings.vSyncCount=0;Application.targetFrameRate=previousRate>0?Mathf.Min(previousRate,60):60;
     }
     public void End()
     {
