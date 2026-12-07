@@ -4,7 +4,8 @@ Shader "Wushe/Full Frame Film"
     {
         [PerRendererData] _MainTex ("Movie", 2D) = "white" {}
         _PictureBounds ("Source picture bounds", Vector) = (0,0,1,1)
-        _SurroundTex ("Soft peripheral colour", 2D) = "black" {}
+        _BackdropSampling ("Backdrop scale, offset and visibility", Vector) = (1,0,0,0)
+        _BackdropTex ("Full-resolution surround", 2D) = "black" {}
     }
     SubShader
     {
@@ -21,8 +22,8 @@ Shader "Wushe/Full Frame Film"
             #include "UnityCG.cginc"
             struct Input { float4 position : POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Output { float4 position : SV_POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; UNITY_VERTEX_OUTPUT_STEREO };
-            sampler2D _MainTex, _SurroundTex;
-            float4 _PictureBounds, _MainTex_TexelSize;
+            sampler2D _MainTex, _BackdropTex;
+            float4 _PictureBounds, _MainTex_TexelSize, _BackdropSampling;
 
             Output vert(Input v)
             {
@@ -44,13 +45,8 @@ Shader "Wushe/Full Frame Film"
                 fixed4 color = tex2D(_MainTex, edge);
                 if (any(outside > halfPixel))
                 {
-                    float2 size = _PictureBounds.zw - _PictureBounds.xy;
-                    float distance = length(outside / size);
-                    float softness = smoothstep(0, .55, distance);
-                    float2 at = saturate((edge - _PictureBounds.xy) / size);
-                    at = lerp(at, float2(.5, .5), .05 + .20 * softness);
-                    fixed3 surround = tex2Dlod(_SurroundTex, float4(at, 0, lerp(2.2, 4.2, softness))).rgb;
-                    color.rgb = lerp(color.rgb, surround * (1 - .32 * softness), smoothstep(0, .045, distance));
+                    float2 backdropUV = saturate(i.uv * _BackdropSampling.x + _BackdropSampling.yz);
+                    color.rgb = tex2D(_BackdropTex, backdropUV).rgb * (.43 * _BackdropSampling.w);
                 }
                 return color * i.color;
             }

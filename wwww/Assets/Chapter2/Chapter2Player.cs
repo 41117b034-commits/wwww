@@ -9,7 +9,7 @@ public sealed class Chapter2Player : MonoBehaviour
 {
     [Header("VR 額外高度（公尺，可直接輸入）")]
     [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
-    [Min(-.5f)] public float vrHeightOffset = 0f;
+    [Min(-.5f)] public float vrHeightOffset = .9f;
     public Chapter2Exploration Exploration { get; set; }
     public bool LeftPrimaryPressed => Buttons.XPressed;
     public bool RightPrimaryPressed => Buttons.APressed;
@@ -53,21 +53,57 @@ public sealed class Chapter2Player : MonoBehaviour
         bool x = left.isValid && left.TryGetFeatureValue(CommonUsages.primaryButton, out bool xv) && xv;
         buttonState.Sample(a, b, x);
     }
+    const float StandingEyeHeight = 1.65f;
+    XRInputSubsystem trackingSubsystem;
+    TrackingOriginModeFlags calibratedOrigin;
+    bool hasHeightReference;
+    float originLift;
+    float TrackingLift => originLift + .05f + vrHeightOffset;
+
+    void SetTrackingSubsystem(XRInputSubsystem subsystem)
+    {
+        if (trackingSubsystem == subsystem) return;
+        if (trackingSubsystem != null) trackingSubsystem.trackingOriginUpdated -= ResetHeightReference;
+        trackingSubsystem = subsystem;
+        if (trackingSubsystem != null) trackingSubsystem.trackingOriginUpdated += ResetHeightReference;
+        ResetHeightReference(subsystem);
+    }
+
+    void ResetHeightReference(XRInputSubsystem _)
+    {
+        hasHeightReference = false;
+        HasTrackedHeadPose = false;
+    }
+
+    bool CalibrateHeight(Vector3 rawHead)
+    {
+        var origin = trackingSubsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+        if (hasHeightReference && calibratedOrigin == origin) return true;
+        bool floor = (origin & TrackingOriginModeFlags.Floor) != 0;
+        if (floor && rawHead.y < .2f) return false;
+        originLift = StandingEyeHeight - rawHead.y;
+        if (floor) originLift = Mathf.Max(0f, originLift);
+        calibratedOrigin = origin;
+        hasHeightReference = true;
+        return true;
+    }
+
     // Local tracking-space pose: shared by the head and Chapter2Axe.TrackHands.
     public bool TryGetHandPose(XRNode handNode, out Pose pose)
     {
         pose = default;
-        if (handNode != XRNode.LeftHand && handNode != XRNode.RightHand) return false;
+        if (!hasHeightReference ||
+            (handNode != XRNode.LeftHand && handNode != XRNode.RightHand)) return false;
         var device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(handNode);
         if (!TryGetTrackedPosition(device, out Vector3 p, InputTrackingState.Position | InputTrackingState.Rotation) ||
             !device.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion r)) return false;
-        pose = new Pose(p + Vector3.up * (.05f + vrHeightOffset), r);
+        pose = new Pose(p + Vector3.up * TrackingLift, r);
         return true;
     }
     public bool TryGetTrackedHeadPosition(out Vector3 position)
     {
-        if (!TryGetTrackedPosition(head, out position)) return false;
-        position.y += .05f + vrHeightOffset;
+        if (!TryGetTrackedPosition(head, out position) || !CalibrateHeight(position)) return false;
+        position.y += TrackingLift;
         return true;
     }
     // Place the tracked viewer at a shot's horizontal location, while keeping its
@@ -192,6 +228,7 @@ public sealed class Chapter2Player : MonoBehaviour
     void OnDisable()
     {
         Application.onBeforeRender -= ApplyRenderPose;
+        SetTrackingSubsystem(null);
         RestoreDesktopView();
         if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
         buttonState.Reset(); buttonFrame = -1;
@@ -235,6 +272,7 @@ public sealed class Chapter2Player : MonoBehaviour
     void RefreshHead()
     {
         head = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        SetTrackingSubsystem(head.isValid ? head.subsystem : null);
         if (!head.isValid)
         {
             RestoreDesktopView();
@@ -245,6 +283,7 @@ public sealed class Chapter2Player : MonoBehaviour
         {
             desktopView = new Pose(view.transform.localPosition, view.transform.localRotation);
             IsVR = true;
+            view.transform.localPosition = new Vector3(desktopView.position.x, StandingEyeHeight + .05f + vrHeightOffset, desktopView.position.z);
         }
         if (ApplyHeadPose(out Vector3 rawPosition)) RecordTrackingSample(rawPosition);
     }
@@ -261,8 +300,8 @@ public sealed class Chapter2Player : MonoBehaviour
         if (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked) return false;
         bool hasState = head.TryGetFeatureValue(CommonUsages.trackingState, out var state);
         bool positioned = (!hasState || (state & InputTrackingState.Position) != 0)
-            && head.TryGetFeatureValue(CommonUsages.devicePosition, out position);
-        if (positioned) view.transform.localPosition = position + Vector3.up * (.05f + vrHeightOffset);
+            && head.TryGetFeatureValue(CommonUsages.devicePosition, out position) && CalibrateHeight(position);
+        if (positioned) view.transform.localPosition = position + Vector3.up * TrackingLift;
         if ((!hasState || (state & InputTrackingState.Rotation) != 0)
             && head.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation))
         {

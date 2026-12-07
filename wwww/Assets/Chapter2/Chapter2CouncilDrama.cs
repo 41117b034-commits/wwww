@@ -26,6 +26,7 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
     Transform arm,elbow,hand,spine;
     readonly Transform[] thighs=new Transform[2],knees=new Transform[2],feet=new Transform[2];
     readonly Vector3[] footPositions=new Vector3[2];
+    readonly Quaternion[] footRotations=new Quaternion[2];
     Mesh original;
     float began;
     Vector3 plantedPosition;
@@ -67,7 +68,6 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
         if(!actor||!actor.Rig||!arm||!elbow||!hand)return;
         var rig=actor.Rig;Vector3 f=rig.Forward,r=Vector3.Cross(Vector3.up,f),up=Vector3.up;
         float elapsed=Time.time-began,k=Mathf.SmoothStep(0,1,elapsed/.55f),h=rig.Height;
-        for(int i=0;i<2;i++)if(feet[i])footPositions[i]=feet[i].position;
         Vector3 hip=rig.Hips.position,grip=hip+r*(h*.18f)+f*(h*.13f);
         Vector3 target=grip,direction=-up;
         bool hold=hasKnife,poseArm=hasKnife;
@@ -87,10 +87,14 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
             case Beat.Cold:headAngle=-5;lean=11;break;
             case Beat.Expel:
                 if(accusationTarget)pointAt=accusationTarget.position-Vector3.up*.22f;
-                poseArm=true;Vector3 toward=(pointAt-arm.position).normalized;
-                target=arm.position+toward*(Vector3.Distance(arm.position,elbow.position)+Vector3.Distance(elbow.position,hand.position))*.95f;
-                lean=16;headAngle=-3;break;
+                poseArm=true;lean=16;headAngle=-3;break;
             case Beat.Stab:
+                for (int i = 0; i < feet.Length; i++)
+                {
+                    if (!feet[i]) continue;
+                    footPositions[i] = feet[i].position;
+                    footRotations[i] = feet[i].rotation;
+                }
                 float lift=Mathf.SmoothStep(0,1,Mathf.Clamp01(elapsed/.6f));
                 float drive=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.6f,1.15f,elapsed));
                 lean=42*drive;rig.Hips.position-=up*(h*.13f*drive);
@@ -123,6 +127,13 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
         }
         if(poseArm)
         {
+            if (CurrentBeat == Beat.Expel)
+            {
+                // The lean moves the shoulder. Aim from its final position so the
+                // forearm can follow the accusation without folding the wrist.
+                float reach = Vector3.Distance(arm.position, elbow.position) + Vector3.Distance(elbow.position, hand.position);
+                target = arm.position + (pointAt - arm.position).normalized * (reach * .98f);
+            }
             // A steady knife grip must not inherit the shared talking hand wave.
             Chapter1IncidentRig.Solve(arm,elbow,hand,Vector3.Lerp(hand.position,target,k),r+f*.2f-up*.3f);
             if(CurrentBeat==Beat.Expel)
@@ -150,7 +161,11 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
             }
         }
         if(CurrentBeat==Beat.Stab)
-            for(int i=0;i<2;i++)if(thighs[i]&&knees[i]&&feet[i])Chapter1IncidentRig.Solve(thighs[i],knees[i],feet[i],footPositions[i],f);
+            for(int i=0;i<2;i++)if(thighs[i]&&knees[i]&&feet[i])
+            {
+                Chapter1IncidentRig.Solve(thighs[i],knees[i],feet[i],footPositions[i],f);
+                feet[i].rotation=footRotations[i];
+            }
         bool gripping=hasKnife&&hold&&(!KnifePlanted||CurrentBeat==Beat.Stab);
         if(gripRenderer&&gripShape>=0)gripRenderer.SetBlendShapeWeight(gripShape,gripping?100:0);
         if(gripping)

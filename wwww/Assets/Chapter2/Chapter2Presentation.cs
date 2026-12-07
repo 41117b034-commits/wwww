@@ -23,6 +23,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     float desktopPixelsPerUnit;
     bool worldAnchored, readyToAnchor;
     const float PanelDistance = 2.7f;
+    const float FilmDistance = 6.5f;
     bool filmViewActive;
     int previousMask, previousCanvasLayer, previousVideoLayer;
     CameraClearFlags previousClearFlags;
@@ -182,9 +183,9 @@ public sealed class Chapter2Presentation : MonoBehaviour
         else
         {
             panel.SetParent(eye, false);
-            panel.SetLocalPositionAndRotation(Vector3.forward * (filmViewActive ? 4.8f : PanelDistance), Quaternion.identity);
+            panel.SetLocalPositionAndRotation(Vector3.forward * (filmViewActive ? FilmDistance : PanelDistance), Quaternion.identity);
         }
-        panel.localScale = Vector3.one * (.0023f * (filmViewActive ? 4.8f / PanelDistance : 1f));
+        panel.localScale = Vector3.one * (.0023f * (filmViewActive ? FilmDistance / PanelDistance : 1f));
     }
     public void Line(string name, string text)
     {

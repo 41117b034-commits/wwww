@@ -9,14 +9,12 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
     Camera view;
     VideoPlayer player;
     Chapter2OpeningFraming framing;
-    const float EyeEdgeMargin = .19f;
+    const float EyeEdgeMargin = .235f;
     static readonly int PictureBounds = Shader.PropertyToID("_PictureBounds");
-    static readonly int SurroundTexture = Shader.PropertyToID("_SurroundTex");
+    static readonly int BackdropSampling = Shader.PropertyToID("_BackdropSampling");
+    static readonly int BackdropTexture = Shader.PropertyToID("_BackdropTex");
     Rect coverage, overlap, uv;
     Material filmMaterial, originalMaterial;
-    RenderTexture surround;
-    Texture lastTexture;
-    long lastVideoFrame;
     int firstFrame;
     bool fullscreen;
 
@@ -60,9 +58,6 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
             graphic.material = filmMaterial;
             fullscreen = true;
         }
-        if (!sameLayout)
-            filmMaterial.SetTexture(SurroundTexture, shot.showWholeCard ? Texture2D.blackTexture : (Texture)surround);
-        if (!shot.showWholeCard) UpdateSurround(((RawImage)graphic).texture, source, frame);
         if (sameLayout) return;
         firstFrame = shot.firstFrame;
         coverage = both;
@@ -80,50 +75,25 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
         uv = new Rect(source.min + Vector2.Scale(coverage.min - picture.min, scale),
             Vector2.Scale(coverage.size, scale));
         filmMaterial.SetVector(PictureBounds, new Vector4(source.xMin, source.yMin, source.xMax, source.yMax));
+        // Captioned shots have a clean full-resolution frame from the same sequence.
+        // Other shots use the current movie frame in both the centre and the surround.
+        Rect backdrop = shot.surroundStill ? new Rect(0, 0, 1, 1) : source;
+        float zoom = Mathf.Min(backdrop.width / uv.width, backdrop.height / uv.height);
+        Vector2 origin = backdrop.center - uv.center * zoom;
+        filmMaterial.SetVector(BackdropSampling, new Vector4(zoom, origin.x, origin.y, shot.showWholeCard ? 0f : 1f));
+        filmMaterial.SetTexture(BackdropTexture, shot.surroundStill ? (Texture)shot.surroundStill : player.targetTexture);
         graphic.SetVerticesDirty();
-    }
-
-    void UpdateSurround(Texture movie, Rect picture, long frame)
-    {
-        if (!movie || (surround && movie == lastTexture && frame == lastVideoFrame)) return;
-        if (!surround)
-        {
-            // A tiny mip chain supplies soft colours without stretching individual
-            // pixels, figures or subtitles across the wearer's peripheral vision.
-            surround = new RenderTexture(64, 40, 0, RenderTextureFormat.ARGB32)
-            {
-                name = "Chapter 2 film surround",
-                hideFlags = HideFlags.HideAndDontSave,
-                useMipMap = true,
-                autoGenerateMips = true,
-                filterMode = FilterMode.Trilinear,
-                wrapMode = TextureWrapMode.Clamp
-            };
-            filmMaterial.SetTexture(SurroundTexture, surround);
-        }
-        var previous = RenderTexture.active;
-        Graphics.Blit(movie, surround, picture.size, picture.min);
-        RenderTexture.active = previous;
-        lastTexture = movie;
-        lastVideoFrame = frame;
     }
 
     void RestoreMaterial()
     {
         if (!fullscreen) return;
         fullscreen = false;
+        if (filmMaterial) filmMaterial.SetTexture(BackdropTexture, null);
         if (graphic)
         {
             graphic.material = originalMaterial;
             graphic.SetVerticesDirty();
-        }
-        if (surround)
-        {
-            filmMaterial.SetTexture(SurroundTexture, null);
-            surround.Release();
-            Destroy(surround);
-            surround = null;
-            lastTexture = null;
         }
     }
 

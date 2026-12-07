@@ -110,7 +110,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     Vector3 pushRearAnkle;
     bool pushing;
 
-    public void Initialize(Animator source, bool isPolice, float blendSeconds = 0f, bool useBindFootHeading = false)
+    public void Initialize(Animator source, bool isPolice, float blendSeconds = 0f, bool useBindFootHeading = false, float maxSoleTilt = 90f)
     {
         if (ready) return;
         animator = source; police = isPolice;
@@ -137,7 +137,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         Height = (head.position.y - Mathf.Min(leftFoot.position.y, rightFoot.position.y)) * 1.09f;
         Vector3 forward = police ? -transform.right : Vector3.Cross(rightArm.position - leftArm.position, Vector3.up).normalized;
         localForward = transform.InverseTransformDirection(forward);
-        CacheLimbGeometry(forward, useBindFootHeading);
+        CacheLimbGeometry(forward, useBindFootHeading, maxSoleTilt);
         animator.enabled = false;
         var old = GetComponent<Chapter1PoliceRunAnimator>(); if (old != null) old.enabled = false;
         var resistance = GetComponent<Chapter1VictimResistanceMotion>(); if (resistance != null) resistance.StopResistance();
@@ -359,7 +359,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 finger.rotation = Quaternion.AngleAxis(55f * amount, axis.normalized) * finger.rotation;
         }
     }
-    void CacheLimbGeometry(Vector3 forward, bool useBindFootHeading)
+    void CacheLimbGeometry(Vector3 forward, bool useBindFootHeading, float maxSoleTilt)
     {
         foreach (var bone in new[] { leftHand, rightHand, leftFoot, rightFoot }) limbVertices[bone] = new List<Vector3>();
         foreach (var renderer in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -409,8 +409,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             if (limbVertices[hand].Count > 0) center /= limbVertices[hand].Count;
             if (left) leftPalmCenter = center; else rightPalmCenter = center;
         }
-        CalibrateFootGeometry(leftFoot, useBindFootHeading);
-        CalibrateFootGeometry(rightFoot, useBindFootHeading);
+        CalibrateFootGeometry(leftFoot, useBindFootHeading, maxSoleTilt);
+        CalibrateFootGeometry(rightFoot, useBindFootHeading, maxSoleTilt);
         if (meshBases.TryGetValue(rightFoot, out Quaternion footBasis))
         {
             Vector3 localForwardAxis = footBasis * Vector3.forward;
@@ -426,7 +426,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         else rightToeLocal = rightFoot.InverseTransformVector(forward * Height * 0.055f);
     }
-    void CalibrateFootGeometry(Transform foot, bool useBindFootHeading)
+    void CalibrateFootGeometry(Transform foot, bool useBindFootHeading, float maxSoleTilt)
     {
         var points = limbVertices[foot];
         if (points.Count < 30 || !meshBases.TryGetValue(foot, out Quaternion reference)) return;
@@ -440,7 +440,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         float band = (max - min).magnitude * 0.015f;
         int step = Mathf.Max(1, points.Count / 1200), bestScore = -1;
         float bestPitch = 0f, bestRoll = 0f;
-        Vector3 soleUp = reference * Vector3.up;
+        Vector3 bindUp = reference * Vector3.up;
+        Vector3 soleUp = bindUp;
+        float minimumUp = Mathf.Cos(maxSoleTilt * Mathf.Deg2Rad);
         for (int pass = 0; pass < 2; pass++)
         {
             float pitchMin = pass == 0 ? -65f : bestPitch - 4f, pitchMax = pass == 0 ? 65f : bestPitch + 4f;
@@ -450,6 +452,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 for (float roll = rollMin; roll <= rollMax; roll += increment)
                 {
                     Vector3 normal = reference * (Quaternion.AngleAxis(pitch, Vector3.right) * Quaternion.AngleAxis(roll, Vector3.forward) * Vector3.up);
+                    // A dense edge of a bare foot can outscore its sole on the council scans.
+                    if (Vector3.Dot(normal, bindUp) < minimumUp) continue;
                     float bottom = float.PositiveInfinity;
                     for (int i = 0; i < points.Count; i += step) bottom = Mathf.Min(bottom, Vector3.Dot(points[i], normal));
                     int score = 0;

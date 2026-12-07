@@ -45,7 +45,7 @@ public sealed class Chapter2Actor : MonoBehaviour
     {
         var animator = GetComponentInChildren<Animator>();
         Rig = gameObject.AddComponent<Chapter1IncidentRig>();
-        Rig.Initialize(animator, police);
+        Rig.Initialize(animator, police, useBindFootHeading: seated, maxSoleTilt: seated ? 15f : 90f);
         Rig.batonVisible = false;
         Rig.Face(facing); Rig.Ground(0);
         leftThigh = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.LeftUpperLeg, "L_Thigh", "LeftUpLeg");
@@ -102,12 +102,12 @@ public sealed class Chapter2Actor : MonoBehaviour
         if (sitStarted >= 0) { SeatWeight = Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - sitStarted) / sitDuration)); if (SeatWeight >= 1) { seated = true; sitStarted = -1; } }
         if (SeatWeight > 0 && leftFoot && rightFoot)
         {
-            float footReach = .2f * seatedHipHeight / .54f;
-            Vector3 l = leftFoot.position + Rig.Forward * (footReach * SeatWeight), r = rightFoot.position + Rig.Forward * (footReach * SeatWeight);
             Quaternion leftSole = leftFoot.rotation, rightSole = rightFoot.rotation;
             // Council stumps are 0.44 m high. Different donor rigs have different
             // pelvis heights; keep the seated pelvis above the seat surface.
             float seatDrop = Mathf.Max(0, Rig.Hips.position.y - seatedHipHeight);
+            Vector3 l = SeatedAnkle(leftThigh, leftKnee, leftFoot, seatDrop);
+            Vector3 r = SeatedAnkle(rightThigh, rightKnee, rightFoot, seatDrop);
             (seatedRoot ? seatedRoot : Rig.Hips).position += Vector3.down * (seatDrop * SeatWeight);
             Chapter1IncidentRig.Solve(leftThigh, leftKnee, leftFoot, l, Rig.Forward);
             Chapter1IncidentRig.Solve(rightThigh, rightKnee, rightFoot, r, Rig.Forward);
@@ -116,6 +116,17 @@ public sealed class Chapter2Actor : MonoBehaviour
         }
         if (fallen) PoseFall();
         if (speaking && Rig.Head) Rig.Head.rotation = Quaternion.AngleAxis(Mathf.Sin(Time.time * 2.1f) * 3, transform.right) * Rig.Head.rotation;
+    }
+    Vector3 SeatedAnkle(Transform thigh, Transform knee, Transform foot, float seatDrop)
+    {
+        if (!thigh || !knee) return foot.position;
+        // A right angle at the knee gives a comfortable seated reach for each leg.
+        // Preserve the standing ankle's lateral position and its height above the floor.
+        float reachSquared = (thigh.position - knee.position).sqrMagnitude + (knee.position - foot.position).sqrMagnitude;
+        Vector3 hipToAnkle = foot.position - (thigh.position - Vector3.up * seatDrop);
+        Vector3 forward = Rig.Forward;
+        float reach = Mathf.Sqrt(Mathf.Max(0, reachSquared - Vector3.ProjectOnPlane(hipToAnkle, forward).sqrMagnitude));
+        return foot.position + forward * ((reach - Vector3.Dot(hipToAnkle, forward)) * SeatWeight);
     }
     public void Face(Vector3 point) { facing = point - transform.position; if (Rig) Rig.Face(facing); }
     public void StandFromSeat(float delay = 0, float duration = 1.25f)

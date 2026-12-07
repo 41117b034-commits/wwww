@@ -16,6 +16,8 @@ public sealed class Chapter2OpeningFraming : ScriptableObject
         public bool keepBottomCaption;
         [Range(0f, 1f), Tooltip("畫面中央的片內字幕寬度，佔原片寬度的比例。VR 會把這整行留在雙眼都能看到的位置。")]
         public float centeredCaptionWidth;
+        [Tooltip("VR 字幕鏡頭周圍可使用原片的無字幕畫格。留空時，周圍跟著影片播放。")]
+        public Texture2D surroundStill;
 
         public Rect PictureRect(VideoClip clip)
         {

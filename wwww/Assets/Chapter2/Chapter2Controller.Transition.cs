@@ -7,7 +7,7 @@ using UnityEngine.UI;
 public sealed partial class Chapter2Controller
 {
     public const string Chapter2ResultKey = "WusheEvent.Chapter2.Result";
-    public const string FollowingChapterScene = "第三章";
+    public const string FollowingChapterScene = "選擇章節ˊ";
     // A runtime-only validation switch: it cannot leave a saved scene in preview mode.
     [NonSerialized] public bool HoldAfterEndingForValidation;
     public bool ResultSaved { get; private set; }
@@ -19,8 +19,8 @@ public sealed partial class Chapter2Controller
         player.canMove = player.canLook = false;
         ui.continueButton.gameObject.SetActive(false);
         // RunMeeting reaches here only after both branches' final fade and hold.
-        if (!TrySaveChapter2Result()) return;
-        if (!HoldAfterEndingForValidation) ContinueToChapter3();
+        if (HoldAfterEndingForValidation) TrySaveChapter2Result();
+        else ReturnToMenu();
     }
 
     bool TrySaveChapter2Result()
@@ -69,13 +69,13 @@ public sealed partial class Chapter2Controller
         return ResultSaved;
     }
 
-    public void ContinueToChapter3()
+    void ReturnToMenu()
     {
         if (CurrentStage != Stage.Complete || TransitionInProgress) return;
         if (!TrySaveChapter2Result()) return;
         if (!Application.CanStreamedLevelBeLoaded(FollowingChapterScene))
         {
-            ShowTransitionError("第三章尚未載入，請確認章節已加入建置後重試。");
+            ShowTransitionError("無法開啟選擇章節，請確認選單場景已加入建置後重試。");
             return;
         }
         TransitionInProgress = true; TransitionError = null;
@@ -97,10 +97,10 @@ public sealed partial class Chapter2Controller
     {
         AsyncOperation operation = null;
         try { operation = SceneManager.LoadSceneAsync(FollowingChapterScene, LoadSceneMode.Single); }
-        catch (Exception) { ShowTransitionError("第三章載入失敗，請按下方按鈕重試。"); }
+        catch (Exception) { ShowTransitionError("選擇章節載入失敗，請按下方按鈕重試。"); }
         if (operation == null)
         {
-            if (TransitionError == null) ShowTransitionError("第三章載入失敗，請按下方按鈕重試。");
+            if (TransitionError == null) ShowTransitionError("選擇章節載入失敗，請按下方按鈕重試。");
             yield break;
         }
         yield return operation;
@@ -111,7 +111,7 @@ public sealed partial class Chapter2Controller
         TransitionInProgress = false; TransitionError = message;
         ui.endText.text = message;
         var label = ui.continueButton.GetComponentInChildren<Text>();
-        if (label) label.text = "重試並前往第三章";
+        if (label) label.text = "重試返回選擇章節";
         ui.endingPanel.SetActive(true);
         ui.continueButton.interactable = true;
         ui.continueButton.gameObject.SetActive(true);

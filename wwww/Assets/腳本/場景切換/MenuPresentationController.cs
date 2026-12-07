@@ -287,12 +287,11 @@ public sealed class MenuPresentationController : MonoBehaviour
             scaler.referenceResolution = new Vector2(160f, 90f);
             scaler.matchWidthOrHeight = .5f;
         }
-        Image background = CreateDialogImage("Chapter Entry", rect, new Color(.10f, .075f, .055f, 1f));
+        Image background = CreateDialogImage("Chapter Entry", rect, new Color(.10f, .075f, .055f, .94f));
         var full = background.rectTransform;
-        full.anchorMin = Vector2.zero;
-        full.anchorMax = Vector2.one;
-        full.offsetMin = full.offsetMax = Vector2.zero;
-        if (canvas.renderMode == RenderMode.WorldSpace) GameViewFade.Attach(background);
+        full.anchorMin = full.anchorMax = full.pivot = new Vector2(.5f, .5f);
+        full.anchoredPosition = Vector2.zero;
+        full.sizeDelta = new Vector2(133f, 42f);
         CreateDialogText("Chapter", full, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
             new Vector2(0, 4), new Vector2(120, 16), 6.5f, new Color(1f, .9f, .68f));
         CreateDialogText("Status", full, title, "載入中…",
