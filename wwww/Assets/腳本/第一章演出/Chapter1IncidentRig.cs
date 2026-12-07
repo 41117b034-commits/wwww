@@ -61,6 +61,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     public bool resisting;
     public bool strugglingInPlace;
     public Vector3 dragDirection;
+    Vector3 resistanceTravel;
+    float resistanceBlend;
+    float ResistanceWeight => Mathf.SmoothStep(0f, 1f, resistanceBlend);
     public float braceWeight;
     public bool GuardingWeddingCloth { get; private set; }
     Transform[] releasedArmBones;
@@ -579,6 +582,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         pushTarget = null;
         resisting = strugglingInPlace = strike = kicking = false;
         dragDirection = Vector3.zero;
+        resistanceTravel = Vector3.zero;
+        resistanceBlend = 0f;
         braceWeight = 0f;
         GuardingWeddingCloth = false;
     }
@@ -591,6 +596,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         locomotionWeight = smoothLocomotion
             ? Mathf.MoveTowards(locomotionWeight, walking && !frozen ? 1f : 0f, Time.deltaTime * 6f)
             : (walking && !frozen ? 1f : 0f);
+        resistanceBlend = Mathf.MoveTowards(resistanceBlend, resisting && !frozen ? 1f : 0f, Time.deltaTime * 4f);
         Vector3 right = Vector3.Cross(Vector3.up, Forward);
         if (pushTarget != null && !pushing)
         {
@@ -620,11 +626,18 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         // During the 60% stance phase the foot travels exactly opposite to the
         // actor's displacement. Match phase advance to the authored stride.
-        if (walking && !frozen) phase += Mathf.Min(distance, Height * 0.2f) / Mathf.Max(0.1f, Height * 0.23f * strideScale / 0.6f) * Mathf.PI * 2f;
-        // Root travel stops twice on the path and for the entire choice. Keep
-        // time for recovery steps in those intervals, including at zero speed.
-        if (resisting && !frozen)
-            phase += Time.deltaTime * (5.9f + .65f * Mathf.Sin(Time.time * 1.31f)) * RecoveryStepWeight;
+        if (!frozen)
+        {
+            float stridePhase = walking ? Mathf.Min(distance, Height * .2f)
+                / Mathf.Max(.1f, Height * .23f * strideScale / .6f) * Mathf.PI * 2f : 0f;
+            float recoveryPhase = resisting ? Time.deltaTime * (5.4f + .45f * Mathf.Sin(Time.time * 1.31f))
+                * (1f - locomotionWeight) : 0f;
+            phase += Mathf.Max(stridePhase, recoveryPhase);
+            if (resisting && dragDirection.sqrMagnitude > .01f)
+                resistanceTravel = resistanceTravel.sqrMagnitude > .01f
+                    ? Vector3.Slerp(resistanceTravel, dragDirection, 1f - Mathf.Exp(-12f * Time.deltaTime))
+                    : dragDirection;
+        }
         if (running && locomotionWeight > 0f)
         {
             float effort = locomotionWeight;
@@ -655,12 +668,12 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             var spine = B(HumanBodyBones.Spine);
             if (spine != null) spine.rotation = Quaternion.AngleAxis(-5f * effort, right) * spine.rotation;
         }
-        if (resisting && !frozen)
+        if (resistanceBlend > 0f && !frozen)
         {
             float brace = .42f * WristPull + .58f * braceWeight;
             Vector3 away = gripPartner ? Vector3.ProjectOnPlane(transform.position - gripPartner.position, Vector3.up).normalized : -Forward;
             hips.position += (away * (.014f + .035f * brace) - Vector3.up * (.048f + .034f * brace)
-                - right * .018f * Mathf.Sin(phase)) * Height;
+                - right * .018f * Mathf.Sin(phase)) * (Height * ResistanceWeight);
         }
         ApplyLeg(leftThigh, leftCalf, leftFoot, leftAnkle, leftFootRotation, phase);
         ApplyLeg(rightThigh, rightCalf, rightFoot, rightAnkle, rightFootRotation, phase + Mathf.PI);
@@ -999,20 +1012,21 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             else target += Forward * Height * 0.10f * pushWeight
                 + Vector3.up * Height * 0.025f * Mathf.Sin(pushWeight * Mathf.PI);
         }
-        if (resisting && !frozen)
+        if (resistanceBlend > 0f && !frozen)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
-            float swing = Mathf.Clamp01((cycle - .58f) / .42f);
+            float swing = Mathf.InverseLerp(.60f, 1f, cycle);
             float lift = Mathf.Pow(Mathf.Sin(swing * Mathf.PI), 2f);
             float recovery = RecoveryStepWeight;
-            Vector3 travel = dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
+            Vector3 travel = resistanceTravel.sqrMagnitude > .01f ? resistanceTravel : Forward;
             Vector3 side = Vector3.Cross(Vector3.up, Forward) * (foot == leftFoot ? -1f : 1f);
-            // Only the swing leg lifts or recoils. At a full stop the other
-            // foot holds its planted position while the pelvis shifts over it.
-            target += (travel * (WalkFootOffset(p) * .115f * strideScale * (1f - recovery))
+            // Keep the planted sole moving against the root even as she braces.
+            // Only the airborne foot recoils, then rolls back onto the ground.
+            target += (travel * (WalkFootOffset(p) * .115f * strideScale * locomotionWeight)
                 + side * (.023f + .021f * recovery)
-                + ((-Forward * .080f + side * .026f) * recovery + Vector3.up * Mathf.Lerp(.066f, .09f, recovery)) * lift) * Height;
-            footRotation = Quaternion.AngleAxis(-10f * lift, Vector3.Cross(Vector3.up, Forward)) * footRotation;
+                + ((-Forward * .080f + side * .026f) * recovery + Vector3.up * Mathf.Lerp(.060f, .084f, recovery)) * lift)
+                * (Height * ResistanceWeight);
+            footRotation = Quaternion.AngleAxis(-10f * lift * ResistanceWeight, Vector3.Cross(Vector3.up, Forward)) * footRotation;
         }
         else if (locomotionWeight > 0f)
         {
@@ -1077,7 +1091,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             foot.rotation = Quaternion.AngleAxis(-9f * swing * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
         }
     }
-    float RecoveryStepWeight => strugglingInPlace || !walking ? 1f : braceWeight;
+    float RecoveryStepWeight => strugglingInPlace ? 1f : Mathf.Lerp(1f, .32f + .48f * braceWeight, locomotionWeight);
     float StrugglePhase => Time.time * 4.15f + .46f * Mathf.Sin(Time.time * 1.6f);
     float WristPull => frozen ? .5f : Mathf.SmoothStep(0f, 1f, .5f + .5f * Mathf.Sin(StrugglePhase));
 

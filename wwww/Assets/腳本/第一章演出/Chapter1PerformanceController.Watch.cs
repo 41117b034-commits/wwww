@@ -343,7 +343,9 @@ public partial class Chapter1PerformanceController
         var leaveSecond = new List<Vector3> { second.transform.position, exit + right * doorwayHeight * .34f - direction * doorwayHeight * .43f };
         yield return WalkWatchPaths(first, leaveFirst, second, leaveSecond, crowd, .52f);
         SetWeddingDramaBeat("watch-departure-tableau");
-        yield return new WaitForSeconds(Mathf.Max(.50f, minimumPoliceExitSeconds - (Time.time - departureStarted)));
+        float holdUntil = Mathf.Max(Time.time + .5f, departureStarted + minimumPoliceExitSeconds);
+        yield return PlayWeddingClosingNarration();
+        while (Time.time < holdUntil) yield return null;
     }
 
     IEnumerator WalkWatchPaths(Chapter1IncidentRig first, List<Vector3> firstPath,

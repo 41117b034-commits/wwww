@@ -12762,6 +12762,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield return EndingFallbackRoutine();
         }
 
+        yield return PlayWeddingClosingNarration();
         SetMission("");
         SaveChapterResult();
         chapterCompleted = true;

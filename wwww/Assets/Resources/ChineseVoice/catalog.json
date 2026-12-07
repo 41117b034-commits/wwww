@@ -4,6 +4,12 @@
   "female": "zh-TW-HsiaoChenNeural",
   "entries": [
     {
+      "chinese": "族人們望著警察的背影，卻無能為力。",
+      "source": "Chapter1:Chapter1PerformanceController.Doorway.cs",
+      "resource": "ChineseVoice/Audio/wedding_closing_narration",
+      "provider": "Offline ZipVoice-Distill with the original wedding closing narrator"
+    },
+    {
       "chinese": "這種野蠻婚禮，也敢辦得這麼熱鬧。",
       "source": "Chapter1:Chapter1PerformanceController.Confrontation.cs",
       "resource": "ChineseVoice/Audio/wedding_officer_insult",

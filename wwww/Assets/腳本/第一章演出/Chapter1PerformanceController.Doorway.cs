@@ -9,6 +9,7 @@ public partial class Chapter1PerformanceController
     [Min(0.1f)] public float incidentDoorDragSeconds = 5.5f;
     [Min(0.1f)] public float incidentKnockoutHoldSeconds = 3f;
     private const string DoorwayProtest = "放開我！";
+    private const string WeddingClosingLine = "族人們望著警察的背影，卻無能為力。";
     private const float DoorwayReactionSeconds = .75f;
     bool doorwayStaged;
     Chapter1IncidentRig doorwayOfficer, doorwayVictim;
@@ -231,7 +232,7 @@ public partial class Chapter1PerformanceController
         Vector3 finalFocus = door - doorwayRight * doorwayHeight * 0.66f + Vector3.up * doorwayHeight * 0.50f;
         float dragSeconds = Mathf.Max(incidentDoorDragSeconds, escortLength / (doorwayHeight * 0.49f));
         doorwayOfficer.walking = doorwayVictim.walking = true;
-        doorwayVictim.strideScale = 0.78f;
+        doorwayVictim.strideScale = 1.04f;
         for (float elapsed = 0f; elapsed < dragSeconds; elapsed += Time.deltaTime)
         {
             float t = DoorwayPullProgress(elapsed / dragSeconds, out doorwayVictim.braceWeight);
@@ -292,22 +293,22 @@ public partial class Chapter1PerformanceController
         Debug.Log("[Doorway] Choice ready; both actors held at the entrance.");
     }
 
-    // Each step covers a different distance. Both actors stop on the same beat
-    // as she braces, so their grip stays connected through the changes of pace.
+    // Her effort changes during the shot while the pair keeps moving along the path.
     static float DoorwayPullProgress(float t, out float brace)
     {
         t = Mathf.Clamp01(t);
-        float step = t < .39f ? Mathf.InverseLerp(0f, .30f, t)
-            : t < .71f ? Mathf.InverseLerp(.39f, .64f, t)
-            : Mathf.InverseLerp(.71f, 1f, t);
-        float start = t < .39f ? 0f : t < .71f ? .34f : .61f;
-        float end = t < .39f ? .34f : t < .71f ? .61f : 1f;
         float caught = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .28f, t))
             * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.39f, .49f, t)));
         float second = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.53f, .63f, t))
             * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.71f, .83f, t)));
         brace = Mathf.Max(caught, second);
-        return Mathf.Lerp(start, end, Mathf.SmoothStep(0f, 1f, step));
+        return WatchWalkProgress(t);
+    }
+
+    IEnumerator PlayWeddingClosingNarration()
+    {
+        var voice = GameLanguageSettings.ChineseVoice ? null : Resources.Load<AudioClip>("Chapter1Voice/15_closing_tegu");
+        yield return PlayPoliceVoicedLine("旁白", WeddingClosingLine, voice, 4.2f, holdForCaption: true);
     }
     IEnumerator ResolveDoorwayChoice(ConflictChoice choice)
     {
@@ -512,7 +513,10 @@ public partial class Chapter1PerformanceController
         knockoutDizzyVisible = false;
         SetWeddingDramaBeat("intervene-knockout");
         if (dialogueUI != null) dialogueUI.HideInstant();
-        yield return new WaitForSecondsRealtime(incidentKnockoutHoldSeconds);
+        float holdUntil = Time.unscaledTime + incidentKnockoutHoldSeconds;
+        yield return new WaitForSecondsRealtime(Mathf.Min(.55f, incidentKnockoutHoldSeconds));
+        yield return PlayWeddingClosingNarration();
+        while (Time.unscaledTime < holdUntil) yield return null;
         chapterCompleted = true;
         cinematicStoryPlaying = false;
         SaveChapterResult();
@@ -520,13 +524,6 @@ public partial class Chapter1PerformanceController
     }
     void DrawDoorwayHud()
     {
-        // The staged doorway owns OnGUI through both ending branches. Keep
-        // narration visible when this scene uses the fallback subtitle HUD.
-        if (!waitingForChoice && showFallbackHud && dialogueUI == null && GameLanguageSettings.SubtitlesEnabled)
-        {
-            EnsureHudStyles();
-            DrawFallbackDialogue();
-        }
         if (doorwayVignetteAmount > 0)
         {
             if (doorwayVignette == null)
@@ -537,6 +534,11 @@ public partial class Chapter1PerformanceController
                 doorwayVignette.Apply();
             }
             Color previous = GUI.color; GUI.color = new Color(1, 1, 1, doorwayVignetteAmount); GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), doorwayVignette); GUI.color = previous;
+        }
+        if (!waitingForChoice && showFallbackHud && dialogueUI == null && GameLanguageSettings.SubtitlesEnabled)
+        {
+            EnsureHudStyles();
+            DrawFallbackDialogue();
         }
         if (!waitingForChoice || choiceUI) return;
         EnsureHudStyles();
