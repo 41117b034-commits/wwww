@@ -168,10 +168,23 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         FollowGuide.Hide();
         CurrentStage=Stage.Injury;CompanionsWaiting=false;player.canMove=false;player.canLook=true;
         ui.objective.text="比胡受傷了";ui.hint.text="";player.FocusOn(InjuryPosition+Vector3.up*.9f);
-        if(AmbushGuard)AmbushGuard.StagedAimWeight=1;
-        yield return new WaitForSeconds(.65f);
-        if(AmbushGuard)AmbushGuard.FireStagedShot();
-        AmbushShotFired=true;ambushRevealing=true;
+        if (AmbushGuard)
+        {
+            ShowAmbushOfficer(true);
+            ambushRevealing = true;
+            for (float elapsed=0; elapsed<.72f; elapsed+=Time.deltaTime)
+            {
+                float rise=Mathf.SmoothStep(0,1,elapsed/.72f);
+                AmbushGuard.StagedCrouch=1-rise;
+                AmbushGuard.StagedAimWeight=rise;
+                yield return null;
+            }
+            AmbushGuard.StagedCrouch=0;
+            while (ambushRevealing && !AmbushGuard.Defeated) yield return null;
+            AmbushGuard.FireStagedShot();
+        }
+        AmbushShotFired=true;
+        ShowPihuHit(true);
         SetPihuCollision(false);
         for(float t=0;t<1.35f;t+=Time.deltaTime){Pose.SetInjured(Mathf.SmoothStep(0,1,t/1.35f));yield return null;}
         Pose.SetInjured(1);
@@ -189,7 +202,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     }
     void ResetCheckpoint(bool retry)
     {
-        if(retry){ClearGuard();PrepareAmbush(true);}
+        if(retry){ClearGuard();PrepareAmbush(true); ShowPihuHit(false);}
         bypasses.Clear();bawanMotor.Reset();pihuMotor.Reset();tadoMotor.Reset();bawanIndex=tadoIndex=0;
         Health=100;hurtAt=-10;noticeUntil=0;LiftProgress=0;Delivered=false;
         CarryTransition=false;Pose.SetCarried(0,player.transform,Vector3.forward);
@@ -333,7 +346,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     }
     void UpdateHud()
     {
-        combat.healthText.text="生命值  "+Health+" / 100";
+        combat.ShowHealth(Health);
         var w=combat.weapons;combat.ammoText.text=Supporting?"正在背負比胡 · 武器收起":w.Selected==Chapter3Weapons.Weapon.Knife?"獵刀":"村田十八年式  "+(w.Loaded?1:0)+" / 1   備彈 "+w.Reserve;
         combat.combatText.text=Supporting?"比胡在你背上\n前往接應棚 · "+player.InteractKey+" 可放下":CurrentStage==Stage.AwaitingLift?"背起比胡  "+Mathf.RoundToInt(LiftProgress*100)+"%":"沿林路前進，跟同伴保持距離";
         if(!Supporting)
@@ -431,6 +444,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     public void Suspend()
     {
         ReleaseAmbush();
+        if (woundMark) Destroy(woundMark);
         if(footsteps)footsteps.Stop();
         if(FollowGuide)FollowGuide.Hide();
         if(Ending)Ending.Suspend();
@@ -440,7 +454,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(school){school.bawan.speaking=school.pihu.speaking=school.tado.speaking=false;}
         if(player){player.speed=Chapter3Player.WalkSpeed;player.view.fieldOfView=60;}
     }
-    void OnDestroy(){if(choicePanel)Destroy(choicePanel);}
+    void OnDestroy(){if(choicePanel)Destroy(choicePanel); if(woundMaterial)Destroy(woundMaterial);}
     void BuildChoice()
     {
         var panel=Panel(ui.canvas.transform,"比胡救援選擇",new Vector2(.14f,.27f),new Vector2(.86f,.74f));choicePanel=panel.gameObject;

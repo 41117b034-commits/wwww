@@ -247,12 +247,14 @@ public partial class Chapter1PerformanceController
         feast.localScale *= height / 1.7f;
         feastBowl = feast.Find("FeastBowl");
         feastCup = feast.Find("FeastCup");
+        Chapter1CupWine.Fill(feastCup);
     }
 
     private GameObject CreatePlayerCup()
     {
         Renderer reference = ceremonyCup ? ceremonyCup.GetComponentInChildren<Renderer>() : null;
         GameObject cup = CreateWeddingProp(bambooCupModel, reference ? reference.sharedMaterial : null, "WeddingBambooCup", PlayerCupHeight);
+        Chapter1CupWine.Fill(cup.transform);
         AttachCarryHand(cup.transform, cupHandMesh, "握竹杯的右手", Vector3.up * CupGripHeight);
         return cup;
     }
@@ -388,8 +390,7 @@ public partial class Chapter1PerformanceController
 
     private void InvitePlayerToHelp()
     {
-        ShowLine("新郎", GroomRequest, 4.4f);
-        greetingUntil = Time.time + (chineseSpeech && chineseSpeech.HasAudio ? chineseSpeech.Remaining : 4.4f);
+        greetingUntil = Time.time + ShowLine("新郎", GroomRequest, 4.4f);
         if (groomPose) groomPose.Beckon();
         if (bridePose) bridePose.Beckon();
     }

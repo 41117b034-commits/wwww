@@ -11,13 +11,18 @@ public sealed partial class Chapter3Rescue
     // The officer never walks out into the middle of the retreat route.
     public Vector3 AmbushFiringPosition=>new Vector3(-6.65f,0,93.65f);
     static readonly Vector3[] ambushExit={new Vector3(-9.4f,0,94.3f),new Vector3(-6.65f,0,94.3f),new Vector3(-6.65f,0,93.65f)};
+    Renderer[] hiddenOfficer;
     bool ambushRevealing;
+    void ShowAmbushOfficer(bool visible)
+    {
+        if (hiddenOfficer == null) return;
+        foreach (var part in hiddenOfficer) if (part) part.forceRenderingOff = !visible;
+    }
     int ambushLeg;
 
     void PrepareAmbush(bool checkpoint)
     {
-        // The existing 1.58 m roadside rock hides the torso. The head and an
-        // outside shoulder can be glimpsed from the approaching forest path.
+        // Keep the waiting performer crouched behind the rock until the reunion cue.
         var go=Instantiate(combat.enemyTemplates[0],school.transform);
         go.name="林路岩石後埋伏的警察";
         go.transform.position=checkpoint?ambushExit[ambushExit.Length-1]:AmbushHiddenPosition;
@@ -26,6 +31,9 @@ public sealed partial class Chapter3Rescue
         AmbushGuard.engagementRange=17;AmbushGuard.escortTarget=null;
         AmbushGuard.AttackEnabled=false;AmbushGuard.StagedAimTarget=school.pihu;AmbushGuard.StagedAimWeight=.35f;
         battle.Enemies.Add(AmbushGuard);go.SetActive(true);
+        AmbushGuard.StagedCrouch=checkpoint?0:1;
+        hiddenOfficer=go.GetComponentsInChildren<Renderer>(true);
+        ShowAmbushOfficer(checkpoint);
         ambushMotor.Reset();ambushLeg=checkpoint?ambushExit.Length:0;
         AmbushShotFired=AmbushRevealed=checkpoint;ambushRevealing=false;
     }
@@ -40,6 +48,45 @@ public sealed partial class Chapter3Rescue
         }
         if(ambushLeg>=ambushExit.Length){AmbushRevealed=true;ambushRevealing=false;}
     }
+    GameObject woundMark;
+    Material woundMaterial;
+    void ShowPihuHit(bool impact)
+    {
+        var rig = school.pihu.Rig;
+        if (!rig) return;
+        if (!woundMark)
+        {
+            var leg = Chapter1WeddingRigBones.Resolve(rig.animator, HumanBodyBones.LeftLowerLeg, "L_Calf", "LeftLeg");
+            if (!leg) return;
+            Vector3 facing = Vector3.ProjectOnPlane(player.view.transform.position-leg.position, Vector3.up).normalized;
+            float height = Mathf.Max(1f,rig.Height);
+            woundMark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            woundMark.name = "比胡腿上的血跡";
+            var collider = woundMark.GetComponent<Collider>(); collider.enabled=false; Destroy(collider);
+            var spot = woundMark.transform;
+            spot.SetPositionAndRotation(leg.position + facing * (height*.046f) - Vector3.up * (height*.045f),
+                facing.sqrMagnitude>.01f ? Quaternion.LookRotation(facing) : Quaternion.identity);
+            spot.localScale = new Vector3(.074f,.118f,.041f)*height;
+            spot.SetParent(leg,true);
+            if (!woundMaterial) woundMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            woundMaterial.color = new Color(.38f,.035f,.025f);
+            if (woundMaterial.HasProperty("_Smoothness")) woundMaterial.SetFloat("_Smoothness",.42f);
+            woundMark.GetComponent<Renderer>().sharedMaterial=woundMaterial;
+        }
+        if (!impact) return;
+        var burst = new GameObject("衣物中彈與血點").AddComponent<ParticleSystem>();
+        burst.transform.SetPositionAndRotation(woundMark.transform.position,woundMark.transform.rotation);
+        burst.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main=burst.main;main.loop=false;main.playOnAwake=false;main.startLifetime=new ParticleSystem.MinMaxCurve(.12f,.32f);
+        main.startSpeed=new ParticleSystem.MinMaxCurve(.45f,1.5f);main.startSize=new ParticleSystem.MinMaxCurve(.016f,.045f);
+        main.gravityModifier=.65f; main.simulationSpace=ParticleSystemSimulationSpace.World;
+        var emission=burst.emission;emission.enabled=false;
+        var cone=burst.shape;cone.shapeType=ParticleSystemShapeType.Cone;cone.radius=.035f;cone.angle=32;
+        var renderer=burst.GetComponent<ParticleSystemRenderer>();renderer.renderMode=ParticleSystemRenderMode.Mesh;
+        renderer.mesh=woundMark.GetComponent<MeshFilter>().sharedMesh;renderer.sharedMaterial=woundMaterial;
+        burst.Play();burst.Emit(13);Destroy(burst.gameObject,.65f);
+    }
+
     void ReleaseAmbush()
     {
         if(AmbushGuard)
@@ -47,6 +94,7 @@ public sealed partial class Chapter3Rescue
             if(battle)battle.Enemies.Remove(AmbushGuard);
             AmbushGuard.gameObject.SetActive(false);Destroy(AmbushGuard.gameObject);
         }
+        hiddenOfficer=null;
         AmbushGuard=null;AmbushShotFired=AmbushRevealed=ambushRevealing=false;
         ambushMotor.Reset();ambushLeg=0;
     }

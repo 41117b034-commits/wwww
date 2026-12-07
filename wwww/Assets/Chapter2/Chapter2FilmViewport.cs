@@ -9,7 +9,7 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
     Camera view;
     VideoPlayer player;
     Chapter2OpeningFraming framing;
-    const float EyeEdgeMargin = .09f;
+    const float EyeEdgeMargin = .19f;
     static readonly int PictureBounds = Shader.PropertyToID("_PictureBounds");
     static readonly int SurroundTexture = Shader.PropertyToID("_SurroundTex");
     Rect coverage, overlap, uv;

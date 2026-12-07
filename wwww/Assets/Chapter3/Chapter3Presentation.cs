@@ -36,7 +36,16 @@ public sealed class Chapter3Presentation : MonoBehaviour
     }
     void Awake()
     {
-        if (objective) objective.transform.parent.gameObject.SetActive(false);
+        if (objective)
+        {
+            var panel = (RectTransform)objective.transform.parent;
+            panel.anchorMin = new Vector2(.25f,.80f); panel.anchorMax = new Vector2(.75f,.925f);
+            panel.offsetMin = panel.offsetMax = Vector2.zero;
+            objective.fontStyle = FontStyle.Bold;
+            objective.resizeTextForBestFit = true;
+            objective.resizeTextMinSize = 20; objective.resizeTextMaxSize = 31;
+            panel.gameObject.SetActive(true);
+        }
         GameDialogueOverlay.Ensure(canvas ? canvas : GetComponent<Canvas>());
         GameViewFade.Attach(fade);
         if (progress) progress.gameObject.SetActive(false);

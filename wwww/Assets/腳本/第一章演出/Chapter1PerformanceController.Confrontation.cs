@@ -21,7 +21,8 @@ public partial class Chapter1PerformanceController
     {
         if (courtyardGroundCups != null)
             foreach (var cup in courtyardGroundCups)
-                if (cup) SetWineOnGround(cup.transform);
+                if (cup) { SetWineOnGround(cup.transform); Chapter1CupWine.Fill(cup.transform); }
+        if (ceremonyCup) Chapter1CupWine.Fill(ceremonyCup.transform);
         if (incidentGroundWineProps != null)
             foreach (var prop in incidentGroundWineProps)
                 if (prop) SetWineOnGround(prop);

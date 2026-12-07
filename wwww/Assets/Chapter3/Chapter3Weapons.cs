@@ -94,7 +94,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 if (player.ReadKnifeSwing()) RequestAttackAt(rightHandPose);
             }
-            else if (player.RightAPressed) RequestAttack();
+            else if (player.RifleTriggerPressed) RequestAttack();
         }
         else if (m?.leftButton.wasPressedThisFrame == true)
         {
@@ -200,7 +200,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 bool onForestPath = combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Active;
                 message = onForestPath ? "備彈用盡。" : combat.player.IsVR
-                    ? "備彈用盡，靠近補給箱按右手扳機補充備彈。" : "備彈用盡，到補給箱補充備彈。";
+                    ? "備彈用盡，靠近補給箱按左手 Y 補充備彈。" : "備彈用盡，到補給箱補充備彈。";
             }
             Notice(message); busyUntil = Time.time + .25f; return false;
         }
@@ -302,7 +302,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (!combat || !combat.Fighting) return;
         if (combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Supporting)
             Notice("正在扶行，放下比胡後才能使用武器。");
-        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 A 射擊。" : "正在裝填，完成後才能再次射擊。");
+        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 R2 扳機射擊。" : "正在裝填，完成後才能再次射擊。");
         else Notice(Selected == Weapon.Rifle ? "槍械復位中，稍後再操作。" : "正在揮刀，稍後再操作。", 1);
     }
     public bool Reload()
@@ -330,7 +330,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             if (!combat.player.IsVR) return Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶";
             if (!combat.player.TryGetHandPose(XRNode.RightHand, out _)) return "等待右手手把恢復追蹤";
-            return Selected == Weapon.Knife ? "揮動右手手把出刀 · 收回再揮" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 A 射擊";
+            return Selected == Weapon.Knife ? "揮動右手手把出刀 · 收回再揮" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 R2 扳機射擊";
         }
     }
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }

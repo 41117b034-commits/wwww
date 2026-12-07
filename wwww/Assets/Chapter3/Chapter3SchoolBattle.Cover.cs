@@ -46,7 +46,9 @@ public sealed partial class Chapter3SchoolBattle
         }
         else
         {
-            if(player.ActionPressed&&!CanUseSupply)CommandEscort();
+            if (!ThreatRevealing && !Returning && !CrossingArrived &&
+                (player.IsVR ? player.ReadEscortWave(Advancing) : player.ActionPressed && !CanUseSupply))
+                CommandEscort();
             if(Returning)
             {
                 guideMotor.Move(school.pihu,safePihu,3.8f);
@@ -72,13 +74,13 @@ public sealed partial class Chapter3SchoolBattle
         }
         UpdateCoverReactions();
         ui.objective.text=Step==0?"照應比胡，穿過東側通路":"跟比胡接近校後，準備撤出";
-        string order=!AtCrossing?"先跟比胡到東側器材後":ThreatRevealing?"警察正在移動 · 留意前方":Returning?"比胡正在撤回":Advancing?"比胡正在穿越 · "+player.InteractKey+" 撤回":
-            CrossingArrived?"比胡已抵達 · 留意通路上的警察":"比胡在器材後等待信號 · "+player.InteractKey+" 前進";
+        string order=!AtCrossing?"先跟比胡到東側器材後":ThreatRevealing?"警察正在移動 · 留意前方":Returning?"比胡正在撤回":Advancing?"比胡正在穿越 · "+(player.IsVR?"右手往回揮":"互動鍵撤回"):
+            CrossingArrived?"比胡已抵達 · 留意通路上的警察":"比胡在器材後等待信號 · "+(player.IsVR?"右手向前揮":"互動鍵前進");
         var guard=Step<Enemies.Count?Enemies[Step]:null;
         string window=guard&&guard.gameObject.activeInHierarchy&&!guard.Defeated&&!ThreatRevealing?
             guard.Telegraphing?"警察正在抬槍！":guard.SafeWindowSeconds>.4f?"警察暫時停火 · 留意再次抬槍":"警察準備瞄準":"";
         combat.combatText.text=order+"\n比胡受壓 "+EscortPressure+" / 3  ·  威脅 "+(CurrentThreatCleared?"已解除":"尚未解除")+(window.Length>0?"\n"+window:"");
-        ui.hint.text=CompletionBlockedByThreat?"比胡已到，先處理警察 · "+combat.weapons.Controls:player.InteractKey+" 指揮前進／撤回 · "+combat.weapons.Controls;
+        ui.hint.text=CompletionBlockedByThreat?"比胡已到，先處理警察 · "+combat.weapons.Controls:(player.IsVR?"向前揮動右手前進，往回揮撤回":"互動鍵指揮前進／撤回")+" · "+combat.weapons.Controls;
     }
     void UpdateCoverReactions()
     {

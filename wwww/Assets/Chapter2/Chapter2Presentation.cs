@@ -34,6 +34,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         if (filmViewActive) return;
         filmViewActive = true;
+        if (inVR) PlaceVRCanvas(false);
         previousMask = view.cullingMask;
         previousClearFlags = view.clearFlags;
         previousBackground = view.backgroundColor;
@@ -59,6 +60,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         if (!filmViewActive) return;
         filmViewActive = false;
+        if (inVR) PlaceVRCanvas(false);
         if (view)
         {
             view.cullingMask = previousMask;
@@ -179,9 +181,9 @@ public sealed class Chapter2Presentation : MonoBehaviour
         else
         {
             panel.SetParent(eye, false);
-            panel.SetLocalPositionAndRotation(Vector3.forward * PanelDistance, Quaternion.identity);
+            panel.SetLocalPositionAndRotation(Vector3.forward * (filmViewActive ? 4.8f : PanelDistance), Quaternion.identity);
         }
-        panel.localScale = Vector3.one * .0023f;
+        panel.localScale = Vector3.one * (.0023f * (filmViewActive ? 4.8f / PanelDistance : 1f));
     }
     public void Line(string name, string text)
     {

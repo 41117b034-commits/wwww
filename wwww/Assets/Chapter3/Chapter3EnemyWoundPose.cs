@@ -37,12 +37,12 @@ public sealed class Chapter3EnemyWoundPose : MonoBehaviour
     }
     void LateUpdate()
     {
-        if(!Prepare()||!enemy.LegWounded)return;
+        if(!Prepare() || (!enemy.LegWounded && enemy.StagedCrouch <= 0))return;
         if(enemy.Defeated){Weight=0;return;}
-        Weight=Mathf.MoveTowards(Weight,1,Time.deltaTime*3.5f);
+        Weight=enemy.LegWounded ? Mathf.MoveTowards(Weight,1,Time.deltaTime*3.5f) : enemy.StagedCrouch;
         for(int i=0;i<2;i++){anchors[i]=feet[i].position;soles[i]=feet[i].rotation;}
         Vector3 forward=rig.Forward,right=Vector3.Cross(Vector3.up,forward);
-        bodyRoot.position-=(Vector3.up*rig.Height*.24f+forward*rig.Height*.035f)*Weight;
+        bodyRoot.position-=(Vector3.up*rig.Height*(enemy.LegWounded ? .24f : .43f)+forward*rig.Height*.035f)*Weight;
         if(spine)spine.rotation=Quaternion.AngleAxis(12*Weight,right)*spine.rotation;
         for(int i=0;i<2;i++)
         {

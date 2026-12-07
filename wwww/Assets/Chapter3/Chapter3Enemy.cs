@@ -18,6 +18,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
     public bool AttackEnabled=true;
     public Chapter2Actor StagedAimTarget;
     public float StagedAimWeight;
+    public float StagedCrouch { get; set; }
     public bool AlliesOnly;
     public bool HoldingFire=>!Defeated&&Time.time<holdFireUntil;
     public float SafeWindowSeconds=>!Defeated&&AttackEnabled&&!Telegraphing?Mathf.Max(0,Mathf.Max(holdFireUntil,nextAttack)-Time.time):0;

@@ -208,13 +208,13 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         bool supply=CanUseSupply;
         if(supply&&!RetreatInputActive)
         {
-            if(player.ActionPressed)combat.weapons.Refill();
-            if(player.IsVR&&(CanMoveBolt||CanAskBawan))ui.hint.text+=" · 右手扳機補充備彈";
-            else ui.hint.text=player.IsVR?"右手扳機補充備彈":"在箱子旁補充備彈";
+            if(player.SupplyPressed)combat.weapons.Refill();
+            if(player.IsVR&&(CanMoveBolt||CanAskBawan))ui.hint.text+=" · 左手 Y 補充備彈";
+            else ui.hint.text=player.IsVR?"左手 Y 補充備彈":"在箱子旁補充備彈";
         }
         UpdateActionPrompt(supply);
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
-        combat.healthText.text="生命值  "+Health+" / 100";
+        combat.ShowHealth(Health);
         var w=combat.weapons;combat.ammoText.text=w.Selected==Chapter3Weapons.Weapon.Rifle?"村田十八年式  "+(w.Loaded?1:0)+" / 1   備彈 "+w.Reserve:"獵刀";
         if(w.Reloading)combat.combatText.text+="\n單發裝填  "+Mathf.CeilToInt(w.ReloadProgress*100)+"%";
         else if(!string.IsNullOrEmpty(w.Feedback))combat.combatText.text+="\n"+w.Feedback;
@@ -361,14 +361,14 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
             return;
         }
         if(supply && !(player.IsVR && (CanMoveBolt || CanAskBawan)))
-        {Menu.ShowAction(player.IsVR?"扳機":"",player.InteractKey+" 補充備彈","補充步槍的備用彈藥");return;}
+        {Menu.ShowAction(player.IsVR?"Y":"",player.SupplyKey+" 補充備彈","補充步槍的備用彈藥");return;}
         if(Selected==Mission.Pihu)
         {
             if(CrossingArrived&&!CurrentThreatCleared){Menu.ShowAction("!","比胡已到，先處理警察","通路安全後再一起前進");return;}
             if(!AtCrossing||ThreatRevealing||Returning||CrossingArrived){Menu.HideAction();return;}
             if(Flat(player.InteractionPosition,school.pihu.transform.position)>18)
-                Menu.ShowAction("!","靠近比胡","回到能照應他的位置，再按"+player.InteractKey+"示意");
-            else Menu.ShowAction(player.IsVR?"扳機":"",Advancing?"示意比胡撤回":"示意比胡前進",
+                Menu.ShowAction("!","靠近比胡",player.IsVR?"靠近後向前揮動右手":"回到能照應他的位置，再按互動鍵示意");
+            else Menu.ShowAction("",Advancing ? (player.IsVR ? "右手往回揮，示意比胡撤回" : "示意比胡撤回") : (player.IsVR ? "右手向前揮，示意比胡前進" : "示意比胡前進"),
                 Advancing?"比胡正在穿越通道":CurrentThreatCleared?"警察已倒下，比胡正等你的信號":"先留意警察，準備好再示意");
             return;
         }

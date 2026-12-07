@@ -19,6 +19,9 @@ public sealed class Chapter3Player : MonoBehaviour
     public float speed = WalkSpeed;
     [SerializeField, Tooltip("第三章 VR 視角額外提高的公尺數")]
     float vrEyeHeightOffset = .30f;
+    float calibratedEyeOffset;
+    XRInputSubsystem eyeSubsystem;
+    TrackingOriginModeFlags eyeOrigin;
     public bool IsVR { get; private set; }
     // Keep the visual lift out of body-based story triggers. Leaning and crouching still move the body point.
     public Vector3 TorsoPosition => view.transform.position - Vector3.up * (.38f + (IsVR ? vrEyeHeightOffset : 0f));
@@ -27,6 +30,9 @@ public sealed class Chapter3Player : MonoBehaviour
         : transform.position;
     public bool ControlsFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : Application.isFocused;
     public bool ActionPressed { get; private set; }
+    public bool RifleTriggerPressed { get; private set; }
+    public bool SupplyPressed => IsVR ? buttons.YPressed : ActionPressed;
+    public string SupplyKey => IsVR ? "左手 Y" : "互動鍵";
     readonly ChapterVRButtons buttons = new ChapterVRButtons();
     int menuFrame = -1;
     bool holdingAction;
@@ -94,11 +100,22 @@ public sealed class Chapter3Player : MonoBehaviour
     void OnDisable()
     {
         Application.onBeforeRender -= ApplyHeadPose;
+        if (eyeSubsystem != null) eyeSubsystem.trackingOriginUpdated -= RecenterEyes;
+        eyeSubsystem = null;
+        eyeOrigin = TrackingOriginModeFlags.Unknown;
         if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
     }
     void RefreshHead()
     {
         head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+        var subsystem = head.isValid ? head.subsystem : null;
+        if (eyeSubsystem != subsystem)
+        {
+            if (eyeSubsystem != null) eyeSubsystem.trackingOriginUpdated -= RecenterEyes;
+            eyeSubsystem = subsystem;
+            if (subsystem != null) subsystem.trackingOriginUpdated += RecenterEyes;
+            RecenterEyes(subsystem);
+        }
         if (IsVR != head.isValid)
         {
             IsVR = head.isValid;
@@ -107,6 +124,7 @@ public sealed class Chapter3Player : MonoBehaviour
         }
         ApplyHeadPose();
     }
+    void RecenterEyes(XRInputSubsystem _) => eyeOrigin = TrackingOriginModeFlags.Unknown;
     void ApplyHeadPose()
     {
         if (!head.isValid || (head.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) && !tracked)) return;
@@ -118,12 +136,19 @@ public sealed class Chapter3Player : MonoBehaviour
         var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
         if (origin == TrackingOriginModeFlags.Unknown || (hasState && (state & InputTrackingState.Position) == 0) ||
             !head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 position)) return;
-        view.transform.localPosition = TrackingPosition(position, origin);
+        if (eyeOrigin != origin)
+        {
+            if ((origin & TrackingOriginModeFlags.Floor) != 0 && position.y < .20f) return;
+            float standingEye = Mathf.Max(1.70f, desktopEye.y) + vrEyeHeightOffset;
+            calibratedEyeOffset = standingEye - position.y;
+            if ((origin & TrackingOriginModeFlags.Floor) != 0) calibratedEyeOffset = Mathf.Max(0, calibratedEyeOffset);
+            eyeOrigin = origin;
+        }
+        view.transform.localPosition = TrackingPosition(position);
     }
-    Vector3 TrackingPosition(Vector3 position, TrackingOriginModeFlags origin)
+    Vector3 TrackingPosition(Vector3 position)
     {
-        position.y += vrEyeHeightOffset;
-        if ((origin & TrackingOriginModeFlags.Floor) == 0) position.y += desktopEye.y;
+        position.y += calibratedEyeOffset;
         return position;
     }
     public bool TryGetHandPose(XRNode node, out Pose pose)
@@ -132,10 +157,10 @@ public sealed class Chapter3Player : MonoBehaviour
         if (!IsVR || !ControlsFocused) return false;
         var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
         var hand = InputDevices.GetDeviceAtXRNode(node);
-        if (origin == TrackingOriginModeFlags.Unknown ||
+        if (origin == TrackingOriginModeFlags.Unknown || eyeOrigin != origin ||
             !TrackedPosition(hand, InputTrackingState.Position | InputTrackingState.Rotation, out var position) ||
             !hand.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation)) return false;
-        pose = new Pose(transform.TransformPoint(TrackingPosition(position, origin)), transform.rotation * rotation);
+        pose = new Pose(transform.TransformPoint(TrackingPosition(position)), transform.rotation * rotation);
         return true;
     }
     public Quaternion RightPointerRotation(Quaternion gripRotation)
@@ -177,6 +202,7 @@ public sealed class Chapter3Player : MonoBehaviour
         buttons.Read(vrInput, left, right);
         RifleAimHeld = vrInput && (LeftXHeld || (left.TryGetFeatureValue(CommonUsages.gripButton, out bool grip) && grip));
         if (!buttons.AHeld) holdingAction = false;
+        RifleTriggerPressed = false;
         ActionPressed = ControlsFocused && Keyboard.current?.eKey.wasPressedThisFrame == true;
         if (!vrInput || !right.isValid)
         {
@@ -192,9 +218,37 @@ public sealed class Chapter3Player : MonoBehaviour
         }
         if (right.TryGetFeatureValue(CommonUsages.triggerButton, out bool down))
         {
-            if (down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger) ActionPressed = true;
+            if (down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger) RifleTriggerPressed = ActionPressed = true;
             triggerArmed = !down;
         }
+    }
+    Vector3 signalHand, signalHead, signalFacing;
+    float signalStart, lastSignalSample = -1f;
+    bool signalRetreat;
+
+    public bool ReadEscortWave(bool retreat)
+    {
+        var right = previousRightDevice;
+        if (!ControlsFocused || !TryGetHandPose(XRNode.RightHand, out _) ||
+            !TrackedPosition(right, InputTrackingState.Position, out var hand) ||
+            !TrackedPosition(head, InputTrackingState.Position, out var eye))
+        { lastSignalSample = -1; return false; }
+        Vector3 facing = Vector3.ProjectOnPlane(transform.InverseTransformDirection(view.transform.forward),Vector3.up).normalized;
+        float now = Time.unscaledTime;
+        float direction = retreat ? -1 : 1;
+        if (now-lastSignalSample > .18f || now-signalStart > .70f || retreat != signalRetreat ||
+            Vector3.Dot(facing,signalFacing) < .94f ||
+            Vector3.Dot(hand-signalHand, facing)*direction < -.025f)
+        {
+            signalHand=hand; signalHead=eye; signalFacing=facing; signalStart=now; signalRetreat=retreat;
+        }
+        lastSignalSample=now;
+        Vector3 travel=hand-signalHand;
+        float distance=Mathf.Min(Vector3.Dot(travel,signalFacing)*direction,
+            Vector3.Dot(travel-(eye-signalHead),signalFacing)*direction);
+        if (distance < .16f || now-signalStart < .065f || travel.magnitude > .8f) return false;
+        lastSignalSample=-1;
+        return true;
     }
     public void ResetKnifeMotion() => knifeSwing = default;
 

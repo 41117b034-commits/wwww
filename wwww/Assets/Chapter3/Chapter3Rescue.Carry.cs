@@ -38,6 +38,7 @@ public sealed partial class Chapter3Rescue
     IEnumerator TransferCarry(Vector3 target,float from,float to,float seconds)
     {
         Vector3 start=school.pihu.transform.position;
+        CarryPulse(to > from ? .32f : .22f, .14f);
         // A continuous transfer of the original actor, not a second avatar
         // attached to the camera. No view pitch is inherited by the carried body.
         for(float time=0;time<seconds;time+=Time.deltaTime)
@@ -48,5 +49,18 @@ public sealed partial class Chapter3Rescue
             yield return null;
         }
         school.pihu.transform.position=target;Pose.SetCarried(to,player.transform,carryForward);
+        CarryPulse(to > from ? .19f : .31f, .16f);
+    }
+    void CarryPulse(float strength, float duration)
+    {
+        if (!player.IsVR || !player.ControlsFocused) return;
+        Pulse(UnityEngine.XR.XRNode.LeftHand);
+        Pulse(UnityEngine.XR.XRNode.RightHand);
+        void Pulse(UnityEngine.XR.XRNode node)
+        {
+            var hand = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+            if (hand.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse && caps.numChannels>0)
+                hand.SendHapticImpulse(0,strength,duration);
+        }
     }
 }

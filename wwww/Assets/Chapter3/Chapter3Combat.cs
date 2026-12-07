@@ -95,6 +95,39 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         if(weapons)weapons.Suspend();if(hud)hud.SetActive(false);if(downPanel)downPanel.SetActive(false);if(hurtOverlay)hurtOverlay.color=Color.clear;
         if(bawan)bawan.speaking=false;if(pihu)pihu.speaking=false;
     }
+    RectTransform healthFill;
+    int shownLife = -1;
+    public void ShowHealth(int amount)
+    {
+        if (!healthText || !hud) return;
+        if (!healthFill)
+        {
+            RectTransform Panel(string label, Transform parent, Vector2 min, Vector2 max, Color tint)
+            {
+                var go = new GameObject(label, typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)go.transform;
+                rect.SetParent(parent,false); rect.anchorMin=min; rect.anchorMax=max;
+                rect.offsetMin=rect.offsetMax=Vector2.zero;
+                var image=go.GetComponent<Image>(); image.color=tint; image.raycastTarget=false;
+                go.layer=parent.gameObject.layer;
+                return rect;
+            }
+            var plate=Panel("玩家生命",hud.transform,new Vector2(.12f,.71f),new Vector2(.34f,.795f),new Color(.05f,.07f,.06f,.92f));
+            var track=Panel("生命條",plate,new Vector2(.07f,.14f),new Vector2(.93f,.34f),new Color(.29f,.30f,.28f));
+            healthFill=Panel("剩餘生命",track,Vector2.zero,Vector2.one,Color.white);
+            var label=healthText.rectTransform;
+            label.SetParent(plate,false);label.anchorMin=new Vector2(.07f,.38f);label.anchorMax=new Vector2(.96f,.98f);
+            label.offsetMin=label.offsetMax=Vector2.zero;healthText.alignment=TextAnchor.MiddleLeft;
+            healthText.resizeTextForBestFit=true;healthText.resizeTextMinSize=17;healthText.resizeTextMaxSize=29;
+        }
+        amount=Mathf.Clamp(amount,0,100);
+        if (shownLife==amount) return;
+        shownLife=amount;
+        healthFill.anchorMax=new Vector2(amount/100f,1f);
+        healthFill.GetComponent<Image>().color=amount<=25?new Color(1,.40f,.32f):amount<=50?new Color(1,.80f,.46f):new Color(.48f,.88f,.64f);
+        healthText.text="生命　"+amount+" / 100";
+    }
+
     void Update()
     {
         if(CurrentStage==Stage.Inactive)return;
@@ -111,7 +144,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         }
         if(warningUntil>0&&Time.time>=warningUntil&&!ui.VoiceBusy){warningUntil=0;ui.Say("",null);}
         playerTarget.position=player.TorsoPosition;
-        healthText.text="生命值  "+Health+" / 100";
+        ShowHealth(Health);
         ammoText.text=weapons.Selected==Chapter3Weapons.Weapon.Rifle ? "村田十八年式  "+(weapons.Loaded?"1":"0")+" / 1   備彈 "+weapons.Reserve : "獵刀";
         string progress="前方巡警  "+DefeatedCount+" / "+enemyTemplates.Length;
         if(Fighting)
@@ -119,11 +152,11 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             UpdateCompanionCover();UpdateCoverGuide();
             player.speed=weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
             bool near=weapons.CanRefill&&Vector3.Distance(player.InteractionPosition,ammoPoint.position)<2.2f;
-            if(near&&player.ActionPressed)weapons.Refill();
+            if(near&&player.SupplyPressed)weapons.Refill();
             string warning=Enemies.Exists(e=>e&&!e.Defeated&&e.Telegraphing)?"警察正在瞄準，移到岩石或木箱後！":"利用掩體接近敵人";
             combatText.text=weapons.Reloading?"單發裝填  "+Mathf.CeilToInt(weapons.ReloadProgress*100)+"%":!string.IsNullOrEmpty(weapons.Feedback)?weapons.Feedback:progress+"\n"+warning;
             string movement=player.IsVR?"左搖桿移動 · ":"";
-            ui.hint.text=(near?(player.IsVR?"右手扳機補充備彈 · ":"補充備彈 · "):movement)+weapons.Controls;
+            ui.hint.text=(near?(player.IsVR?"左手 Y 補充備彈 · ":"補充備彈 · "):movement)+weapons.Controls;
             if(DefeatedCount==enemyTemplates.Length&&!clearedRoutine){clearedRoutine=true;StartCoroutine(ClearEncounter());}
         }
         hurtOverlay.color=new Color(.6f,.025f,.01f,Mathf.Clamp01(1-(Time.time-hurtAt)/.7f)*.32f);

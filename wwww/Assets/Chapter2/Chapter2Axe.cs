@@ -39,7 +39,7 @@ public sealed class Chapter2Axe : MonoBehaviour
 
     struct HandStroke
     {
-        const float MinTipTravel = .22f, MinGripTravel = .08f, MinInwardTravel = .06f, ReturnTravel = .16f;
+        const float MinTipTravel = .13f, MinGripTravel = .045f, MinInwardTravel = .035f, ReturnTravel = .095f;
         HandSample last, start;
         Vector3 impactTip, impactHead, returnAxis, outward;
         float lastMotionTime;
@@ -99,7 +99,7 @@ public sealed class Chapter2Axe : MonoBehaviour
             Vector3 from = origin.TransformPoint(previous.tip);
             Vector3 sweep = origin.TransformVector(step);
             float length = sweep.magnitude;
-            if (length <= .00001f || !trunk.Raycast(new Ray(from, sweep / length), out var hit, length)) return false;
+            if (length <= .00001f || !trunk.Raycast(new Ray(from, sweep / length), out var hit, length + .12f)) return false;
             Vector3 inward = -origin.InverseTransformDirection(hit.normal);
             if (IndependentTravelAlong(step, headStep, inward) < .18f * dt) return false;
             float fraction = Mathf.Clamp01(hit.distance / length);

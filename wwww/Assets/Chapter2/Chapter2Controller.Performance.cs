@@ -168,7 +168,7 @@ public sealed partial class Chapter2Controller
             if (player.IsVR)
             {
                 Vector3 outward = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
-                player.WarpViewToGround(hit.point + outward * .85f, sacredTree.position);
+                player.WarpViewToGround(hit.point + outward * .61f, sacredTree.position);
             }
             else player.FocusOn(hit.point);
         }

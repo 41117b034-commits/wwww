@@ -4885,12 +4885,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (receiver && !GameLanguageSettings.ChineseVoice)
         {
             if (receiverSpeechSource) receiverSpeechSource.Stop();
-            // These two complete lines have Mandarin recordings only.
-            if (line == BrideToast || line == ChildFish)
-                return ShowCharacterLine(receiver, speaker, line, seconds);
-
-            AudioClip clip;
-            if (weddingElder && isWine && receiver != weddingElder)
+            AudioClip clip = WeddingRecording(line);
+            if (clip) { /* The full line has its own recording. */ }
+            else if (weddingElder && isWine && receiver != weddingElder)
             {
                 // The source transcript for this recording is exactly "Mhuwe su bale."
                 clip = Resources.Load<AudioClip>("Chapter3Voice/Audio/f68329268836638b9bc4");
@@ -15235,6 +15232,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 line == "停止！立刻停止婚禮！" ? "officer_stop_ja" : "officer_quiet_ja";
             voiceClip = Resources.Load<AudioClip>("Chapter1Voice/" + clipName);
         }
+        else if (!GameLanguageSettings.ChineseVoice && WeddingRecording(line) is AudioClip localized)
+            voiceClip = localized;
         float duration = voiceClip != null
             ? Mathf.Max(0.1f, voiceClip.length)
             : Mathf.Max(0.1f, fallbackSeconds);
@@ -15372,8 +15371,18 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private float ShowCharacterLine(Transform actor, string speaker, string line, float seconds, AudioSource performedVoice = null)
     {
-        if (!(performedVoice && (speaker == "日警" || speaker == "日本警察")))
-            seconds=BeginChineseLine(speaker,line,seconds);
+        if (GameLanguageSettings.ChineseVoice)
+        {
+            if (!(performedVoice && (speaker == "日警" || speaker == "日本警察")))
+                seconds = BeginChineseLine(speaker, line, seconds);
+        }
+        else if (!performedVoice && WeddingRecording(line) is AudioClip recording)
+        {
+            if (receiverSpeechSource) receiverSpeechSource.Stop();
+            performedVoice = receiverSpeechSource = PlayReceiverThanksVoiceAtPosition(recording,
+                actor ? GetReceiverFacePosition(actor) : GetCurrentPlayerPosition());
+            seconds = recording.length + .12f;
+        }
         if (actor || speaker == "你") StartGuestSpeech(actor, line, seconds, performedVoice);
         // The chapter canvas follows the headset in VR and scales to the Game view on desktop.
         if (chapterCanvas && dialogueUI)

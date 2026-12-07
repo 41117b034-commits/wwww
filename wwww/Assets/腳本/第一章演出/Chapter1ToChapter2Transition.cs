@@ -19,7 +19,7 @@ public class Chapter1ToChapter2Transition : MonoBehaviour
     private static GameObject transitionRoot;
     private static CanvasGroup fadeGroup;
 
-    private const string ChapterMenu = "¿ï¾Ü³¹¸`£½";
+    private const string ChapterMenu = "\u9078\u64c7\u7ae0\u7bc0\u02ca";
 
     private const int FadeMilliseconds = 1500;
     private const int HoldMilliseconds = 350;
