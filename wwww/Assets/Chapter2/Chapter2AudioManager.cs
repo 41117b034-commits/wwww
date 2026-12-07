@@ -30,6 +30,7 @@ public sealed class Chapter2AudioManager : MonoBehaviour
         new VoiceLine { id = "C2_008", role = Role.Officer, chinese = "木材不能再受損！放慢動作，重新找準落點。" },
         new VoiceLine { id = "C2_009", role = Role.Villager, chinese = "命令完成了。可是，我們該怎麼面對祖靈？" },
         new VoiceLine { id = "C2_010", role = Role.Villager, chinese = "前面就是西仔希克。這片森林，守護著我們的生活。" },
+        new VoiceLine { id = "C2_010B", role = Role.Villager, chinese = "現在開始你可以自由探索，了解這裡的環境。" },
         new VoiceLine { id = "C2_011", role = Role.Villager, chinese = "沿著這條小徑，跟我來。不要離隊太遠。" },
         new VoiceLine { id = "C2_012", role = Role.Tado, chinese = "父親！" },
         new VoiceLine { id = "C2_013", role = Role.Tado, chinese = "日本人逼我們砍巨木、扣工資，" },
