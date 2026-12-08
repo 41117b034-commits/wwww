@@ -68,7 +68,6 @@ public sealed partial class Chapter2Exploration
 
     void CreateZhuyinKeyboard()
     {
-        zhuyin.Prepare();
         var board = Box(panel.transform, "Zhuyin keyboard", new Vector2(.028f, .023f), new Vector2(.972f, .60f), new Color(.04f, .075f, .062f));
         board.GetComponent<Image>().raycastTarget = false;
         keyboardKeys = board.gameObject.AddComponent<CanvasGroup>();
@@ -172,19 +171,28 @@ public sealed partial class Chapter2Exploration
 
     void RefreshKeyboard()
     {
+        if (!zhuyin.Composing && zhuyin.Predict(input.text, input.InsertionIndex)) candidatePage = 0;
         if (zhuyin.Composing)
-            keyboardHint = zhuyin.Display + (zhuyin.Candidates.Count == 0 ? "　請繼續拼音或退格。" : "　點選候選字。");
+            keyboardHint = zhuyin.Display + (zhuyin.Candidates.Count == 0 ? "　請繼續拼音或退格。" : "　可以繼續拼音，或點選字詞。");
+        else if (zhuyin.Candidates.Count > 0)
+            keyboardHint = "接下來可能想打的字詞，點選即可接在游標處。";
         else
-            keyboardHint = layoutVR ? "用任一手的雷射對準按鍵，扣放扳機輸入注音、聲調，再選字。" : "點選注音和聲調，再點選候選字。";
+            keyboardHint = layoutVR ? "用任一手對準按鍵，扣放扳機可連打注音，再選整個詞。聲調可省略。" : "可連打多字注音，再點選整個詞。聲調可省略。";
         int first = candidatePage * CandidatesPerPage;
         previousPage.interactable = first > 0;
         nextPage.interactable = first + CandidatesPerPage < zhuyin.Candidates.Count;
+        float firstWidth = first < zhuyin.Candidates.Count && zhuyin.Candidates[first].word.Length > 4 ? .32f : .16f;
+        float otherWidth = (.80f - firstWidth) / (CandidatesPerPage - 1);
+        float left = .10f;
         for (int i = 0; i < CandidatesPerPage; i++)
         {
             int index = first + i;
             bool present = index < zhuyin.Candidates.Count;
+            float right = left + (i == 0 ? firstWidth : otherWidth);
+            Area(candidateButtons[i], left + .0025f, 1f - 1f / 6f + .008f, right - .0025f, 1f - .008f);
             candidateLabels[i].text = present ? zhuyin.Candidates[index].word : "";
             candidateButtons[i].gameObject.SetActive(present);
+            left = right;
         }
     }
 }

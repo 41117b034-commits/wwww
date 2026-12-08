@@ -14,7 +14,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     [Header("跳過自由探索")]
     public bool allowSkipExploration = true;
     bool skipRequested;
-    Button skipExplorationButton;
+    RectTransform skipPrompt;
     public bool Active { get; private set; }
     public bool ChatOpen => current;
     public bool WaitingForReply => client && client.Busy;
@@ -53,11 +53,10 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         timerBox.GetComponent<Image>().raycastTarget = false;
         timer = Label(timerBox, "探索時間", 28, new Vector2(.04f, 0), new Vector2(.96f, 1), TextAnchor.MiddleCenter);
         timer.color = new Color(.93f, .83f, .6f);
-        skipExplorationButton = Button(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), out skipLabel);
-        skipLabel.text = "跳過自由探索"; skipLabel.fontSize = 26;
+        skipPrompt = Box(statusArea, "Skip free exploration", new Vector2(.68f, .795f), new Vector2(.98f, .885f), new Color(.18f, .25f, .2f, 1));
+        skipPrompt.GetComponent<Image>().raycastTarget = false;
+        skipLabel = Label(skipPrompt, SkipPromptText, 26, new Vector2(.03f, .04f), new Vector2(.97f, .96f), TextAnchor.MiddleCenter);
         skipLabel.resizeTextForBestFit = true; skipLabel.resizeTextMinSize = 18; skipLabel.resizeTextMaxSize = 26;
-        skipExplorationButton.onClick.AddListener(SkipExploration);
-        ChapterVRMenuPointer.For(chapter.ui.canvas).RegisterContextButton(skipExplorationButton);
         panel = Box(parent, "Roadside conversation", new Vector2(.10f, .025f), new Vector2(.90f, .46f), new Color(.025f, .04f, .035f, .96f)).gameObject;
         title = Label(panel.transform, "", 30, new Vector2(.035f, .87f), new Vector2(.965f, .98f), TextAnchor.MiddleLeft);
         title.color = new Color(.91f, .79f, .51f);
@@ -97,6 +96,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     public IEnumerator Explore(float seconds)
     {
         EnsureUI();
+        zhuyin.Prepare();
         chapter.forestEscort.BeginExploration();
         participants = chapter.dayGroup.GetComponentsInChildren<Chapter2AmbientNPC>(false);
         if (greetings.Count == 0) foreach (var npc in participants) greetings.Add(Chapter2GreetingBubble.Create(this, npc));
@@ -122,11 +122,11 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         TrackInputComposition();
         if (!Active || !panel) return;
         var player = chapter.player;
-        if (skipExplorationButton) skipExplorationButton.gameObject.SetActive(allowSkipExploration && !current);
+        skipPrompt.gameObject.SetActive(allowSkipExploration && !current && !skipRequested);
         var keyboard = Keyboard.current;
         bool keyboardSkip = keyboard != null && !current && !input.isFocused && !imeComposing &&
             string.IsNullOrEmpty(Input.compositionString) && Time.frameCount > lastCompositionFrame + 1 &&
-            (keyboard.aKey.wasPressedThisFrame || keyboard.fKey.wasPressedThisFrame);
+            keyboard.bKey.wasPressedThisFrame;
         if (allowSkipExploration && !current && (keyboardSkip || player.Buttons.BPressed))
         { SkipExploration(); return; }
         float remaining = RemainingSeconds;
@@ -138,6 +138,11 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
             if (!current.isActiveAndEnabled || Distance(current) > interactionRadius + .05f) { CloseChat(); return; }
             current.GetComponent<Chapter2Actor>().speaking = !WaitingForReply && LastReply != null && Time.unscaledTime < answerVisibleUntil;
             if (layoutVR != player.IsVR) SetKeyboardVisible(player.IsVR || zhuyin.Composing);
+            if (keyboardOpen && zhuyin.Predict(input.text, input.InsertionIndex))
+            {
+                candidatePage = 0;
+                RefreshKeyboard();
+            }
             chatTime.text = timer.text;
             input.interactable = remaining > 0 && !WaitingForReply;
             send.interactable = input.interactable && !zhuyin.Composing && !string.IsNullOrWhiteSpace(input.text);
@@ -165,30 +170,23 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         }
         else HideGreetings();
         if (player.IsVR && !Nearest) Nearest = nearby;
-        if (player.IsVR)
-            skipLabel.text = Nearest ? "右手 B 跳過探索" : "右手 A 跳過探索";
-        else skipLabel.text = "跳過自由探索";
+        skipLabel.text = SkipPromptText;
         if (Nearest && (player.RightPrimaryPressed || Chapter2Player.Key(Chapter2Player.KeyControlName.E) || (player.IsVR && player.ActionPressed)))
             TryOpen(Nearest);
-        else if (allowSkipExploration && player.RightPrimaryPressed)
-            SkipExploration();
     }
+    string SkipPromptText => chapter.player.IsVR ? "右手 B 跳過自由探索" : "按 B 跳過自由探索";
     public void SkipExploration()
     {
-        if (!allowSkipExploration || !Active || skipRequested) return;
+        if (!allowSkipExploration || !Active || current || skipRequested) return;
         skipRequested = true; deadline = Time.unscaledTime; answerVisibleUntil = 0;
         // Invalidate callbacks and cancel pending replies before the normal coroutine cleanup.
         CloseChat(); HideGreetings();
-        if (skipExplorationButton) skipExplorationButton.interactable = false;
+        if (skipPrompt) skipPrompt.gameObject.SetActive(false);
     }
     void ShowExplorationControls(bool visible)
     {
         if (timer) timer.transform.parent.gameObject.SetActive(visible);
-        if (skipExplorationButton)
-        {
-            skipExplorationButton.gameObject.SetActive(visible && allowSkipExploration);
-            skipExplorationButton.interactable = true;
-        }
+        if (skipPrompt) skipPrompt.gameObject.SetActive(visible && allowSkipExploration);
     }
     void HideGreetings()
     {

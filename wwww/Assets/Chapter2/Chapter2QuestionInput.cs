@@ -8,6 +8,8 @@ public sealed class Chapter2QuestionInput : InputField
 {
     public System.Action Clicked;
     int anchor, focus;
+    public int InsertionIndex => Mathf.Clamp(isFocused ? Mathf.Min(selectionAnchorPosition, selectionFocusPosition) :
+        Mathf.Min(anchor, focus), 0, text.Length);
 
     public override void OnPointerClick(PointerEventData data)
     {

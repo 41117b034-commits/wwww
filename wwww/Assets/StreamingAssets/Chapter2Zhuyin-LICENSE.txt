@@ -4,7 +4,9 @@ Derived from McBopomofo (小麥注音) data/data.txt in win-mcbopomofo.
 https://github.com/openvanilla/win-mcbopomofo/tree/7f7ae3a0c8dfcc3764df1999d87df083136b9337/data
 https://github.com/openvanilla/McBopomofo/tree/34fad8208fade9b6f99fe9961baaeb007c1f1bc4/Source/Data
 
-The game groups candidates by reading and frequency, retaining Chinese words supported by the dialogue font. The original distributions carry the following notices.
+The game groups candidates by their tone-free phonetic spelling, preserving syllable boundaries, tones and frequency for words supported by the dialogue font. Chapter2ZhuyinNext includes ranked completions derived from the same dictionary and additional conversational continuations written for the game. Tools/build-chapter2-zhuyin.py builds both tables from the upstream data file.
+
+The original distributions carry the following notices.
 
 MIT License
 
