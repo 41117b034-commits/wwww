@@ -316,6 +316,8 @@ public class Chapter1Interactable : MonoBehaviour
 
     private string GetPromptText()
     {
+        if (IsDanceInteraction()) return Chapter1PerformanceController.DanceJoinPrompt;
+
         if (ShouldLetCenterMenuUseE())
         {
             if (interactionType == InteractionType.DeliverWine)
@@ -346,8 +348,6 @@ public class Chapter1Interactable : MonoBehaviour
                 return "送酒";
             case InteractionType.ShareFood:
                 return "分享食物";
-            case InteractionType.JoinDance:
-                return "加入舞蹈";
             case InteractionType.StartPoliceSequence:
                 return "觸發劇情";
             case InteractionType.BeginChapter:
