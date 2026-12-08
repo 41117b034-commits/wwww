@@ -33,13 +33,30 @@ public partial class Chapter1PerformanceController
         if (doorwayVignette != null) Destroy(doorwayVignette);
     }
 
-    void CreateDoorwayFallenHand(Vector3 cameraPosition)
+    void CreateDoorwayFallenHand(Vector3 cameraPosition, Vector3 bodyForward)
     {
-        if (doorwayFallenHand != null || playerHandsRoot == null || incidentCameraView == null) return;
+        if (doorwayFallenHand) return;
+        Vector3 forward = Vector3.ProjectOnPlane(bodyForward, Vector3.up).normalized;
+        if (forward.sqrMagnitude < .01f) forward = -doorwayOut;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 center = cameraPosition + (forward * .22f - right * .18f) * doorwayHeight;
+        if (TryGetIncidentSurfaceY(center, out float floor)) center.y = floor + doorwayHeight * .025f;
+
+        var hands = GetPlayerHandsRoot();
         SkinnedMeshRenderer source = null;
-        foreach (var candidate in playerHandsRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-            if (candidate.name.ToLowerInvariant().Contains("hand.l")) { source = candidate; break; }
-        if (source == null) return;
+        if (hands)
+            foreach (var candidate in hands.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (candidate.name.ToLowerInvariant().Contains("hand.l")) { source = candidate; break; }
+        if (!source)
+        {
+            if (!cupHandMesh || !cupHandSkin) return;
+            doorwayFallenHand = new GameObject("Player fallen left hand", typeof(MeshFilter), typeof(MeshRenderer));
+            doorwayFallenHand.GetComponent<MeshFilter>().sharedMesh = cupHandMesh;
+            doorwayFallenHand.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
+            doorwayFallenHand.transform.localScale = new Vector3(-1f, 1f, 1f) * (doorwayHeight / 1.75f);
+            doorwayFallenHand.transform.SetPositionAndRotation(center, Quaternion.LookRotation(forward + right * .30f));
+            return;
+        }
         doorwayHandMesh = new Mesh { name = "Incident fallen left hand" }; source.BakeMesh(doorwayHandMesh);
         Bounds bounds = doorwayHandMesh.bounds; Vector3 size = bounds.size;
         Vector3 longAxis = size.x > size.y ? (size.x > size.z ? Vector3.right : Vector3.forward) : (size.y > size.z ? Vector3.up : Vector3.forward);
@@ -52,13 +69,8 @@ public partial class Chapter1PerformanceController
             if (name.Contains("wrist") || name == "hand.l")
             { if (Vector3.Dot(bounds.center - source.transform.InverseTransformPoint(bone.position), longAxis) < 0) longAxis = -longAxis; break; }
         }
-        Vector3 right = Vector3.ProjectOnPlane(incidentCameraView.right, Vector3.up).normalized;
-        Vector3 forward = Vector3.ProjectOnPlane(incidentCameraView.forward, Vector3.up).normalized;
         Quaternion rotation = Quaternion.LookRotation((right * 0.75f + forward).normalized, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(-longAxis, thinAxis));
         float scale = doorwayHeight * 0.36f / Mathf.Max(0.001f, length);
-        // Keep the cut end of the first-person forearm below the frame.
-        Vector3 center = cameraPosition + forward * doorwayHeight * 0.22f - right * doorwayHeight * 0.18f;
-        if (TryGetIncidentSurfaceY(center, out float floor)) center.y = floor + doorwayHeight * 0.025f;
         doorwayFallenHand = new GameObject("Player fallen left hand");
         doorwayFallenHand.AddComponent<MeshFilter>().sharedMesh = doorwayHandMesh;
         doorwayFallenHand.AddComponent<MeshRenderer>().sharedMaterials = source.sharedMaterials;
@@ -323,15 +335,18 @@ public partial class Chapter1PerformanceController
         Coroutine call = StartCoroutine(PlayPoliceVoicedLine("你", "住手！放開她！", playerInterveneVoice, 1.8f));
         // Step in on the courtyard side, facing her offered wrist. The officer
         // can step straight out from the doorway without crossing her position.
-        Vector3 near = DoorwayEyeAt(doorwayVictim.transform.position
-            + (doorwayOut * .85f + doorwayRight * .40f) * doorwayHeight, .91f);
+        Vector3 towardPlayer = (doorwayOut * .85f + doorwayRight * .40f).normalized;
+        Vector3 forward = -towardPlayer;
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        // Approach her free side so the joined hands lie in reach of both shoulders.
+        Vector3 near = DoorwayEyeAt(doorwayVictim.OfferedWristPosition(towardPlayer)
+            + (towardPlayer * .22f - right * .105f) * doorwayHeight, .85f);
         Transform wrist = doorwayVictim.gripWithLeft ? doorwayVictim.RightHand : doorwayVictim.LeftHand;
         Camera camera = incidentCameraView.GetComponent<Camera>();
-        yield return CutWeddingWitness(near, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .60f), 62f);
+        yield return CutWeddingWitness(near, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .42f), 65f, .85f);
         yield return call;
 
         SetWeddingDramaBeat("intervene-reach");
-        Vector3 towardPlayer = Vector3.ProjectOnPlane(near - doorwayVictim.transform.position, Vector3.up).normalized;
         Quaternion brideFrom = doorwayVictim.transform.rotation;
         doorwayVictim.Face(towardPlayer);
         Quaternion brideTo = doorwayVictim.transform.rotation;
@@ -352,7 +367,7 @@ public partial class Chapter1PerformanceController
             obj.transform.SetParent(transform, true);
             obj.transform.localScale = Vector3.one * (doorwayHeight / 1.75f);
             hand = obj.AddComponent<Chapter1HelpingHand>();
-            hand.Configure(camera, wrist, doorwayHeight);
+            hand.Configure(near, forward, wrist, doorwayHeight);
         }
 
         const float reachSeconds = .95f;
@@ -362,7 +377,6 @@ public partial class Chapter1PerformanceController
             doorwayVictim.transform.rotation = Quaternion.Slerp(brideFrom, brideTo, .36f * t);
             offeredWrist.position = Vector3.Lerp(wristStart, doorwayVictim.OfferedWristPosition(towardPlayer), t);
             if (hand) hand.reach = t;
-            SetDoorwayCamera(near, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, Mathf.Lerp(.64f, .54f, t)), 60f);
             yield return null;
         }
         doorwayVictim.transform.rotation = Quaternion.Slerp(brideFrom, brideTo, .36f);
@@ -388,7 +402,8 @@ public partial class Chapter1PerformanceController
             PlaceDoorwayActor(doorwayVictim, brideStart + pull * t);
             offeredWrist.position = doorwayVictim.OfferedWristPosition(towardPlayer);
             Vector3 eye = DoorwayEyeAt(near + pull * t, .85f);
-            SetDoorwayCamera(eye, Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .54f), 60f);
+            if (hand) hand.eye = eye;
+            MoveInterveningPlayer(eye, Quaternion.LookRotation(Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .42f) - eye));
             if (t >= 1f) break;
             yield return null;
         }
@@ -406,10 +421,23 @@ public partial class Chapter1PerformanceController
         if (hand) { hand.gameObject.SetActive(false); Destroy(hand.gameObject); }
     }
 
+    void MoveInterveningPlayer(Vector3 eye, Quaternion facing)
+    {
+        if (incidentCameraPoseLock) incidentCameraPoseLock.MoveWitness(eye, facing);
+        else SetCinematicCameraPose(incidentCameraView, null, eye, facing);
+    }
+
     IEnumerator DoorwayOfficerInterrupts()
     {
         SetWeddingDramaBeat("intervene-officer-turn");
-        Vector3 eye = incidentCameraView.position;
+        var hitSound = Resources.Load<AudioClip>("Chapter1PlayerHitImpact");
+        var landingSound = Resources.Load<AudioClip>("Chapter1PlayerLandingImpact");
+        // Once she is out of the way, face the officer across the open courtyard.
+        Vector3 courtyard = doorwayOfficer.transform.position + (doorwayOut + doorwayRight * .10f) * doorwayHeight;
+        yield return CutWeddingWitness(courtyard, doorwayOfficer.Head.position - Vector3.up * (.05f * doorwayHeight), 66f, .85f);
+        Pose body = incidentCameraPoseLock ? incidentCameraPoseLock.WitnessPose
+            : new Pose(incidentCameraView.position, incidentCameraView.rotation);
+        Vector3 eye = body.position;
         Vector3 officerStart = doorwayOfficer.transform.position;
         Vector3 towardPlayer = Vector3.ProjectOnPlane(eye - officerStart, Vector3.up).normalized;
         Vector3 officerEnd = eye - towardPlayer * doorwayHeight * .86f;
@@ -418,7 +446,7 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.Face(towardPlayer);
         Quaternion facing = doorwayOfficer.transform.rotation;
         doorwayOfficer.transform.rotation = from;
-        Quaternion cameraFrom = incidentCameraView.rotation;
+        Quaternion cameraFrom = body.rotation;
         Camera camera = incidentCameraView.GetComponent<Camera>();
         float seconds = Mathf.Max(1.2f, policeApproachPlayerSeconds);
         doorwayOfficer.walking = true;
@@ -430,8 +458,7 @@ public partial class Chapter1PerformanceController
             Vector3 focus = doorwayOfficer.Head.position + Vector3.up * doorwayHeight * .07f;
             if (camera && !incidentCameraPoseLock) camera.fieldOfView = Mathf.Lerp(60f, 66f, t);
             Quaternion look = Quaternion.LookRotation(focus - eye);
-            SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock, eye,
-                Quaternion.Slerp(cameraFrom, look, Mathf.SmoothStep(0f, 1f, t / .72f)));
+            MoveInterveningPlayer(eye, Quaternion.Slerp(cameraFrom, look, Mathf.SmoothStep(0f, 1f, t / .72f)));
             if (t >= 1f) break;
             yield return null;
         }
@@ -446,20 +473,21 @@ public partial class Chapter1PerformanceController
             doorwayOfficer.strikeProgress = progress;
             float step = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.42f, .72f, progress));
             PlaceDoorwayActor(doorwayOfficer, officerEnd + towardPlayer * doorwayHeight * (.26f * step));
-            SetDoorwayCamera(eye, doorwayOfficer.Head.position + Vector3.up * doorwayHeight * Mathf.Lerp(.07f, -.04f, step), 66f);
+            Vector3 focus = doorwayOfficer.Head.position + Vector3.up * doorwayHeight * Mathf.Lerp(.07f, -.04f, step);
+            MoveInterveningPlayer(eye, Quaternion.LookRotation(focus - eye));
             yield return null;
         }
         doorwayOfficer.strikeProgress = .72f;
         PlaceDoorwayActor(doorwayOfficer, officerEnd + towardPlayer * doorwayHeight * .26f);
-        PlayPoliceEventClip(struggleClip);
+        PlayPoliceEventClip(hitSound);
         SetWeddingDramaBeat("intervene-impact");
         yield return null;
 
-        Vector3 down = DoorwayEyeAt(eye + towardPlayer * doorwayHeight * .33f, .065f);
+        Vector3 down = DoorwayEyeAt(eye + towardPlayer * doorwayHeight * .28f, .12f);
         Vector3 focusDown = Vector3.Lerp(doorwayOfficer.Head.position, doorwayVictim.Head.position, .45f)
             - Vector3.up * doorwayHeight * .26f;
         bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
-        Quaternion upright = incidentCameraView.rotation;
+        Quaternion upright = incidentCameraPoseLock ? incidentCameraPoseLock.WitnessPose.rotation : incidentCameraView.rotation;
         Quaternion downRotation = Quaternion.LookRotation(focusDown - down)
             * Quaternion.Euler(0f, 0f, headset ? 0f : 13f);
         const float fallSeconds = 1.05f;
@@ -468,13 +496,13 @@ public partial class Chapter1PerformanceController
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / fallSeconds));
             doorwayOfficer.strikeProgress = Mathf.Min(1f, .72f + time / swingSeconds);
             doorwayVignetteAmount = t * .92f;
-            SetCinematicCameraPose(incidentCameraView, incidentCameraPoseLock,
-                Vector3.Lerp(eye, down, t), Quaternion.Slerp(upright, downRotation, t));
+            MoveInterveningPlayer(Vector3.Lerp(eye, down, t), Quaternion.Slerp(upright, downRotation, t));
             if (t >= 1f) break;
             yield return null;
         }
         doorwayOfficer.strike = false;
-        CreateDoorwayFallenHand(down);
+        PlayPoliceEventClip(landingSound);
+        CreateDoorwayFallenHand(down, upright * Vector3.forward);
         knockoutCameraPosition = down;
         knockoutCameraRotation = downRotation;
         playerKnockedOut = true;
@@ -577,37 +605,35 @@ public partial class Chapter1PerformanceController
 public sealed class Chapter1HelpingHand : MonoBehaviour
 {
     public float reach;
-    private Camera view;
+    public Vector3 eye;
+    private Vector3 facing;
     private Transform wrist;
-    private Transform shoulder;
     private float height;
 
-    public void Configure(Camera camera, Transform targetWrist, float actorHeight)
+    public void Configure(Vector3 bodyEye, Vector3 forward, Transform targetWrist, float actorHeight)
     {
-        view = camera;
+        eye = bodyEye;
+        facing = forward.normalized;
         wrist = targetWrist;
         height = actorHeight;
-        shoulder = new GameObject("Helping arm shoulder").transform;
-        shoulder.SetParent(view.transform, false);
-        var arm = gameObject.AddComponent<Chapter3ViewArm>();
-        arm.view = view;
-        arm.ShoulderAnchor = shoulder;
     }
 
-    // The bride solves her wrist at order 4000. Follow only its position,
-    // then aim the player's forearm back toward the shoulder outside the frame.
+    // Pose the authored hand and forearm as one rigid piece. The elbow folds
+    // to meet the wrist while the shoulder travels with the player's body.
     void LateUpdate()
     {
-        if (!view || !wrist) return;
-        Vector3 lowered = view.ViewportToWorldPoint(new Vector3(1.03f, -.24f, height * .26f));
-        Vector3 palm = Vector3.Lerp(lowered, wrist.position, reach);
-        float depth = Mathf.Max(view.nearClipPlane * 2f, view.WorldToViewportPoint(palm).z * .62f);
-        shoulder.position = view.ViewportToWorldPoint(new Vector3(1.24f, -.30f, depth));
-        transform.SetPositionAndRotation(palm, Quaternion.LookRotation(palm - shoulder.position, Vector3.up));
-    }
-
-    void OnDestroy()
-    {
-        if (shoulder) Destroy(shoulder.gameObject);
+        if (!wrist) return;
+        Vector3 right = Vector3.Cross(Vector3.up, facing);
+        Vector3 shoulder = eye + (right * .105f - Vector3.up * .15f - facing * .035f) * height;
+        Vector3 restingPalm = shoulder + (right * .04f - Vector3.up * .23f + facing * .13f) * height;
+        Vector3 span = Vector3.Lerp(restingPalm, wrist.position, reach) - shoulder;
+        float upper = height * .195f, forearm = height * .17f;
+        float distance = Mathf.Clamp(span.magnitude, upper - forearm + .001f * height, (upper + forearm) * .995f);
+        Vector3 axis = span.normalized;
+        float along = (upper * upper - forearm * forearm + distance * distance) / (2f * distance);
+        Vector3 bend = Vector3.ProjectOnPlane(right * .6f - Vector3.up - facing * .15f, axis).normalized;
+        Vector3 elbow = shoulder + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, upper * upper - along * along));
+        Vector3 palm = shoulder + axis * distance;
+        transform.SetPositionAndRotation(palm, Quaternion.LookRotation(palm - elbow, Vector3.up));
     }
 }

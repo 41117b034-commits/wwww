@@ -16941,6 +16941,8 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
     private bool witnessRigPlaced;
     private Vector2 lookOffset;
 
+    public Pose WitnessPose => new Pose(worldPosition, worldRotation);
+
     public void Witness(Vector3 eye, Vector3 focus)
     {
         Vector3 forward = Vector3.ProjectOnPlane(focus - eye, Vector3.up);
@@ -16964,6 +16966,24 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
         lookOffset = Vector2.zero;
         ApplyPose();
     }
+    // Translate the body mark, leaving physical head motion and the player's look offset intact.
+    public void MoveWitness(Vector3 eye, Quaternion desktopFacing)
+    {
+        if (!witnessing)
+        {
+            LockPose(eye, desktopFacing);
+            return;
+        }
+        if (HeadTracked && rigRoot)
+        {
+            rigRoot.position += eye - (witnessRigPlaced ? worldPosition : targetView.position);
+            witnessRigPlaced = true;
+        }
+        else worldRotation = desktopFacing;
+        worldPosition = eye;
+        ApplyPose();
+    }
+
     private static bool HeadTracked => UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
 
 

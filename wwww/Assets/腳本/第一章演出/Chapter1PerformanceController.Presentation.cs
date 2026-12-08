@@ -39,8 +39,11 @@ public partial class Chapter1PerformanceController
         foreach (Transform child in taskPanel)
             if (child != chapterObjective.transform && child.TryGetComponent<Text>(out Text label) && label.text.StartsWith("第一章"))
                 child.gameObject.SetActive(false);
-        taskPanel.anchorMin = new Vector2(.11f, .77f);
-        taskPanel.anchorMax = new Vector2(.53f, .94f);
+        // The task board shares the tracked canvas. Keep its position fixed in that space.
+        taskPanel.anchorMin = new Vector2(.30f, .36f);
+        taskPanel.anchorMax = new Vector2(.70f, .52f);
+        taskPanel.anchoredPosition = Vector2.zero;
+        chapterObjective.alignment = TextAnchor.MiddleCenter;
         chapterObjective.rectTransform.anchorMax = new Vector2(.97f, .92f);
         chapterObjective.resizeTextForBestFit = true;
         taskPanel.gameObject.SetActive(false);
@@ -143,6 +146,13 @@ public partial class Chapter1PerformanceController
             {
                 caption.rectTransform.anchorMin = caption.rectTransform.anchorMax = new Vector2(viewport.x, viewport.y);
                 caption.rectTransform.anchoredPosition = Vector2.zero;
+                var taskPanel = (RectTransform)chapterObjective.transform.parent;
+                if (taskPanel.gameObject.activeSelf)
+                {
+                    Rect label = caption.rectTransform.rect;
+                    label.position += (Vector2)(caption.rectTransform.localPosition - taskPanel.localPosition);
+                    visible = !taskPanel.rect.Overlaps(label);
+                }
             }
         }
         if (caption.gameObject.activeSelf != visible) caption.gameObject.SetActive(visible);
@@ -161,10 +171,6 @@ public partial class Chapter1PerformanceController
         if (wasVisible != showTasks) taskPanel.gameObject.SetActive(showTasks);
         if (showTasks)
         {
-            if (xrActive && chapterViewCamera && chapterViewCamera.stereoEnabled)
-                PlaceTaskPanelInHeadset(taskPanel);
-            else if (taskPanel.anchoredPosition != Vector2.zero)
-                taskPanel.anchoredPosition = Vector2.zero;
             var counts = (deliveredWineCount, sharedFoodCount, wineTargetCount, foodTargetCount, weddingDeliveriesSkipped);
             if (!wasVisible || counts != shownWeddingTasks)
             {
@@ -182,23 +188,6 @@ public partial class Chapter1PerformanceController
         UpdateWeddingName(groomName, groomPose, introducing);
         UpdateWeddingName(brideName, bridePose, introducing);
         UpdateWeddingDirection(exploring);
-    }
-
-    private void PlaceTaskPanelInHeadset(RectTransform panel)
-    {
-        // Use the visible area shared by both eyes, independent of the desktop mirror's aspect ratio.
-        const float x = .37f, y = .55f;
-        Vector3 plane = chapterCanvas.transform.position;
-        var leftEye = Camera.MonoOrStereoscopicEye.Left;
-        var rightEye = Camera.MonoOrStereoscopicEye.Right;
-        float leftDepth = chapterViewCamera.WorldToViewportPoint(plane, leftEye).z;
-        float rightDepth = chapterViewCamera.WorldToViewportPoint(plane, rightEye).z;
-        if (Mathf.Min(leftDepth, rightDepth) <= chapterViewCamera.nearClipPlane) return;
-        Vector3 left = chapterViewCamera.ViewportToWorldPoint(new Vector3(x, y, leftDepth), leftEye);
-        Vector3 right = chapterViewCamera.ViewportToWorldPoint(new Vector3(x, y, rightDepth), rightEye);
-        Vector3 local = chapterCanvas.transform.InverseTransformPoint((left + right) * .5f);
-        local.z = 0f;
-        if ((panel.localPosition - local).sqrMagnitude > 1f) panel.localPosition = local;
     }
 
     const float DanceTimingPanelWidth = 560f;

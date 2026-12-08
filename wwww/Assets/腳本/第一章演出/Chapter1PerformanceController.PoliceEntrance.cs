@@ -24,22 +24,22 @@ public partial class Chapter1PerformanceController
 
     private Vector3 WeddingGuestViewGround(float height) => WeddingStagePoint(-3.70f, -1.32f, height);
 
-    private void SetWeddingWitness(Vector3 spot, Vector3 focus, float height, float fieldOfView)
+    private void SetWeddingWitness(Vector3 spot, Vector3 focus, float height, float fieldOfView, float eyeHeight = .91f)
     {
         if (!incidentCameraPoseLock) return;
         if (TryGetIncidentSurfaceY(spot, out float floor)) spot.y = floor;
-        incidentCameraPoseLock.Witness(spot + Vector3.up * (.91f * height), focus);
+        incidentCameraPoseLock.Witness(spot + Vector3.up * (eyeHeight * height), focus);
         var camera = incidentCameraView.GetComponent<Camera>();
         if (camera && !UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid)
             camera.fieldOfView = fieldOfView;
     }
 
-    private IEnumerator CutWeddingWitness(Vector3 spot, Vector3 focus, float fieldOfView)
+    private IEnumerator CutWeddingWitness(Vector3 spot, Vector3 focus, float fieldOfView, float eyeHeight = .91f)
     {
         if (!incidentCameraPoseLock) yield break;
         yield return Fade(0f, 1f, .16f);
         yield return null;
-        SetWeddingWitness(spot, focus, doorwayHeight, fieldOfView);
+        SetWeddingWitness(spot, focus, doorwayHeight, fieldOfView, eyeHeight);
         yield return Fade(1f, 0f, .23f);
     }
 

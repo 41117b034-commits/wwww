@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
+using InputController = UnityEngine.InputSystem.XR.XRController;
 using XRDevice = UnityEngine.XR.InputDevice;
 using XRUsages = UnityEngine.XR.CommonUsages;
 
@@ -161,9 +162,9 @@ public partial class Chapter1PerformanceController
                 if (forward.sqrMagnitude < .01f) forward = Vector3.Cross(headRotation * Vector3.right, Vector3.up);
                 forward.Normalize();
                 if (leftDanceHand.TryStroke(left, headPosition, forward, now, out double leftTime))
-                    JudgeDanceInput(leftTime, XRNode.LeftHand);
+                    JudgeDanceInput(leftTime);
                 if (rightDanceHand.TryStroke(right, headPosition, forward, now, out double rightTime))
-                    JudgeDanceInput(rightTime, XRNode.RightHand);
+                    JudgeDanceInput(rightTime);
             }
             else leftDanceHand = rightDanceHand = default;
 
@@ -185,11 +186,11 @@ public partial class Chapter1PerformanceController
             Vector2 delta = mouse.delta.ReadValue() / Mathf.Max(1, Screen.height);
             mouseHandPosition += new Vector3(delta.x, 0f, delta.y);
             if (rightDanceHand.TrySample(mouseHandPosition, Vector3.zero, Vector3.forward, now, out double crossing))
-                JudgeDanceInput(crossing, XRNode.RightHand);
+                JudgeDanceInput(crossing);
         }
     }
 
-    void JudgeDanceInput(double eventTime, XRNode hand)
+    void JudgeDanceInput(double eventTime)
     {
         float position = (float)((eventTime - firstDanceBeat) / danceBeatPeriod);
         int beat = Mathf.FloorToInt(position + .5f);
@@ -206,7 +207,11 @@ public partial class Chapter1PerformanceController
         danceHitBeats[danceHitCount++] = beat;
         lastDanceHit = beat;
         if (playerStep) playerStep.PlayOneShot((beat & 1) == 0 ? softStep : firmStep, .83f);
-        if (danceUsesHeadset) PulseDanceHand(hand);
+        if (danceUsesHeadset)
+        {
+            PulseDanceHand(XRNode.LeftHand);
+            PulseDanceHand(XRNode.RightHand);
+        }
     }
 
     float DanceLiftSince(int beat)
@@ -229,9 +234,16 @@ public partial class Chapter1PerformanceController
 
     static void PulseDanceHand(XRNode side)
     {
+        const float amplitude = .36f, seconds = .10f;
+        var controller = side == XRNode.LeftHand ? InputController.leftHand : InputController.rightHand;
+        if (controller is UnityEngine.InputSystem.XR.XRControllerWithRumble rumble && rumble.enabled)
+        {
+            rumble.SendImpulse(amplitude, seconds);
+            return;
+        }
         var hand = InputDevices.GetDeviceAtXRNode(side);
         if (hand.isValid && hand.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
-            hand.SendHapticImpulse(0, .32f, .085f);
+            hand.SendHapticImpulse(0, amplitude, seconds);
     }
 
     internal bool HoldingDancePlace { get; private set; }
