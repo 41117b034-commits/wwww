@@ -62,6 +62,7 @@ public sealed class Chapter4Voice : MonoBehaviour
             speaker = Array.Find(chapter.evacuation.cast, a => a.actorId == current.role && a.gameObject.activeInHierarchy);
         } while (speaker && speaker.Fallen);
         if (!current.card) chapter.presentation.ShowSpeech(speaker ? speaker.displayName : "旁白", current.text);
+        else chapter.presentation.HideSpeech();
         PlaySelected();
     }
 

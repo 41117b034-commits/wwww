@@ -24,7 +24,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public bool PartyGathered => CurrentStage == Stage.Gathered;
     Chapter4RockShelter shelter;
     public bool PlayerInShelter => shelter && shelter.Sheltered(chapter.player.transform.position);
-    public bool PlayerAtRefuge => CaveExit != null && CaveExit.Outside(chapter.player.transform.position);
+    public bool PlayerAtRefuge => CaveExit != null && CaveExit.PlayerCrossedMouth(chapter.player.InteractionFeet);
     public bool Inside(Chapter4Companion actor) => shelter && shelter.Sheltered(actor.transform.position);
     public int DepartedCount => party.Count;
     public int FallenCount => party.FindAll(a => a.Fallen).Count;

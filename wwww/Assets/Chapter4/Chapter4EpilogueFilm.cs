@@ -44,9 +44,12 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
     VideoPlayer projector;
     Shot[] sequence;
     Texture2D[] stills;
-    Texture2D finalFrame;
+    Texture2D openingFrame;
     float progress;
-    bool startedVideo, videoFinished, videoFailed;
+    bool exitFilm, startedVideo, videoFinished, videoFailed;
+    float stalledFor;
+    long lastFrame = -1;
+    public bool ExitFilmFinished => videoFinished || videoFailed;
     ChapterVRMenuPointer filmPointer;
 
     public void Initialize(Chapter4SceneController owner)
@@ -55,8 +58,9 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         Layer("映幕暗角").texture = Resources.Load<Texture2D>(Folder + "ProjectorShade");
         front = Layer("本張史料");
         back = Layer("前張史料");
-        finalFrame = Resources.Load<Texture2D>(Folder + "QingliuLast");
-        projector = gameObject.AddComponent<VideoPlayer>();
+        openingFrame = Resources.Load<Texture2D>(Folder + "QingliuStill");
+        // The ending canvas is still hidden while the player clears the cave.
+        projector = owner.gameObject.AddComponent<VideoPlayer>();
         projector.playOnAwake = false;
         projector.isLooping = false;
         projector.audioOutputMode = VideoAudioOutputMode.None;
@@ -66,6 +70,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         projector.errorReceived += VideoError;
         projector.loopPointReached += VideoEnded;
         if (projector.clip) projector.Prepare();
+        else videoFailed = true;
     }
 
     RawImage Layer(string label)
@@ -82,6 +87,17 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
 
     public void Show(Chapter4Ending.Stage stage)
     {
+        exitFilm = stage == Chapter4Ending.Stage.ExitFilm;
+        if (exitFilm)
+        {
+            front.texture = openingFrame;
+            front.color = Color.white;
+            back.enabled = false;
+            Fit(front, 1, .5f);
+            return;
+        }
+        RestorePointer();
+        if (startedVideo) { projector.Stop(); startedVideo = false; }
         sequence = stage == Chapter4Ending.Stage.Personal ? personal :
             stage == Chapter4Ending.Stage.History1930 ? history1930 : history1931;
         stills = new Texture2D[sequence.Length];
@@ -93,11 +109,16 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
 
     void Update()
     {
-        if (sequence == null) return;
+        if (!exitFilm && sequence == null) return;
         if (chapter.IsPaused)
         {
             if (projector.isPlaying) projector.Pause();
             RestorePointer();
+            return;
+        }
+        if (exitFilm)
+        {
+            UpdateExitFilm();
             return;
         }
         var voice = chapter.Voice;
@@ -111,6 +132,30 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         Refresh(duration);
     }
 
+    void UpdateExitFilm()
+    {
+        if (ExitFilmFinished) return;
+        if (projector.isPrepared)
+        {
+            if (!startedVideo || projector.isPaused)
+            {
+                var pointer = ChapterVRMenuPointer.For(chapter.presentation.canvas);
+                if (pointer.enabled) { filmPointer = pointer; pointer.enabled = false; }
+                projector.Play();
+                startedVideo = true;
+            }
+            if (projector.frame >= 0 && projector.texture)
+            {
+                front.texture = projector.texture;
+                Fit(front, 1, .5f);
+            }
+        }
+        if (lastFrame != projector.frame) stalledFor = 0;
+        else stalledFor += Time.unscaledDeltaTime;
+        lastFrame = projector.frame;
+        if (stalledFor >= 3f) VideoError(projector, "等待影片影格逾時。");
+    }
+
     void Refresh(float duration)
     {
         int i = 0;
@@ -118,28 +163,11 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         var shot = sequence[i];
         float secondsIn = (progress - shot.start) * duration;
         float blend = i == 0 ? 1 : Mathf.SmoothStep(0, 1, secondsIn / .48f);
-        bool showFilm = sequence == history1931 && i == sequence.Length - 1;
-        Texture current = stills[i];
-        if (showFilm && !videoFailed)
-        {
-            if (videoFinished && finalFrame) current = finalFrame;
-            else if (projector.isPrepared)
-            {
-                if (!startedVideo || projector.isPaused)
-                {
-                    var pointer = ChapterVRMenuPointer.For(chapter.presentation.canvas);
-                    if (pointer.enabled) { filmPointer = pointer; pointer.enabled = false; }
-                    projector.Play();
-                    startedVideo = true;
-                }
-                if (projector.frame >= 0 && projector.texture) current = projector.texture;
-            }
-        }
-        front.texture = current;
+        front.texture = stills[i];
         front.color = new Color(1, 1, 1, blend);
         float end = i+1 < sequence.Length ? sequence[i+1].start : 1;
         float travel = Mathf.InverseLerp(shot.start, end, progress);
-        Fit(front, showFilm ? 1 : Mathf.Lerp(1,1.035f,travel), shot.focusY);
+        Fit(front, Mathf.Lerp(1,1.035f,travel), shot.focusY);
         back.enabled = i > 0 && blend < 1;
         if (back.enabled)
         {
@@ -169,6 +197,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
     void VideoError(VideoPlayer source, string message)
     {
         videoFailed = true;
+        if (front && exitFilm) front.texture = openingFrame;
         RestorePointer();
         Debug.LogWarning("清流部落影片無法解碼，顯示同一段紀錄片的劇照。" + message, this);
     }
@@ -177,5 +206,6 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         if (!projector) return;
         projector.errorReceived -= VideoError;
         projector.loopPointReached -= VideoEnded;
+        Destroy(projector);
     }
 }

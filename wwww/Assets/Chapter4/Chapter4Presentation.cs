@@ -131,14 +131,15 @@ public sealed class Chapter4Presentation : MonoBehaviour
         healthFill.GetComponent<Image>().color = percent <= 25 ? new Color(1f,.40f,.32f) :
             percent <= 50 ? KeyColor : new Color(.48f,.88f,.64f);
     }
-    enum AmmoDisplay { Hidden, Reloading, Reload, Empty, Supply, Shoot, Aiming }
+    enum AmmoDisplay { Hidden, Reloading, Reload, Empty, Supply, Shoot, Aiming, Knife }
     public void SetCombatStatus(Chapter4Rifle gun, bool visible, bool nearSupply)
     {
         if (!rifleStatus) return;
         var state = AmmoDisplay.Hidden;
         if (visible)
         {
-            if (gun.Reloading) state = AmmoDisplay.Reloading;
+            if (gun.UsesKnife) state = AmmoDisplay.Knife;
+            else if (gun.Reloading) state = AmmoDisplay.Reloading;
             else if (!gun.Loaded && gun.Reserve > 0) state = AmmoDisplay.Reload;
             else if (nearSupply && gun.Reserve < 10) state = AmmoDisplay.Supply;
             else if (!gun.Loaded) state = AmmoDisplay.Empty;
@@ -149,6 +150,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         SetVisible(rifleStatus.transform.parent, state != AmmoDisplay.Hidden);
         switch (state)
         {
+            case AmmoDisplay.Knife: rifleStatus.text = vr ? "揮動右手　揮刀" : HighlightKeys("滑鼠左鍵　揮刀"); break;
             case AmmoDisplay.Reloading: rifleStatus.text = "換彈中　備彈 " + gun.Reserve; break;
             case AmmoDisplay.Reload: rifleStatus.text = HighlightKeys(vr ? "右手 B　換彈" : "B　換彈"); break;
             case AmmoDisplay.Supply: rifleStatus.text = HighlightKeys(vr ? "右手 A　補充備彈" : "E　補充備彈"); break;
@@ -240,8 +242,20 @@ public sealed class Chapter4Presentation : MonoBehaviour
     {
         if (navigationPlate) SetVisible(navigationPlate, false);
         if (contactButton) SetVisible(contactButton.transform, false);
+        PrepareEndingFilm(chapter);
         endingPanel.SetActive(true);
-        if (!endingFilm)
+        endingFilm.Show(chapter.ending.CurrentStage);
+        endingTitle.text=title; endingBody.text=body;
+        endingFooter.text=footer ?? "";
+        endingFooter.gameObject.SetActive(!string.IsNullOrEmpty(footer));
+        if (vr) PlaceVRCanvas();
+    }
+
+    public bool ExitFilmFinished => endingFilm && endingFilm.ExitFilmFinished;
+
+    public void PrepareEndingFilm(Chapter4SceneController chapter)
+    {
+        if (!endingFilm && endingPanel)
         {
             endingPanel.GetComponent<Image>().color = new Color(.16f,.17f,.15f);
             var card = (RectTransform)endingBody.transform.parent;
@@ -265,11 +279,6 @@ public sealed class Chapter4Presentation : MonoBehaviour
             endingFilm=endingPanel.AddComponent<Chapter4EpilogueFilm>();
             endingFilm.Initialize(chapter);
         }
-        endingFilm.Show(chapter.ending.CurrentStage);
-        endingTitle.text=title; endingBody.text=body;
-        endingFooter.text=footer ?? "";
-        endingFooter.gameObject.SetActive(!string.IsNullOrEmpty(footer));
-        if (vr) PlaceVRCanvas();
     }
 
     public void EnsureGasUI()

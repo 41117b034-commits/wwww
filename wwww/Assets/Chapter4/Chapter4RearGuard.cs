@@ -31,13 +31,13 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         get
         {
             if (NearSupply) return Chapter.player.IsVR ? "右手 A 補充備彈・右手 B 裝填" : "在木箱旁補充備彈";
-            if (NearestDistance < 18) return "追兵就在後方！沿岩壁轉彎甩開；需要時可回身射擊爭取時間";
+            if (NearestDistance < 18) return Gun.UsesKnife ? "追兵已接近，跟著隊伍撤離" : "追兵就在後方！沿岩壁轉彎甩開；需要時可回身射擊爭取時間";
             return "";
         }
     }
     public bool NearSupply
     {
-        get { foreach (var box in supplies) if (Chapter4Evacuation.FlatDistance(Chapter.player.transform.position, box.position) <= 3) return true; return false; }
+        get { if (!Gun || Gun.UsesKnife) return false; foreach (var box in supplies) if (Chapter4Evacuation.FlatDistance(Chapter.player.transform.position, box.position) <= 3) return true; return false; }
     }
     readonly List<Chapter4Pursuer> enemies = new List<Chapter4Pursuer>();
     readonly List<Transform> supplies = new List<Transform>();
@@ -130,7 +130,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
             if (CurrentPhase == Phase.LeavingCamp && flow.PlayerProgress >= 28)
             {
                 CurrentPhase = Phase.Pursued;
-                Gun.Notice("後方有追兵・持續撤離，步槍可用來爭取距離", 5);
+                Gun.Notice(Gun.UsesKnife ? "後方有追兵・跟著隊伍繼續走" : "後方有追兵・持續撤離，步槍可用來爭取距離", 5);
             }
             if (CurrentPhase == Phase.Pursued && flow.PlayerProgress >= 125)
             {
@@ -207,6 +207,27 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         }
         return nearest < float.PositiveInfinity;
     }
+    internal string ResolveKnife()
+    {
+        var eye = Chapter.player.view.transform;
+        Chapter4Pursuer nearest = null;
+        float reach = 3.4f;
+        foreach (var enemy in enemies)
+        {
+            if (enemy.Down || !enemy.Engaged) continue;
+            Vector3 offset = enemy.AimPoint - eye.position;
+            float distance = offset.magnitude;
+            if (distance > reach || Vector3.Dot(eye.forward, offset.normalized) < .30f ||
+                !ClearTerrain(eye.position, enemy.AimPoint)) continue;
+            nearest = enemy;
+            reach = distance;
+        }
+        if (!nearest) return "揮刀";
+        nearest.Hit();
+        Hits++;
+        return "追兵停下了・跟上隊伍";
+    }
+
     public string ResolveShot(Ray ray)
     {
         Physics.SyncTransforms();
