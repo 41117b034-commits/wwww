@@ -138,8 +138,10 @@ public sealed class Chapter4CaveExit
         return root;
     }
 
-    public bool Outside(Vector3 feet) => Open && cave.Sheltered(feet) &&
-        frame.InverseTransformPoint(feet).z >= 1.95f;
+    public bool Outside(Vector3 feet) => BeyondExit(feet, 1.95f);
+    public bool PlayerCrossedMouth(Vector3 feet) => BeyondExit(feet, .70f);
+    bool BeyondExit(Vector3 feet, float distance) => Open && cave.Sheltered(feet) &&
+        frame.InverseTransformPoint(feet).z >= distance;
 
     int WithinReach()
     {

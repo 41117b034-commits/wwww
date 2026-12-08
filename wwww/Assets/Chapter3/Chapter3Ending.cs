@@ -354,6 +354,7 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         var stored=Chapter3ResultStore.Load();
         if(stored==null)return;
         Result=stored;Saved=true;
+        MenuPresentationController.RememberChapter3Weapon(stored.weapon);
     }
     public bool RetrySave()
     {

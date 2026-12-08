@@ -565,6 +565,8 @@ public static class Chapter4SceneAuthoring
     {
         var root = new GameObject("第四章 · 場景入口");
         var controller = root.AddComponent<Chapter4SceneController>();
+        controller.trailMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Chapter4/Resources/Chapter4Music/Mountain Retreat.ogg");
+        controller.shelterMusic = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Chapter4/Resources/Chapter4Music/Rock Shelter.ogg");
         var routeRoot = Group("路線資料 · 不可見", root.transform);
         controller.spawnPoint = Point(routeRoot, "起點", new Vector3(0, .10f, -3));
         controller.gatheringPoint = Point(routeRoot, "集合地中心", new Vector3(20, 7.30f, 139));

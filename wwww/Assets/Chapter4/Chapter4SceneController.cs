@@ -10,6 +10,7 @@ public sealed class Chapter4SceneController : MonoBehaviour
     public Chapter4GasSequence gas;
     public Chapter4Contact contact;
     public Chapter4Ending ending;
+    public AudioClip trailMusic, shelterMusic;
     public Chapter4Voice Voice { get; private set; }
     public Chapter4RetreatPressure Retreat { get; private set; }
     public Chapter4RearGuard RearGuard { get; private set; }
@@ -52,6 +53,9 @@ public sealed class Chapter4SceneController : MonoBehaviour
         presentation.HideMenu();
         Voice = gameObject.AddComponent<Chapter4Voice>();
         Voice.Initialize(this);
+        var music = new GameObject("第四章背景配樂");
+        music.transform.SetParent(transform, false);
+        music.AddComponent<Chapter4Music>().Initialize(this);
         if (evacuation) evacuation.Begin();
         if (gas) gas.Begin();
         if (contact) contact.Begin();
@@ -59,9 +63,6 @@ public sealed class Chapter4SceneController : MonoBehaviour
         Retreat.Initialize(this);
         RearGuard = gameObject.AddComponent<Chapter4RearGuard>();
         RearGuard.Initialize(this);
-        var music = new GameObject("第四章背景配樂");
-        music.transform.SetParent(transform, false);
-        music.AddComponent<Chapter4Music>().Initialize(this);
     }
 
     void Update()
@@ -91,6 +92,7 @@ public sealed class Chapter4SceneController : MonoBehaviour
             return;
         }
         if (ending && ending.HasStarted) return;
+        if (evacuation && evacuation.PlayerInShelter) presentation.PrepareEndingFilm(this);
 
         // Recovery is only for leaving the physical walkable surface. It does
         // not count as arrival or save a story outcome.

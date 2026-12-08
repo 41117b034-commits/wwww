@@ -31,7 +31,7 @@ public sealed class Chapter4RetreatAction
     public string Hint => Combat && !string.IsNullOrEmpty(Combat.Hint) ? Combat.Hint :
         Rockfall && Choice == RouteChoice.Undecided ? "左側貼岩：多繞幾步、有掩護　／　右側短路：較暴露・直接走入你選的路" :
         flow.chapter.contact && flow.chapter.contact.Responded && !flow.chapter.contact.Reunited ? "歐冰已回應・留在附近接應，她正沿剛才的路追上" :
-        "留意前方落彈與身後腳步・步槍仍可使用";
+        Combat && Combat.Gun && Combat.Gun.UsesKnife ? "帶著獵刀，留意隊伍和身後的腳步" : "留意前方落彈與身後腳步・步槍仍可使用";
     readonly Chapter4Evacuation flow;
     readonly Vector3[][] branches = { new Vector3[26], new Vector3[26] };
     readonly Vector3[] mainTrail = new Vector3[26];

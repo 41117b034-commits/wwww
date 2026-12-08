@@ -11,19 +11,21 @@ public sealed class Chapter4Music : MonoBehaviour
     public void Initialize(Chapter4SceneController owner)
     {
         chapter = owner;
-        trail = CreateLoop("Mountain Retreat");
-        shelter = CreateLoop("Rock Shelter");
+        trail = CreateLoop(owner.trailMusic, "Mountain Retreat");
+        shelter = CreateLoop(owner.shelterMusic, "Rock Shelter");
     }
 
-    AudioSource CreateLoop(string title)
+    AudioSource CreateLoop(AudioClip clip, string title)
     {
         var source = gameObject.AddComponent<AudioSource>();
         source.playOnAwake = false;
         source.loop = true;
         source.spatialBlend = 0;
         source.volume = 0;
-        source.clip = Resources.Load<AudioClip>("Chapter4Music/" + title);
+        source.priority = 48;
+        source.clip = clip ? clip : Resources.Load<AudioClip>("Chapter4Music/" + title);
         if (!source.clip) Debug.LogError("Missing Chapter 4 music: " + title, this);
+        else if (source.clip.loadState == AudioDataLoadState.Unloaded) source.clip.LoadAudioData();
         return source;
     }
 
@@ -43,26 +45,23 @@ public sealed class Chapter4Music : MonoBehaviour
         bool indoors = (ending && ending.HasStarted) || (flow && flow.PlayerInShelter);
         bool finishing = ending && (ending.CurrentStage == Chapter4Ending.Stage.FadingOut ||
             ending.CurrentStage == Chapter4Ending.Stage.Complete);
-        float targetDuck = chapter.Voice && chapter.Voice.Speaking ? .34f : 1f;
-        if (flow && flow.CaveExit != null && flow.CaveExit.FallInProgress) targetDuck = .22f;
+        float targetDuck = chapter.Voice && chapter.Voice.Speaking ? .58f : 1f;
+        if (flow && flow.CaveExit != null && flow.CaveExit.FallInProgress) targetDuck = .40f;
         float dt = Time.unscaledDeltaTime;
         duck = Mathf.MoveTowards(duck, targetDuck, dt * (targetDuck < duck ? 4.5f : .85f));
-        float step = dt / (finishing ? 1.45f : 2.4f);
-        Mix(trail, ref trailFade, !indoors && !finishing, step, .38f * duck);
-        Mix(shelter, ref shelterFade, indoors && !finishing, step, .28f * duck);
+        float step = dt / (finishing ? 1.45f : 1.20f);
+        Mix(trail, ref trailFade, !indoors && !finishing, step, .52f * duck);
+        Mix(shelter, ref shelterFade, indoors && !finishing, step, .44f * duck);
     }
 
     // Crossing back through the entrance reverses the fades from their current levels.
-    // The inaudible stream stops decoding once it has faded all the way out.
     static void Mix(AudioSource source, ref float fade, bool wanted, float step, float gain)
     {
-        if (!source.clip) return;
-        float previous = fade;
+        if (!source.clip || source.clip.loadState != AudioDataLoadState.Loaded) return;
         fade = Mathf.MoveTowards(fade, wanted ? 1f : 0f, step);
-        if (previous == 0 && fade == 0) return;
         source.volume = gain * Mathf.Sin(fade * Mathf.PI * .5f);
-        if (previous == 0) source.Play();
-        else if (fade == 0) source.Stop();
+        if (wanted && !source.isPlaying) source.Play();
+        else if (!wanted && fade == 0 && source.isPlaying) source.Stop();
     }
 
     void OnDisable()

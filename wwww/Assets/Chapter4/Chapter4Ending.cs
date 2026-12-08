@@ -5,7 +5,7 @@ using UnityEngine;
 [DefaultExecutionOrder(70)]
 public sealed class Chapter4Ending : MonoBehaviour
 {
-    public enum Stage { Waiting, Personal, History1930, History1931, SaveFailed, Complete, LeavingTrail, FadingOut }
+    public enum Stage { Waiting, Personal, History1930, History1931, SaveFailed, Complete, LeavingTrail, FadingOut, ExitFilm }
     public Chapter4SceneController chapter;
     public Stage CurrentStage { get; private set; }
     public bool HasStarted => CurrentStage != Stage.Waiting;
@@ -40,8 +40,7 @@ public sealed class Chapter4Ending : MonoBehaviour
         Outcome = contact.Reunited ? Chapter4ResultStore.Outcome.Together : Chapter4ResultStore.Outcome.Memory;
         pending = new Chapter4ResultStore.Record { inheritedBihu = flow.InheritedBihu, outcome = Outcome,
             firstContact = contact.FirstContact, secondContact = contact.SecondContact, obingReunited = contact.Reunited,
-            gumuArrived = true, lubiArrived = true, epilogueSeen = false,
-            departed = flow.DepartedCount, fallen = flow.FallenCount, fallenNames = flow.FallenNames };
+            gumuArrived = true, lubiArrived = true, epilogueSeen = false };
         flow.LeaveAlongForestTrail();
         chapter.player.WatchTrail(flow.PointOnRoute(flow.CaveExit.BlockedAt + 10));
         chapter.Voice.Stop();
@@ -61,29 +60,40 @@ public sealed class Chapter4Ending : MonoBehaviour
         if (CurrentStage == Stage.LeavingTrail || CurrentStage == Stage.FadingOut)
         {
             bool lastPage = CurrentStage == Stage.FadingOut;
-            if (!lastPage && (!chapter.evacuation.PartyBehindRidge || chapter.Voice.Busy)) return;
             CardElapsed += step;
-            float duration = lastPage ? 1.65f : 1.1f;
+            float duration = lastPage ? 1.65f : .22f;
             chapter.presentation.SetFade(Mathf.SmoothStep(0,1,CardElapsed/duration));
             // Give the fully dark frame time to reach the display before changing scenes.
-            if (CardElapsed < duration + .20f) return;
+            if (CardElapsed < duration + (lastPage ? .20f : 0)) return;
             if (lastPage)
             {
-                if (!chapter.evacuation.PartyGathered) return;
-                pending.sheltered = chapter.evacuation.InsideCount;
+                var flow = chapter.evacuation;
+                if (!flow.PartyGathered) return;
+                // The last actors can still finish their performances under the film.
+                // All four values must describe the same final group.
+                pending.departed = flow.DepartedCount;
+                pending.fallen = flow.FallenCount;
+                pending.fallenNames = flow.FallenNames;
+                pending.sheltered = flow.InsideCount;
                 pending.epilogueSeen = true;
                 RetrySave();
             }
             else
             {
                 chapter.player.SetInputEnabled(false);
-                Show(Stage.Personal);
+                CurrentStage = Stage.ExitFilm;
+                CardElapsed = 0;
+                chapter.presentation.ShowEnding(chapter, "", "", "今日清流部落");
             }
             return;
         }
         CardElapsed += Time.deltaTime;
-        if (CurrentStage == Stage.Personal && chapter.presentation.FadeAmount > 0)
-            chapter.presentation.SetFade(1-Mathf.SmoothStep(0,1,CardElapsed/.70f));
+        if (CurrentStage == Stage.ExitFilm)
+        {
+            chapter.presentation.SetFade(1-Mathf.SmoothStep(0,1,CardElapsed/.22f));
+            if (CardElapsed >= .75f && chapter.presentation.ExitFilmFinished) Show(Stage.Personal);
+            return;
+        }
         if (chapter.Voice.Busy) return;
         if (CurrentStage == Stage.Personal) Show(Stage.History1930);
         else if (CurrentStage == Stage.History1930) Show(Stage.History1931);
@@ -96,7 +106,6 @@ public sealed class Chapter4Ending : MonoBehaviour
 
     void Show(Stage stage)
     {
-        chapter.Voice.Stop();
         CurrentStage = stage; CardElapsed = 0;
         if (stage == Stage.Personal)
             chapter.presentation.ShowEnding(chapter,

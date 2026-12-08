@@ -25,6 +25,16 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
     Mesh mesh;
     bool left;
 
+    internal static void Show(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, Material cloth,
+        Transform body, Transform eye, bool visible)
+    {
+        visible &= hand && hand.gameObject.activeInHierarchy && cloth;
+        if (!sleeve && visible) sleeve = Create(hand, left, cloth);
+        if (!sleeve) return;
+        if (sleeve.gameObject.activeSelf != visible) sleeve.gameObject.SetActive(visible);
+        if (visible) sleeve.Follow(body, eye);
+    }
+
     internal static Chapter3RifleSleeve Create(Transform hand, bool left, Material cloth)
     {
         var obj = new GameObject(left ? "左臂織袖" : "右臂織袖", typeof(MeshFilter), typeof(MeshRenderer));

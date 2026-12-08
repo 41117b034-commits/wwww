@@ -23,6 +23,25 @@ public sealed class MenuPresentationController : MonoBehaviour
     private GameObject exitConfirmationOverlay;
     private bool quitPending;
     private bool enteringChapter;
+    // This choice belongs to one uninterrupted visit through the chapter menu.
+    private enum WeaponHandoff { None, ReturningToMenu, InChapterMenu, OpeningFourth }
+    private WeaponHandoff weaponHandoff;
+    private Chapter3Weapons.Weapon completedWeapon;
+
+    public static void RememberChapter3Weapon(Chapter3Weapons.Weapon weapon)
+    {
+        if (!instance) return;
+        instance.completedWeapon = weapon;
+        instance.weaponHandoff = WeaponHandoff.ReturningToMenu;
+    }
+
+    public static Chapter3Weapons.Weapon TakeChapter4Weapon()
+    {
+        if (!instance || instance.weaponHandoff != WeaponHandoff.OpeningFourth)
+            return Chapter3Weapons.Weapon.Rifle;
+        instance.weaponHandoff = WeaponHandoff.None;
+        return instance.completedWeapon;
+    }
     private readonly List<ChapterEntryMesh> preparedMeshes = new List<ChapterEntryMesh>();
     private ResourceRequest preparingMesh;
     private bool skipMeshPreparation;
@@ -105,6 +124,13 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode == LoadSceneMode.Single)
+        {
+            if (weaponHandoff == WeaponHandoff.ReturningToMenu && scene.name.Contains("選擇章節"))
+                weaponHandoff = WeaponHandoff.InChapterMenu;
+            else if (weaponHandoff != WeaponHandoff.OpeningFourth || scene.name != ChapterPrefixes[3])
+                weaponHandoff = WeaponHandoff.None;
+        }
         boundLanguageButtons.Clear();
         boundVolumeButtons.Clear();
         boundExitButtons.Clear();
@@ -214,6 +240,8 @@ public sealed class MenuPresentationController : MonoBehaviour
             return;
         }
         instance.enteringChapter = true;
+        instance.weaponHandoff = chapterIndex == 3 && instance.weaponHandoff == WeaponHandoff.InChapterMenu
+            ? WeaponHandoff.OpeningFourth : WeaponHandoff.None;
         instance.StartCoroutine(instance.OpenChapter(sceneName, chapterIndex));
     }
 

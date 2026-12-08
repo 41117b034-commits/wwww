@@ -44,6 +44,7 @@ public sealed class Chapter3StationController : MonoBehaviour
     {
         if(!player || !ui || !bawan || !pihu || !mona || !riflePickup || !rifleFocus || !knifePickup || !knifeFocus || approachPath.Length<2 || departurePath.Length<2)
         { Debug.LogError("[Chapter3Station] Missing scene references.");enabled=false;return; }
+        ChapterHuntingKnife.ReplaceArt(knifePickup);
         player.station=this;player.chapter=null;
         monaHome=mona.transform.position;
         roadBoundary=new Chapter3StationRoadBoundary(flow?flow.stationRegion.transform:transform.parent);
@@ -153,7 +154,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         player.canMove=player.canLook=true;ui.objective.text=weapon==Chapter3Weapons.Weapon.Knife?"到右側木桌領取獵刀":"到左側木桌領取步槍";
         bool knife=weapon==Chapter3Weapons.Weapon.Knife;
         var pickup=knife?knifePickup:riflePickup;
-        Chapter3PickupArrow.Show(ui,pickup,knife?"刀刃":"長槍管");
+        Chapter3PickupArrow.Show(ui,pickup,knife?"HuntingKnife/刀身與柄尾纏繩":"長槍管");
         player.FocusOn(pickup.position+Vector3.up*.2f);return true;
     }
     public bool TakeRifle()=>TakeWeapon(Chapter3Weapons.Weapon.Rifle);

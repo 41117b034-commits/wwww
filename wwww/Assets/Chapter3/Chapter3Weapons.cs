@@ -38,11 +38,11 @@ public sealed class Chapter3Weapons : MonoBehaviour
     const float ReloadSeconds = 2.6f;
     // Centre of the space enclosed by the fingers in the baked hand mesh.
     // The left hand uses the same mesh on a mirrored transform.
-    static readonly Vector3 PalmGrip = new Vector3(-.010f, -.006f, -.047f);
-    static readonly Vector3 KnifeGrip = new Vector3(-.005f, -.027f, 0);
+    static readonly Vector3 PalmGrip = ChapterHuntingKnife.PalmGrip;
+    static readonly Vector3 KnifeGrip = ChapterHuntingKnife.Grip;
     static readonly Vector3 RifleGrip = new Vector3(-.012f, -.055f, -.36f);
     static readonly Vector3 RifleSupportGrip = new Vector3(-.008f, -.013f, .10f);
-    static readonly Quaternion KnifePalmRotation = Quaternion.AngleAxis(18, Vector3.forward) * Quaternion.Euler(-65, 0, 0);
+    static readonly Quaternion KnifePalmRotation = ChapterHuntingKnife.PalmRotation;
     static readonly Quaternion RiflePalmRotation = Quaternion.AngleAxis(68, Vector3.forward) * Quaternion.Euler(-75, 0, 0);
     static readonly Quaternion LeftPalmRotation = Quaternion.AngleAxis(-35, Vector3.forward) * Quaternion.Euler(-90, 0, 0);
     const float RifleRange = 65f, KnifeRange = 3.4f, KnifeHalfAngle = 55f;
@@ -61,6 +61,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     {
         if (initialized) return;
         initialized = true;
+        ChapterHuntingKnife.ReplaceArt(knife);
         if (bolt) boltHome = bolt.localPosition;
         if (rifle && rifleWood && rifleSteel)
         {
@@ -474,8 +475,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && ReloadProgress > .22f && ReloadProgress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f); spentCase.localRotation = Quaternion.Euler(t * 180, t * 90, 0);
         }
-        bool sleeves = vr && Selected == Weapon.Rifle && rifle.gameObject.activeInHierarchy;
-        UpdateSleeve(ref rightSleeve, rightHand, false, sleeves);
+        UpdateSleeve(ref rightSleeve, rightHand, false, vr && rightTracked);
         UpdateSleeve(ref leftSleeve, leftHand, true, vr && Selected == Weapon.Rifle);
         if (vr) return;
         if (rightHand)
@@ -496,11 +496,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     }
     void UpdateSleeve(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, bool visible)
     {
-        visible &= hand && hand.gameObject.activeInHierarchy && sleeveFabric;
-        if (!sleeve && visible) sleeve = Chapter3RifleSleeve.Create(hand, left, sleeveFabric);
-        if (!sleeve) return;
-        if (sleeve.gameObject.activeSelf != visible) sleeve.gameObject.SetActive(visible);
-        if (visible) sleeve.Follow(combat.player.transform, combat.player.view.transform);
+        Chapter3RifleSleeve.Show(ref sleeve, hand, left, sleeveFabric, combat.player.transform, combat.player.view.transform, visible);
     }
     static void PlaceGrip(Transform model, Vector3 localGrip, Vector3 contact, Quaternion rotation)
     {

@@ -62653,6 +62653,8 @@ MonoBehaviour:
   - {fileID: 126614217}
   - {fileID: 1847069233}
   - {fileID: 1044682649}
+  trailMusic: {fileID: 8300000, guid: 59aad87da5974d92b2125395206bb735, type: 3}
+  shelterMusic: {fileID: 8300000, guid: 1f38ccdeafad478c8e074395aca1b592, type: 3}
   arrivalRadius: 3.2
   arrivalHeightTolerance: 1.2
   checkpointRadius: 3.5

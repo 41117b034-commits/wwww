@@ -79,7 +79,6 @@ public sealed class Chapter3Player : MonoBehaviour
     static readonly InputFeatureUsage<InputTrackingState> PointerState = new InputFeatureUsage<InputTrackingState>("PointerTrackingState");
     UnityEngine.XR.InputDevice previousRightDevice;
     ControllerSwing knifeSwing;
-    TrackingOriginModeFlags knifeTrackingOrigin;
     void Awake()
     {
         motor = GetComponent<CharacterController>();
@@ -313,26 +312,25 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     public void ResetKnifeMotion() => knifeSwing = default;
 
-    public bool ReadKnifeSwing()
-    {
-        var origin = head.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
-        if (origin != knifeTrackingOrigin)
-        {
-            ResetKnifeMotion();
-            knifeTrackingOrigin = origin;
-        }
-        if (!TrackedPosition(head, InputTrackingState.Position, out var headPosition) ||
-            !TrackedPosition(previousRightDevice, InputTrackingState.Position | InputTrackingState.Rotation, out var hand))
-        {
-            ResetKnifeMotion();
-            return false;
-        }
-        if (!head.TryGetFeatureValue(CommonUsages.deviceRotation, out var headRotation)) headRotation = Quaternion.identity;
-        return knifeSwing.Sample(hand, headPosition, headRotation, Time.unscaledTime);
-    }
+    public bool ReadKnifeSwing() => knifeSwing.Read(head, previousRightDevice);
 
-    struct ControllerSwing
+    internal struct ControllerSwing
     {
+        TrackingOriginModeFlags trackingOrigin;
+        public bool Read(UnityEngine.XR.InputDevice headset, UnityEngine.XR.InputDevice controller)
+        {
+            var origin = headset.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
+            if (origin != trackingOrigin) { this = default; trackingOrigin = origin; }
+            if (!TrackedPosition(headset, InputTrackingState.Position, out var eye) ||
+                !TrackedPosition(controller, InputTrackingState.Position | InputTrackingState.Rotation, out var hand))
+            {
+                this = default;
+                return false;
+            }
+            if (!headset.TryGetFeatureValue(CommonUsages.deviceRotation, out var facing)) facing = Quaternion.identity;
+            return Sample(hand, eye, facing, Time.unscaledTime);
+        }
+
         const float MinTravel = .16f, ReturnTravel = .12f;
         const float MovingSpeed = .18f, MinSwingSpeed = .40f;
         const float MaxSampleInterval = .28f;

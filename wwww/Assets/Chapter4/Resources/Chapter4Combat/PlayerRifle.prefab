@@ -2750,6 +2750,7 @@ MonoBehaviour:
   flash: {fileID: 388877239377112389}
   audioSource: {fileID: 7108302870761489000}
   shotClip: {fileID: 8300000, guid: f665b2ffefbd6ec4c93c6759326c8140, type: 3}
+  sleeveFabric: {fileID: 2100000, guid: a4feb38c2b20458b984b05b1cef1eab0, type: 2}
 --- !u!1 &9080853748447810624
 GameObject:
   m_ObjectHideFlags: 0

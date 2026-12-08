@@ -33,6 +33,7 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool RetryPressed { get; private set; }
     public bool ContactPressed { get; private set; }
     public bool FirePressed { get; private set; }
+    internal bool AcceptsWeaponMotion => focused && canMove && !ChapterVRMenuPointer.OwnsRightTrigger;
     public bool ReloadPressed { get; private set; }
     public bool AimHeld { get; private set; }
     public bool IsGrounded => motor && motor.enabled && motor.isGrounded;
