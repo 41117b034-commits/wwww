@@ -8963,6 +8963,12 @@ MonoBehaviour:
   courtyardGroundCups:
   - {fileID: 2001050846}
   - {fileID: 1071105369}
+  openWeddingWineJars:
+  - {fileID: 1448419184}
+  - {fileID: 709640399}
+  - {fileID: 230202374}
+  - {fileID: 2131566872}
+  jarWineMaterial: {fileID: 2100000, guid: 3e614aa06867422fa0af931aebe097c7, type: 2}
   incidentDoorPosition: {x: 3686, y: -5826.4, z: -63}
   incidentDoorOutward: {x: 0, y: 0, z: -1}
   incidentDoorDragSeconds: 5.5
@@ -13526,7 +13532,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u53F3\u624B A\u3000\u6C89\u9ED8\u89C0\u671B"
+  m_text: "\u6C89\u9ED8\u89C0\u671B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
   m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
@@ -24802,6 +24808,11 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2126320490}
   m_CullTransparentMesh: 1
+--- !u!1 &2131566872 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 833f5b7f700835b449f87f787321992f, type: 3}
+  m_PrefabInstance: {fileID: 2131566871}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2131566871
 PrefabInstance:
   m_ObjectHideFlags: 0

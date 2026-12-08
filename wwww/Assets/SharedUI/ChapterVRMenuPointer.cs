@@ -12,7 +12,7 @@ using UnityEngine.XR.OpenXR;
 [DisallowMultipleComponent, RequireComponent(typeof(Canvas)), DefaultExecutionOrder(-210)]
 public sealed class ChapterVRMenuPointer : MonoBehaviour
 {
-    const float Reach = 5f;
+    internal float Reach { get; set; } = 5f;
     const InputTrackingState PoseTracked = InputTrackingState.Position | InputTrackingState.Rotation;
     static readonly InputFeatureUsage<Vector3> AimPosition = new InputFeatureUsage<Vector3>("PointerPosition");
     static readonly InputFeatureUsage<Quaternion> AimRotation = new InputFeatureUsage<Quaternion>("PointerRotation");

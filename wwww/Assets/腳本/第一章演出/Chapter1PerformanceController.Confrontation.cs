@@ -15,6 +15,8 @@ public partial class Chapter1PerformanceController
     [Tooltip("火堆旁的酒甕與竹杯，從婚宴開場就依器物底部貼地。")]
     public Transform[] incidentGroundWineProps;
     [SerializeField] private GameObject[] courtyardGroundCups;
+    [SerializeField] private GameObject[] openWeddingWineJars;
+    [SerializeField] private Material jarWineMaterial;
     private readonly Dictionary<Transform, Vector3[]> wineSupportVertices = new Dictionary<Transform, Vector3[]>();
 
     private void GroundWeddingWineProps()

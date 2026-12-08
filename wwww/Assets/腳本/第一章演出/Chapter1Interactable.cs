@@ -244,7 +244,7 @@ public class Chapter1Interactable : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!promptVisible)
+        if (!promptVisible || (controller && controller.HasWeddingWorldPrompts && IsDanceInteraction()))
         {
             return;
         }

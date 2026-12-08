@@ -16,19 +16,40 @@ public sealed class Chapter1CupWine : MonoBehaviour
         if (parts.Length == 0) return;
         Bounds bounds = parts[0].bounds;
         foreach (var part in parts) bounds.Encapsulate(part.bounds);
-        var fill = cup.gameObject.AddComponent<Chapter1CupWine>();
-        var go = new GameObject("小米酒液面", typeof(MeshFilter), typeof(MeshRenderer));
-        if (!surfaceMesh) BuildSurface();
-        go.GetComponent<MeshFilter>().sharedMesh = surfaceMesh;
-        var renderer = go.GetComponent<MeshRenderer>();
-        renderer.sharedMaterial = wine;
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        fill.surface = go.transform;
+        var fill = CreateSurface(cup, "小米酒液面", null);
         fill.surface.position = new Vector3(bounds.center.x, bounds.max.y - bounds.size.y * .105f, bounds.center.z);
         fill.surface.localScale = new Vector3(bounds.size.x * .39f, bounds.size.y * .035f, bounds.size.z * .39f);
         fill.surface.SetParent(cup, true);
         fill.level = fill.surface.localRotation;
         fill.previous = cup.position;
+    }
+
+    public static void FillOpenJar(Transform jar, Material material)
+    {
+        if (!jar || !material || jar.GetComponent<Chapter1CupWine>()) return;
+        var fill = CreateSurface(jar, "甕中米酒", material);
+        fill.surface.SetParent(jar, false);
+        // All four jars use the same Z-up pottery mesh. At this height its inner
+        // radius is .256 and the outside wall starts at .30 model units.
+        fill.surface.localPosition = new Vector3(0f, 0f, .416f);
+        fill.level = Quaternion.Euler(90f, 0f, 0f);
+        fill.surface.localRotation = fill.level;
+        fill.surface.localScale = new Vector3(.267f, .014f, .267f);
+        fill.previous = jar.position;
+    }
+
+    static Chapter1CupWine CreateSurface(Transform vessel, string label, Material material)
+    {
+        if (!surfaceMesh) BuildSurface();
+        var fill = vessel.gameObject.AddComponent<Chapter1CupWine>();
+        var go = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
+        go.layer = vessel.gameObject.layer;
+        go.GetComponent<MeshFilter>().sharedMesh = surfaceMesh;
+        var renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material ? material : wine;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        fill.surface = go.transform;
+        return fill;
     }
 
     static void BuildSurface()

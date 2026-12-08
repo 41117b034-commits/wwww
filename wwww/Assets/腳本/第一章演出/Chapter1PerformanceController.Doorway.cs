@@ -23,6 +23,11 @@ public partial class Chapter1PerformanceController
 
     void OnDestroy()
     {
+        if (actionBadgeSprite)
+        {
+            Destroy(actionBadgeSprite.texture);
+            Destroy(actionBadgeSprite);
+        }
         if (doorwayHandMesh != null) Destroy(doorwayHandMesh);
         if (doorwayFallenHand != null) Destroy(doorwayFallenHand);
         if (doorwayVignette != null) Destroy(doorwayVignette);
@@ -559,7 +564,7 @@ public partial class Chapter1PerformanceController
                 box.y + 152 * scale,
                 box.width - 52 * scale,
                 58 * scale),
-            "右手 A　沉默觀望",
+            WatchChoiceLabel,
             buttonStyle))
         {
             PlayChapterUiClick();

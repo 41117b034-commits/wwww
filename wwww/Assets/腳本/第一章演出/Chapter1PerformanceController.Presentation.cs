@@ -23,7 +23,11 @@ public partial class Chapter1PerformanceController
     private bool paintedPickup;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
-    private SpriteRenderer wineWorldHint, foodWorldHint;
+    private WeddingHintBoard wineHint, foodHint, danceHint;
+    private ChapterVRMenuPointer dancePointer;
+    private Chapter1CircleDancer joinGuide;
+    internal bool HasWeddingWorldPrompts => wineHint != null;
+    private string WatchChoiceLabel => HasWeddingWorldPrompts ? optionBLabel : "右手 A　" + optionBLabel;
 
 
     private void PrepareChapterPresentation()
@@ -36,24 +40,27 @@ public partial class Chapter1PerformanceController
         chapterObjective.transform.parent.gameObject.SetActive(false);
         if (weddingElder && chapterCanvas)
         {
+            wineHint = new WeddingHintBoard("Wine or guest action", transform, new Vector2(250f, 48f));
+            foodHint = new WeddingHintBoard("Food action", transform, new Vector2(250f, 48f));
+            danceHint = new WeddingHintBoard("Wedding dance guide", transform, new Vector2(580f, 132f));
             weddingDirection = new GameObject("WeddingDirection", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
-            weddingDirection.transform.SetParent(chapterCanvas.transform, false);
+            weddingDirection.transform.SetParent(wineHint.canvas.transform, false);
             weddingDirection.font = chapterObjective.font;
             weddingDirection.fontSize = 30;
             weddingDirection.alignment = TextAnchor.MiddleCenter;
             weddingDirection.raycastTarget = false;
-            weddingDirection.rectTransform.sizeDelta = new Vector2(154f, 44f);
+            weddingDirection.rectTransform.sizeDelta = new Vector2(244f, 48f);
+            weddingDirection.fontStyle = FontStyle.Bold;
             var outline = weddingDirection.GetComponent<Outline>();
             outline.effectColor = new Color(0f, 0f, 0f, .85f);
             outline.effectDistance = new Vector2(1.5f, -1.5f);
-            weddingDirection.gameObject.SetActive(false);
-            foodDirection = Instantiate(weddingDirection, chapterCanvas.transform, false);
+            foodDirection = Instantiate(weddingDirection, foodHint.canvas.transform, false);
             foodDirection.name = "WeddingFoodDirection";
 
             var buttonObject = new GameObject("JoinWeddingDance", typeof(RectTransform), typeof(Image), typeof(Button));
             RectTransform rect = (RectTransform)buttonObject.transform;
-            rect.SetParent(chapterCanvas.transform, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .22f);
+            rect.SetParent(danceHint.canvas.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
             rect.sizeDelta = new Vector2(326f, 56f);
             var background = buttonObject.GetComponent<Image>();
             background.color = new Color(.14f, .10f, .065f, .95f);
@@ -88,9 +95,12 @@ public partial class Chapter1PerformanceController
             buttonObject.SetActive(false);
             wineActionBadge = CreateActionBadge(weddingDirection);
             foodActionBadge = CreateActionBadge(foodDirection);
+            danceHint.canvas.gameObject.AddComponent<GraphicRaycaster>();
+            dancePointer = ChapterVRMenuPointer.For(danceHint.canvas);
+            dancePointer.RegisterContextButton(danceJoinButton);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
-        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas).RegisterContextButton(danceJoinButton);
+        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas);
         if (fadeCanvas)
             fadeCanvas.alpha = autoStartOnAwake || autoBeginStoryIfControllerExists ? 1f : 0f;
     }
@@ -119,6 +129,8 @@ public partial class Chapter1PerformanceController
         Transform copiedBadge = caption.transform.Find("VR_A_Badge");
         if (copiedBadge) { copiedBadge.gameObject.SetActive(false); Destroy(copiedBadge.gameObject); }
         caption.text = role;
+        caption.gameObject.SetActive(false);
+        caption.fontStyle = FontStyle.Normal;
         caption.fontSize = 24;
         caption.color = new Color(1f, .9f, .68f);
         return caption;
@@ -162,9 +174,20 @@ public partial class Chapter1PerformanceController
     private void UpdateDancePrompt(bool canJoin)
     {
         bool dancing = danceRoutineRunning && !policeSequenceStarted && !chapterCompleted;
-        bool visible = canJoin || dancing;
+        var guide = dancing && dancePartner ? dancePartner : canJoin || dancing ? FindDanceGuide() : null;
+        Transform host = guide ? guide.transform : (canJoin || dancing ? groomActor : null);
+        float height = WeddingHintHeight;
+        // Hang the card above the inner shoulder. It stays with this dancer as
+        // the circle moves and clears their head during the invitation.
+        Vector3 inward = host && danceCenter ? Vector3.ProjectOnPlane(danceCenter.position - host.position, Vector3.up).normalized : Vector3.zero;
+        danceHint.Place(this, host, true, height * .00088f, height * (dancing ? .105f : .20f),
+            inward * (height * (dancing ? .27f : .08f)));
+        bool visible = host && danceHint.canvas.gameObject.activeSelf;
         if (danceJoinButton.gameObject.activeSelf != visible) danceJoinButton.gameObject.SetActive(visible);
         if (!visible) return;
+        if (canJoin)
+            dancePointer.Reach = Mathf.Max(5f, Vector3.Distance(chapterViewCamera.transform.position,
+                danceHint.canvas.transform.position) + 2f);
 
         // During the dance this same panel presents instructions. It must not catch another click.
         if (danceJoinButton.enabled != canJoin)
@@ -183,14 +206,14 @@ public partial class Chapter1PerformanceController
             bool instructions = card == DanceCard.Instructions;
             bool compact = card == DanceCard.Hit || card == DanceCard.Counts;
             var panel = (RectTransform)danceJoinButton.transform;
-            panel.anchorMin = !dancing ? new Vector2(.5f, .22f) : compact ? new Vector2(.385f, .855f) : new Vector2(.16f, .795f);
-            panel.anchorMax = !dancing ? panel.anchorMin : compact ? new Vector2(.615f, .927f) : new Vector2(.84f, .935f);
-            panel.sizeDelta = dancing ? Vector2.zero : new Vector2(326f, 56f);
+            panel.sizeDelta = instructions ? new Vector2(560f, 96f)
+                : compact ? new Vector2(210f, 48f) : new Vector2(dancing ? 410f : 262f, 56f);
             panel.anchoredPosition = Vector2.zero;
             danceJoinButton.targetGraphic.color = new Color(.14f, .10f, .065f, card == DanceCard.Counts ? 0f : dancing ? .72f : .95f);
             danceJoinLabel.gameObject.SetActive(card != DanceCard.Counts);
             danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, instructions ? .47f : 0f);
             danceTapLabel.gameObject.SetActive(instructions);
+            danceBeatGuide.anchoredPosition = new Vector2(0f, card == DanceCard.Counts ? 24f : -12f);
         }
         string prompt = !dancing ? DanceJoinPrompt : danceFinished ? DanceCompletePrompt : hit ? DanceHitPrompt : DanceSwingPrompt;
         if (danceJoinLabel.text != prompt) danceJoinLabel.text = prompt;
@@ -260,46 +283,123 @@ public partial class Chapter1PerformanceController
         rect.localPosition = Vector3.forward * 2.3f;
     }
 
+    // The board uses world units. Looking to the side moves the hint out of view
+    // together with its subject. It never needs viewport coordinates.
+    private sealed class WeddingHintBoard
+    {
+        internal readonly Canvas canvas;
+        internal Transform target;
+        private Transform attachment;
+        private Vector3 localPoint;
+
+        internal WeddingHintBoard(string name, Transform owner, Vector2 size)
+        {
+            var root = new GameObject(name, typeof(RectTransform), typeof(Canvas));
+            root.transform.SetParent(owner, false);
+            canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            ((RectTransform)root.transform).sizeDelta = size;
+            root.SetActive(false);
+        }
+
+        internal void Place(Chapter1PerformanceController owner, Transform subject, bool onPerson,
+            float scale, float clearance, Vector3 offset = default)
+        {
+            Camera view = owner.chapterViewCamera;
+            bool show = subject && subject.gameObject.activeInHierarchy && view;
+            if (canvas.gameObject.activeSelf != show) canvas.gameObject.SetActive(show);
+            if (!show) { target = null; return; }
+            if (target != subject)
+            {
+                target = subject;
+                attachment = onPerson ? Chapter1WeddingRigBones.Resolve(subject.GetComponentInChildren<Animator>(),
+                    HumanBodyBones.Head, "Head") : null;
+                localPoint = Vector3.zero;
+                if (!attachment)
+                {
+                    attachment = subject;
+                    if (owner.TryGetReceiverVisualBounds(subject, out Bounds bounds))
+                        localPoint = subject.InverseTransformPoint(new Vector3(bounds.center.x, bounds.max.y, bounds.center.z));
+                }
+            }
+            Vector3 point = attachment.TransformPoint(localPoint) + Vector3.up * clearance + offset;
+            Transform board = canvas.transform;
+            board.position = point;
+            Vector3 towardBoard = point - view.transform.position;
+            if (towardBoard.sqrMagnitude > .0001f)
+                board.rotation = Quaternion.LookRotation(towardBoard,
+                    Mathf.Abs(towardBoard.normalized.y) > .998f ? Vector3.forward : Vector3.up);
+            Vector3 parentScale = board.parent.lossyScale;
+            board.localScale = new Vector3(scale / Mathf.Max(.0001f, Mathf.Abs(parentScale.x)),
+                scale / Mathf.Max(.0001f, Mathf.Abs(parentScale.y)), scale / Mathf.Max(.0001f, Mathf.Abs(parentScale.z)));
+            if (canvas.worldCamera != view) canvas.worldCamera = view;
+        }
+    }
+
+    private float WeddingHintHeight => groomPose ? groomPose.Height : Mathf.Max(1.7f, weddingCircleRadius * .65f);
+
+    private Chapter1CircleDancer FindDanceGuide()
+    {
+        Vector3 player = GetCurrentPlayerPosition();
+        // Keep the same host while two moving neighbours are nearly equally close.
+        float nearest = joinGuide && joinGuide.IsActivelyDancing
+            ? GetFlatDistance(joinGuide.transform.position, player) * .82f : float.MaxValue;
+        if (nearest == float.MaxValue) joinGuide = null;
+        foreach (var dancer in weddingCrowdDancers)
+        {
+            if (!dancer || !dancer.IsActivelyDancing) continue;
+            float distance = GetFlatDistance(dancer.transform.position, player);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            joinGuide = dancer;
+        }
+        return joinGuide;
+    }
+
     private void UpdateWeddingDirection(bool exploring)
     {
-        Transform target = null;
-        string label = "";
-        Transform food = null;
-        if (exploring && !WeddingGuidanceQuiet)
+        bool carrying = carriedWeddingItem != WeddingCarryItem.None;
+        Transform target = null, food = null;
+        string label = "酒杯";
+        bool person = false, canUse = false, canTakeFish = false;
+        if (waitingForChoice)
         {
-            if (carriedWeddingItem != WeddingCarryItem.None)
+            target = doorwayVictim ? doorwayVictim.transform : femaleVillagerActor ? femaleVillagerActor : groomActor;
+            label = optionBLabel;
+            person = canUse = true;
+        }
+        else if (exploring && !WeddingGuidanceQuiet)
+        {
+            if (carrying)
             {
                 target = activeDeliveryTarget;
-                label = WeddingReceiverLabel(target, carriedWeddingItem == WeddingCarryItem.Wine);
+                person = true;
+                bool wine = carriedWeddingItem == WeddingCarryItem.Wine;
+                label = (wine ? "送酒給" : "分烤魚給") + WeddingReceiverLabel(target, wine);
+                canUse = target && GetFlatDistance(GetCurrentPlayerPosition(), target.position) <= Mathf.Max(.5f, physicalDeliveryRange);
             }
             else if (!AreWineAndFoodTasksComplete())
             {
-                if (winePickupLocationMarker && winePickupLocationMarker.activeSelf)
-                    target = winePickupLocationMarker.transform;
-                if (foodPickupLocationMarker && foodPickupLocationMarker.activeSelf)
-                    food = foodPickupLocationMarker.transform;
-                label = "酒";
-            }
-            else if (!danceFinished && !danceJoinButton.gameObject.activeSelf)
-            {
-                target = danceCenter;
-                label = "舞圈";
+                if (winePickupLocationMarker && winePickupLocationMarker.activeSelf) target = guidedWinePickupSource;
+                if (foodPickupLocationMarker && foodPickupLocationMarker.activeSelf) food = guidedFoodPickupSource;
+                WeddingAction action = target || food ? NearbyWeddingAction() : WeddingAction.None;
+                canUse = action == WeddingAction.TakeWine;
+                canTakeFish = action == WeddingAction.TakeFood;
+                if (canUse) label = "拿酒杯";
             }
         }
-        bool carrying = carriedWeddingItem != WeddingCarryItem.None;
-        PlaceWeddingDirection(weddingDirection, target, label, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight);
-        PlaceWeddingDirection(foodDirection, food, "烤魚", pickupLocationMarkerHeight);
-        UpdateActionBadge(wineActionBadge, weddingDirection, target, carrying ? activeDeliveryMarkerHeight : pickupLocationMarkerHeight, carrying || label == "酒", label);
-        UpdateActionBadge(foodActionBadge, foodDirection, food, pickupLocationMarkerHeight, true, "食物");
-        if (chapterCanvas.renderMode == RenderMode.WorldSpace) return;
-        if (!weddingDirection.gameObject.activeSelf || !foodDirection.gameObject.activeSelf) return;
-        RectTransform foodRect = foodDirection.rectTransform;
-        Vector2 canvasSize = ((RectTransform)chapterCanvas.transform).rect.size;
-        Vector2 gap = Vector2.Scale(foodRect.anchorMin - weddingDirection.rectTransform.anchorMin, canvasSize);
-        float line = foodRect.sizeDelta.y;
-        if (Mathf.Abs(gap.x) < (weddingDirection.preferredWidth + foodDirection.preferredWidth) * .5f + 8f && Mathf.Abs(gap.y) < line)
-            foodRect.anchoredPosition = Vector2.up * ((foodRect.anchorMin.y < .5f ? line : -line) - gap.y);
+        UpdateWeddingHint(wineHint, weddingDirection, wineActionBadge, target, label, person, canUse);
+        UpdateWeddingHint(foodHint, foodDirection, foodActionBadge, food, canTakeFish ? "拿烤魚" : "烤魚", false, canTakeFish);
+    }
 
+    private void UpdateWeddingHint(WeddingHintBoard board, Text caption, Image badge,
+        Transform target, string label, bool person, bool actionable)
+    {
+        float height = WeddingHintHeight;
+        board.Place(this, target, person, height * .0016f, height * (person ? .20f : .09f));
+        if (!board.canvas.gameObject.activeSelf) return;
+        if (caption.text != label) caption.text = label;
+        if (badge.gameObject.activeSelf != actionable) badge.gameObject.SetActive(actionable);
     }
 
     private Image CreateActionBadge(Text caption)
@@ -307,9 +407,10 @@ public partial class Chapter1PerformanceController
         if (!actionBadgeSprite)
         {
             const int size = 128;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, true);
             texture.name = "VR_A_Circle";
             texture.wrapMode = TextureWrapMode.Clamp;
+            texture.filterMode = FilterMode.Trilinear;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
@@ -325,8 +426,9 @@ public partial class Chapter1PerformanceController
                         : new Color32(48, 37, 19, 255);
                 }
             texture.SetPixels32(pixels);
-            texture.Apply();
-            actionBadgeSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f));
+            texture.Apply(true, true);
+            actionBadgeSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f),
+                100f, 0, SpriteMeshType.FullRect);
         }
         var badge = new GameObject("VR_A_Badge", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         badge.transform.SetParent(caption.transform, false);
@@ -334,8 +436,8 @@ public partial class Chapter1PerformanceController
         badge.raycastTarget = false;
         var rect = badge.rectTransform;
         rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
-        rect.sizeDelta = new Vector2(64f, 64f);
-        rect.anchoredPosition = new Vector2(0f, 35f);
+        rect.sizeDelta = new Vector2(56f, 56f);
+        rect.anchoredPosition = new Vector2(0f, 25f);
         badge.gameObject.SetActive(false);
         return badge;
     }
@@ -345,78 +447,5 @@ public partial class Chapter1PerformanceController
         Vector2 delta = end - start;
         float t = Mathf.Clamp01(Vector2.Dot(point - start, delta) / delta.sqrMagnitude);
         return (point - (start + t * delta)).sqrMagnitude <= 16f;
-    }
-
-    private void UpdateActionBadge(Image badge, Text caption, Transform target, float height, bool actionable, string label)
-    {
-        if (!badge) return;
-        bool onscreen = target && chapterViewCamera && actionable && caption.gameObject.activeSelf;
-        if (onscreen)
-        {
-            var point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
-            onscreen = point.z > 0 && point.x > .16f && point.x < .84f && point.y > .18f && point.y < .78f;
-        }
-        if (badge.gameObject.activeSelf != onscreen) badge.gameObject.SetActive(onscreen);
-        if (badge == wineActionBadge)
-            UpdateWorldHint(ref wineWorldHint, target, height, actionable, label);
-        else
-            UpdateWorldHint(ref foodWorldHint, target, height, actionable, label);
-    }
-
-    private void UpdateWorldHint(ref SpriteRenderer hint, Transform target, float height, bool actionable, string label)
-    {
-        if (!target || !chapterViewCamera || !actionable)
-        {
-            if (hint) hint.gameObject.SetActive(false);
-            return;
-        }
-        if (!hint)
-        {
-            var root = new GameObject("WeddingWorldAButton", typeof(SpriteRenderer));
-            root.transform.SetParent(transform, true);
-            hint = root.GetComponent<SpriteRenderer>();
-            hint.sprite = actionBadgeSprite;
-            hint.sortingOrder = 100;
-        }
-        // Use a layer visible to the XR camera, preferring Default.
-        int mask = chapterViewCamera.cullingMask;
-        int layer = 0;
-        if ((mask & 1) == 0)
-        {
-            layer = chapterCanvas.gameObject.layer;
-            if ((mask & (1 << layer)) == 0)
-                for (int i = 0; i < 32; i++)
-                    if ((mask & (1 << i)) != 0) { layer = i; break; }
-        }
-        hint.gameObject.layer = layer;
-        hint.gameObject.SetActive(true);
-        // Raise the icon above the existing beacon, avoiding overlap.
-        hint.transform.position = target.position + Vector3.up * (height + .45f);
-        hint.transform.rotation = chapterViewCamera.transform.rotation;
-        float diameter = Mathf.Clamp(Vector3.Distance(chapterViewCamera.transform.position, hint.transform.position) * .052f, .75f, 3.5f);
-        float size = diameter / Mathf.Max(.001f, hint.sprite.bounds.size.x);
-        Vector3 scale = transform.lossyScale;
-        hint.transform.localScale = new Vector3(size / Mathf.Max(.0001f, Mathf.Abs(scale.x)), size / Mathf.Max(.0001f, Mathf.Abs(scale.y)), size / Mathf.Max(.0001f, Mathf.Abs(scale.z)));
-    }
-
-    private void PlaceWeddingDirection(Text caption, Transform target, string label, float height)
-    {
-        bool show = target && chapterViewCamera;
-        if (caption.gameObject.activeSelf != show) caption.gameObject.SetActive(show);
-        if (!show) return;
-        Vector3 point = chapterViewCamera.WorldToViewportPoint(target.position + Vector3.up * height);
-        Vector2 offset = new Vector2(point.x - .5f, point.y - .5f);
-        if (point.z < 0f) offset = -offset;
-        bool offscreen = point.z <= 0f || Mathf.Abs(offset.x) > .43f || Mathf.Abs(offset.y) > .22f;
-        if (offscreen)
-        {
-            if (offset.sqrMagnitude < .0001f) offset = Vector2.left;
-            offset /= Mathf.Max(Mathf.Abs(offset.x) / .43f, Mathf.Abs(offset.y) / .22f);
-            label = GetPickupIndicatorDirection(new Vector2(offset.x, -offset.y)) + " " + label;
-        }
-        Vector2 anchor = new Vector2(.5f, .5f) + offset;
-        caption.rectTransform.anchorMin = caption.rectTransform.anchorMax = anchor;
-        caption.rectTransform.anchoredPosition = Vector2.zero;
-        if (caption.text != label) caption.text = label;
     }
 }

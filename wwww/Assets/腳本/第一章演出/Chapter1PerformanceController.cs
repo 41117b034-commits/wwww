@@ -958,6 +958,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void Awake()
     {
+        if (openWeddingWineJars != null)
+            foreach (var jar in openWeddingWineJars)
+                if (jar) Chapter1CupWine.FillOpenJar(jar.transform, jarWineMaterial);
         PrepareChapterPresentation();
         if (autoFindMissingReferences)
         {
@@ -1370,7 +1373,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (!weddingElder) DrawPickupLocationIndicators();
 
-        // 互動提示只在底部中央顯示一個小框。
+        // 舊場景沒有婚宴的場景提示時，才使用底部的備援操作框。
         if (!weddingElder && ShouldShowCenterInteractionMenu())
         {
             DrawCenterInteractionMenu();
@@ -1415,7 +1418,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 ChooseIntervene();
             }
 
-            if (GUI.Button(optionB, "右手 A　" + optionBLabel, hudButtonStyle))
+            if (GUI.Button(optionB, WatchChoiceLabel, hudButtonStyle))
             {
                 PlayChapterUiClick();
                 ChooseWatch();
@@ -1444,8 +1447,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         StopDanceRhythm();
         if (danceJoinButton) danceJoinButton.gameObject.SetActive(false);
         if (chapterObjective) chapterObjective.transform.parent.gameObject.SetActive(false);
-        if (weddingDirection) weddingDirection.gameObject.SetActive(false);
-        if (foodDirection) foodDirection.gameObject.SetActive(false);
+        if (wineHint != null) wineHint.canvas.gameObject.SetActive(false);
+        if (foodHint != null) foodHint.canvas.gameObject.SetActive(false);
+        if (danceHint != null) danceHint.canvas.gameObject.SetActive(false);
         if (groomName) groomName.gameObject.SetActive(false);
         if (brideName) brideName.gameObject.SetActive(false);
         if(chineseSpeech)chineseSpeech.Stop();
@@ -1880,11 +1884,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             // 最佳版不再使用遠端 R/T 自動送達。
             if (IsCenterActionPressed(centerWineKey, centerWineAltKey, centerWineGamepadKey))
             {
-                ShowLine("任務", "請先走到酒旁邊拿起酒，再自己走到賓客旁按右手 A 交付。", 2.6f);
+                ShowLine("任務", "請先拿起酒杯，再把酒送給有標記的賓客。", 2.6f);
             }
             else if (IsCenterActionPressed(centerFoodKey, centerFoodAltKey, centerFoodGamepadKey))
             {
-                ShowLine("任務", "請先走到食物旁邊拿起食物，再自己走到族人旁按右手 A 交付。", 2.6f);
+                ShowLine("任務", "請先拿起烤魚，再把魚送給有標記的族人。", 2.6f);
             }
             return;
         }
@@ -2464,6 +2468,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         return best;
     }
 
+    private readonly List<Renderer> pickupDistanceRenderers = new List<Renderer>();
+
     private float GetPhysicalPickupDistance(Transform source, Vector3 playerPosition)
     {
         if (source == null)
@@ -2471,13 +2477,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return float.MaxValue;
         }
 
-        Renderer[] renderers = source.GetComponentsInChildren<Renderer>(true);
+        source.GetComponentsInChildren(true, pickupDistanceRenderers);
         float bestDistance = float.MaxValue;
         bool foundRenderer = false;
 
-        for (int i = 0; i < renderers.Length; i++)
+        for (int i = 0; i < pickupDistanceRenderers.Count; i++)
         {
-            Renderer renderer = renderers[i];
+            Renderer renderer = pickupDistanceRenderers[i];
             if (renderer == null || !renderer.enabled)
             {
                 continue;
@@ -3750,7 +3756,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void UpdateWorldInteractionPrompt()
     {
-        if (!showWorldInteractionPrompt || !ShouldShowCenterInteractionMenu())
+        if (HasWeddingWorldPrompts || !showWorldInteractionPrompt || !ShouldShowCenterInteractionMenu())
         {
             SetWorldInteractionPromptVisible(false);
             return;
@@ -7437,7 +7443,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         danceRoutineRunning = true;
         SetPlayerControl(false);
-        SetMission(DanceSwingPrompt + "\n" + DanceTapPrompt);
+        SetMission(DanceSwingPrompt);
         Transform root = playerOverride != null ? playerOverride : GetDancePlayerRoot();
         Transform center = centerOverride != null ? centerOverride : GetDanceCenter();
         if (weddingCircleConfigured)
@@ -12617,7 +12623,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         choiceQuestion = "你要怎麼做？";
         optionALabel = "上前阻止";
         optionBLabel = "沉默觀望";
-        SetMission("左手 X 上前阻止，右手 A 沉默觀望。");
+        SetMission("選擇上前阻止，或留在原地觀望。");
 
         if (heartbeatAudio != null)
         {
@@ -12627,7 +12633,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         RefreshChoicePanel();
 
         if (!doorwayStaged)
-            ShowLine("系統", "你要怎麼做？按左手 X 上前阻止，按右手 A 沉默觀望。", 8f);
+            ShowLine("系統", "你要上前阻止，還是沉默觀望？", 8f);
     }
 
     private void RefreshChoicePanel()
@@ -12636,7 +12642,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         bool headset = chapterCanvas && chapterCanvas.renderMode == RenderMode.WorldSpace;
         choiceUI.Show(choiceQuestion,
             "左手 X　" + optionALabel,
-            "右手 A　" + optionBLabel,
+            WatchChoiceLabel,
             doorwayStaged && !headset);
     }
 
@@ -15688,8 +15694,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         showFallbackHud = true;
         showCenterInteractionMenu = true;
 
-        // 正式遊戲版：關掉跟著鏡頭的巨大 3D TextMesh 提示。
-        // 互動提示統一放在螢幕底部的小型 HUD。
+        // 婚宴互動使用物品與角色上的提示。
+        // 舊的鏡頭 TextMesh 預設關閉。
         showWorldInteractionPrompt = false;
         // 不再在遊戲開始時強制恢復火堆距離限制。
         // 這樣 Inspector 中取消 Require Fire Distance For Center Menu 才會真的生效。
