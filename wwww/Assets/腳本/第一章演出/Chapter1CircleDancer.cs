@@ -8,6 +8,11 @@ using UnityEngine;
 [DefaultExecutionOrder(3200)]
 public class Chapter1CircleDancer : MonoBehaviour
 {
+    internal Chapter1PerformanceController danceCaller;
+    bool DancingWithGuest => danceCaller && danceCaller.HoldingDancePlace;
+    bool turnedToGuest;
+    Quaternion headBeforeInvitation, headAfterInvitation;
+
     private static readonly List<Chapter1CircleDancer> activeDancers =
         new List<Chapter1CircleDancer>();
 
@@ -322,6 +327,7 @@ public class Chapter1CircleDancer : MonoBehaviour
     private void OnDisable()
     {
         activeDancers.Remove(this);
+        RestoreGuestLook();
         leftGlide.Restore();
         rightGlide.Restore();
         SetGrip(false);
@@ -420,6 +426,7 @@ public class Chapter1CircleDancer : MonoBehaviour
     }
     private void Update()
     {
+        RestoreGuestLook();
         leftGlide.Restore();
         rightGlide.Restore();
         if (!canCircleDance)
@@ -449,6 +456,16 @@ public class Chapter1CircleDancer : MonoBehaviour
     private void LateUpdate()
     {
         ApplyProceduralStepping();
+        if (IsActivelyDancing && headBone && danceCaller && danceCaller.TryGetDanceGuest(this, out Vector3 guest))
+        {
+            Vector3 inward = Vector3.ProjectOnPlane(center.position - transform.position, Vector3.up);
+            Vector3 towardGuest = Vector3.ProjectOnPlane(guest - headBone.position, Vector3.up);
+            float yaw = Mathf.Clamp(Vector3.SignedAngle(inward, towardGuest, Vector3.up), -48f, 48f);
+            headBeforeInvitation = headBone.localRotation;
+            headBone.rotation = Quaternion.AngleAxis(yaw * (.68f + .32f * danceCaller.DanceInvitation), Vector3.up) * headBone.rotation;
+            headAfterInvitation = headBone.localRotation;
+            turnedToGuest = true;
+        }
         if (IsActivelyDancing && enableHandHolding && enableProceduralHandHolding)
         {
             if ((!handPass || handPass.transform != center) && !center.TryGetComponent(out handPass))
@@ -460,6 +477,14 @@ public class Chapter1CircleDancer : MonoBehaviour
             }
         }
         LogHandHoldDiagnosticsOnce();
+    }
+
+    private void RestoreGuestLook()
+    {
+        if (!turnedToGuest) return;
+        if (headBone && Mathf.Abs(Quaternion.Dot(headBone.localRotation, headAfterInvitation)) > .99999f)
+            headBone.localRotation = headBeforeInvitation;
+        turnedToGuest = false;
     }
 
     private void LogHandHoldDiagnosticsOnce()
@@ -527,8 +552,9 @@ public class Chapter1CircleDancer : MonoBehaviour
         bool rejoining = clockwiseGripProgress < 1f;
         if (playerBetween || rejoining)
         {
-            a.RestAtSide(inward);
-            b.RestAtSide(inward);
+            float invitation = playerBetween && DancingWithGuest ? danceCaller.DanceInvitation : 0f;
+            a.RestAtSide(inward, invitation);
+            b.RestAtSide(inward, invitation);
             float spacing = Vector3.ProjectOnPlane(partner.transform.position - transform.position, Vector3.up).magnitude;
             if (playerBetween || spacing > desiredNeighborSpacing * 1.06f)
             {
@@ -543,12 +569,14 @@ public class Chapter1CircleDancer : MonoBehaviour
             b.SetFingerCurl(curl);
         }
         float length = Mathf.Min(a.length, b.length);
-        float pulse = Mathf.Sin(Time.time * Mathf.Max(1f, tempoBpm) / 60f * Mathf.PI * 2f);
+        float handLift = DancingWithGuest
+            ? .065f * Mathf.Cos(danceCaller.DanceBeatPosition * Mathf.PI * 2f) + .32f * danceCaller.CircleLift
+            : handHoldPulseHeightRatio * Mathf.Sin(Time.time * Mathf.Max(1f, tempoBpm) / 60f * Mathf.PI * 2f);
         float hipDrop = hipsBone && partner.hipsBone
             ? (a.upper.position.y + b.upper.position.y - hipsBone.position.y - partner.hipsBone.position.y) * .5f * handHoldShoulderToHipRatio
             : length * handHoldShoulderDropRatio;
         Vector3 wanted = (a.upper.position + b.upper.position) * .5f + inward * (length * .23f)
-            + Vector3.up * (handHoldHeightOffset - hipDrop + pulse * length * handHoldPulseHeightRatio);
+            + Vector3.up * (handHoldHeightOffset - hipDrop + handLift * length);
         float forwardLimit = Mathf.Max(Vector3.Dot(a.upper.position - wanted, inward) - a.length * maximumHandBehindShoulderRatio,
             Vector3.Dot(b.upper.position - wanted, inward) - b.length * partner.maximumHandBehindShoulderRatio);
         wanted += inward * Mathf.Max(0f, forwardLimit);
@@ -646,13 +674,14 @@ public class Chapter1CircleDancer : MonoBehaviour
             restingUpper = restingElbow = restingHand = Quaternion.identity;
         }
 
-        internal void RestAtSide(Vector3 inward)
+        internal void RestAtSide(Vector3 inward, float invitation)
         {
             Vector3 side = Vector3.ProjectOnPlane(upper.position - owner.transform.position, inward);
             side = Vector3.ProjectOnPlane(side, Vector3.up).normalized;
-            Vector3 wrist = upper.position + (Vector3.down * .84f + side * .15f + inward * .13f) * length;
+            Vector3 wrist = upper.position + (Vector3.up * (-.84f + invitation * .99f)
+                + side * (.15f + invitation * .49f) + inward * (.13f + invitation * .16f)) * length;
             owner.SolveTwoBoneArm(upper, elbow, hand, wrist, -inward - Vector3.up * .25f, 1f, false);
-            Orient(Vector3.down, -side);
+            Orient(Vector3.Lerp(Vector3.down, side, invitation), Vector3.Lerp(-side, Vector3.up, invitation));
             restingUpper = upper.localRotation;
             restingElbow = elbow.localRotation;
             restingHand = hand.localRotation;
@@ -945,13 +974,15 @@ public class Chapter1CircleDancer : MonoBehaviour
         }
 
         float beatsPerSecond = Mathf.Max(72f, tempoBpm) / 60f;
-        float alternatingStep = Mathf.Sin(Time.time * beatsPerSecond * Mathf.PI);
+        float beat = DancingWithGuest ? Mathf.Max(0f, danceCaller.DanceBeatPosition) : Time.time * beatsPerSecond;
+        float alternatingStep = Mathf.Sin(beat * Mathf.PI);
         float leftLift = Mathf.SmoothStep(0f, 1f, Mathf.Max(0f, alternatingStep));
         float rightLift = Mathf.SmoothStep(0f, 1f, Mathf.Max(0f, -alternatingStep));
         Vector3 bendAxis = GetProceduralLegBendAxis();
 
-        ApplyLegStep(leftUpperLegBone, leftLowerLegBone, bendAxis, leftLift);
-        ApplyLegStep(rightUpperLegBone, rightLowerLegBone, bendAxis, rightLift);
+        float strength = DancingWithGuest ? 1.35f + .75f * danceCaller.CircleLift : 1f;
+        ApplyLegStep(leftUpperLegBone, leftLowerLegBone, bendAxis, leftLift * strength);
+        ApplyLegStep(rightUpperLegBone, rightLowerLegBone, bendAxis, rightLift * strength);
 
         if (hipsBone != null)
         {
@@ -1121,7 +1152,11 @@ public class Chapter1CircleDancer : MonoBehaviour
 
         float beatTime;
 
-        if (synchronizeRootMovement)
+        if (DancingWithGuest)
+        {
+            beatTime = Mathf.Max(0f, danceCaller.DanceBeatPosition);
+        }
+        else if (synchronizeRootMovement)
         {
             // 所有人使用同一個世界時間節拍，
             // 不讓每個 NPC 的 tempoScale / phaseOffset 把圓圈越走越散。
@@ -1143,10 +1178,8 @@ public class Chapter1CircleDancer : MonoBehaviour
         float stepEase = SmootherStep(beatFraction);
         float steppedBeat = beatIndex + stepEase;
 
-        float movingAngle =
-            steppedBeat
-            * Mathf.Max(0.20f, degreesPerBeat)
-            * Mathf.Deg2Rad;
+        float movingAngle = DancingWithGuest ? danceCaller.DanceTravelRadians
+            : steppedBeat * Mathf.Max(0.20f, degreesPerBeat) * Mathf.Deg2Rad;
 
         float angle =
             autoArrangeEvenlyAroundCenter
@@ -1169,12 +1202,10 @@ public class Chapter1CircleDancer : MonoBehaviour
                 ? GetSharedCircleRadius()
                 : radius;
 
-        float currentRadius =
-            Mathf.Max(
-                minimumRadius,
-                baseCircleRadius
-                - inOutWave
-                * inOutDistance);
+        float radialStep = DancingWithGuest
+            ? baseCircleRadius * (.032f * inOutWave + .034f * danceCaller.CircleLift)
+            : inOutWave * inOutDistance;
+        float currentRadius = Mathf.Max(minimumRadius, baseCircleRadius - radialStep);
 
         Vector3 radial =
             new Vector3(

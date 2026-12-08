@@ -227,7 +227,7 @@ public class PCPlayerController : MonoBehaviour
         controller.Move(velocity * Time.deltaTime);
     }
 
-    void Look()
+    internal void Look()
     {
         if (cameraTransform == null) return;
 
