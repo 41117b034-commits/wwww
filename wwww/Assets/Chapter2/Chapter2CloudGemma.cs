@@ -11,6 +11,7 @@ using UnityEngine.Networking;
 public static class Chapter2CloudGemma
 {
     public const string DefaultModel = "gemma-4-26b-a4b-it";
+    public const int TimeoutSeconds = 60;
     public static string ConfigPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WusheNPC", "cloud-gemma.json");
     [Serializable] public class Config
     {
@@ -123,7 +124,7 @@ public static class Chapter2CloudGemma
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
         request.SetRequestHeader("x-goog-api-key", key);
-        request.timeout = 30;
+        request.timeout = TimeoutSeconds;
         request.redirectLimit = 0;
         return request;
     }
@@ -134,7 +135,29 @@ public static class Chapter2CloudGemma
         if (code == 401 || code == 403) return "雲端金鑰或使用權限有問題，請在 NPC 對話設定重新檢查。";
         if (code == 404) return "目前帳號無法使用這個雲端模型，請換另一個免費 Gemma 或切回本機模式。";
         if (code == 400) return "雲端不接受這次請求，請在 NPC 對話設定重新測試連線。";
-        return "雲端暫時無法連線或回覆逾時，請稍後再試，或切回本機模式。";
+        if (code == 408 || code == 504) return "雲端服務回報請求逾時，請稍後再試。";
+        if (code == 503) return "雲端服務暫時無法提供回答，請稍後再試。";
+        if (code >= 500) return "雲端服務發生錯誤，請稍後再試。";
+        if (code <= 0) return "與 Google 的連線失敗，請確認網路連線後再試。";
+        return "未能取得雲端回答，請在 NPC 對話設定重新測試。";
+    }
+
+    public static string RequestError(UnityWebRequest request, double elapsedSeconds)
+    {
+        long code = request.responseCode;
+        string reason = HttpError(code);
+        if (request.result == UnityWebRequest.Result.ConnectionError)
+        {
+            string networkError = request.error ?? "";
+            if (networkError.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                networkError.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0)
+                reason = "等待雲端回答逾時，請稍後再試。";
+        }
+        else if (request.result == UnityWebRequest.Result.DataProcessingError)
+            reason = "已連上雲端，但這次回覆無法讀取，請再試一次。";
+
+        string http = code > 0 ? $"HTTP {code}，" : "";
+        return $"{reason}（{http}{elapsedSeconds:F1} 秒）";
     }
 
     public static bool TryReadAnswer(string json, out string answer, out string error)
