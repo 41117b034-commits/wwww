@@ -30,7 +30,9 @@ public class Chapter1DialogueUI : MonoBehaviour
         HideInstant();
     }
 
-    public void ShowLine(string speaker, string line, float seconds)
+    public void ShowLine(string speaker, string line, float seconds) => ShowLine(speaker, line, seconds, false);
+
+    public void ShowLine(string speaker, string line, float seconds, bool danceInvitation)
     {
         if (hideRoutine != null)
         {
@@ -46,12 +48,16 @@ public class Chapter1DialogueUI : MonoBehaviour
         bool showSpeaker = !ShouldHideNarrationLabel(speaker);
         if (chapterBody)
         {
-            chapterBody.text = GameLanguageSettings.LocalizeSubtitle(line);
-            chapterSpeaker.text = showSpeaker ? GameLanguageSettings.LocalizeSpeaker(speaker) : "";
-            chapterBody.rectTransform.anchorMax = new Vector2(.965f, showSpeaker ? .67f : .92f);
-            // A narration line has no name row. Keep its lower edge and give it just the space it needs.
+            string name = showSpeaker ? GameLanguageSettings.LocalizeSpeaker(speaker) : "";
+            string subtitle = GameLanguageSettings.LocalizeSubtitle(line);
+            chapterBody.text = danceInvitation && showSpeaker ? name + "　" + subtitle : subtitle;
+            chapterSpeaker.text = danceInvitation ? "" : name;
+            chapterBody.alignment = danceInvitation ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
+            chapterBody.rectTransform.anchorMax = new Vector2(.965f, showSpeaker && !danceInvitation ? .67f : .92f);
             var panel = (RectTransform)transform;
-            panel.anchorMax = new Vector2(.86f, showSpeaker ? .29f : .21f);
+            panel.anchorMin = new Vector2(.14f, danceInvitation ? .035f : .11f);
+            panel.anchorMax = new Vector2(.86f, danceInvitation ? .13f : showSpeaker ? .29f : .21f);
+            panel.GetComponent<Image>().color = new Color(.025f, .035f, .03f, danceInvitation ? .76f : .94f);
             panel.offsetMax = Vector2.zero;
             float bodyFraction = chapterBody.rectTransform.anchorMax.y - .08f;
             float requiredHeight = (chapterBody.preferredHeight + 2f) / bodyFraction;

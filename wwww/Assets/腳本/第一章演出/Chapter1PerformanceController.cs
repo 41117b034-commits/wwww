@@ -1089,6 +1089,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     private void LateUpdate()
     {
         UpdateSceneryDetail();
+        UpdateDancePalms();
         UpdatePendingGuestSpeech();
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
@@ -1428,6 +1429,18 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         GameLanguageSettings.Changed -= ClearGuestSpeech;
         ClearGuestSpeech();
+        if (playerDanceRoutine != null)
+        {
+            StopCoroutine(playerDanceRoutine);
+            playerDanceRoutine = null;
+            danceRoutineRunning = false;
+            ReturnToDanceEntrance();
+            SetWeddingPlayerSlotActive(false);
+            RestoreDancePlayerHandsScale();
+            RestoreDancePlayerViewHeight();
+            if (fadeCanvas) { fadeCanvas.alpha = 0f; fadeCanvas.blocksRaycasts = false; }
+            if (IsFreeExplorationActive()) SetPlayerControl(true);
+        }
         StopDanceRhythm();
         if (danceJoinButton) danceJoinButton.gameObject.SetActive(false);
         if (chapterObjective) chapterObjective.transform.parent.gameObject.SetActive(false);
@@ -5532,11 +5545,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     }
 
     private Renderer[] HidePlayerHandRenderers(
-        out bool[] originalStates)
+        out bool[] originalStates, bool force = false)
     {
         originalStates = null;
 
-        if (!hidePlayerHandsDuringReceiverDialogue)
+        if (!force && !hidePlayerHandsDuringReceiverDialogue)
         {
             return null;
         }
@@ -7417,33 +7430,14 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        StartCoroutine(PlayDanceRoutine(centerOverride, playerOverride));
+        playerDanceRoutine = StartCoroutine(PlayDanceRoutine(centerOverride, playerOverride));
     }
 
     private IEnumerator PlayDanceRoutine(Transform centerOverride, Transform playerOverride)
     {
         danceRoutineRunning = true;
         SetPlayerControl(false);
-        ApplyDancePlayerHandsScale();
-        ApplyDancePlayerViewHeight();
         SetMission(DanceSwingPrompt + "\n" + DanceTapPrompt);
-        Chapter1CircleDancer greeter = null;
-        float nearest = float.MaxValue;
-        foreach (var dancer in weddingCrowdDancers)
-        {
-            if (!dancer || !dancer.isActiveAndEnabled) continue;
-            float distance = (dancer.transform.position - GetCurrentPlayerPosition()).sqrMagnitude;
-            if (distance >= nearest) continue;
-            greeter = dancer;
-            nearest = distance;
-        }
-        ShowCharacterLine(greeter ? greeter.transform : null, "族人", "來，跟著鼓聲一起踏步。今晚讓祖靈聽見我們的歌。", 3f);
-        SetWeddingPlayerSlotActive(true);
-        StartDanceRhythm();
-        yield return new WaitForSeconds(1f);
-
-        PlayDirector(danceTimeline);
-
         Transform root = playerOverride != null ? playerOverride : GetDancePlayerRoot();
         Transform center = centerOverride != null ? centerOverride : GetDanceCenter();
         if (weddingCircleConfigured)
@@ -7460,7 +7454,25 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             center = GetDanceCenter();
         }
 
-        if (root != null && center != null)
+        SetWeddingPlayerSlotActive(true, center);
+        PrepareDanceCircle(root, center);
+        bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
+        if (!HoldingDancePlace && !headset)
+        {
+            ApplyDancePlayerHandsScale();
+            ApplyDancePlayerViewHeight();
+        }
+        ShowCharacterLine(dancePartner ? dancePartner.transform : null, "族人", "來，跟著鼓聲一起踏步。今晚讓祖靈聽見我們的歌。", 3f);
+        StartDanceRhythm();
+        PlayDirector(danceTimeline);
+        if (HoldingDancePlace)
+        {
+            yield return Fade(0f, 1f, .16f);
+            TakeDancePlace(root, center, headset);
+            yield return Fade(1f, 0f, .24f);
+            while (DanceBeatPosition < DancePhraseBeats) yield return null;
+        }
+        else if (!headset && root != null && center != null)
         {
             yield return DanceAroundCenter(root, center);
         }
@@ -7476,10 +7488,22 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         bool cutFromDance = IsNewPoliceScene() && requireAllWeddingTasksBeforePolice
             && autoStartPoliceAfterWeddingTasks && AreWineAndFoodTasksComplete();
-        if (!cutFromDance) SetWeddingPlayerSlotActive(false, center);
+        if (!cutFromDance)
+        {
+            if (danceEntryRoot)
+            {
+                yield return Fade(0f, 1f, .15f);
+                ReturnToDanceEntrance();
+                SetWeddingPlayerSlotActive(false, center);
+                yield return Fade(1f, 0f, .20f);
+            }
+            else SetWeddingPlayerSlotActive(false, center);
+        }
+        else danceEntryRoot = null;
         RestoreDancePlayerHandsScale();
         RestoreDancePlayerViewHeight();
         danceRoutineRunning = false;
+        playerDanceRoutine = null;
         if (!cutFromDance) SetPlayerControl(true);
         SetMission("");
         UpdateWeddingQuestMission();
@@ -7521,9 +7545,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             }
         }
 
-        float radius = weddingCircleConfigured
-            ? Mathf.Max(0.1f, weddingCircleRadius)
-            : (danceRadius > 0.1f ? danceRadius : flatOffset.magnitude);
+        float radius = danceRadius > 0.1f ? danceRadius : flatOffset.magnitude;
         float startAngle = Mathf.Atan2(flatOffset.x, flatOffset.z);
         float totalRadians = danceOrbitDegrees * Mathf.Deg2Rad;
 
@@ -7532,26 +7554,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             elapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(elapsed / duration);
             float easedProgress = Mathf.SmoothStep(0f, 1f, progress);
-            float angle;
-            float stepBob;
-
-            if (weddingCircleConfigured)
-            {
-                float beatsPerSecond = Mathf.Max(1f, weddingCircleTempoBpm) / 60f;
-                angle = weddingPlayerGapAngleRadians
-                    + Time.time
-                    * beatsPerSecond
-                    * weddingCircleDegreesPerBeat
-                    * Mathf.Deg2Rad;
-                stepBob = Mathf.Abs(Mathf.Sin(Time.time * beatsPerSecond * Mathf.PI))
-                    * danceStepHeight;
-            }
-            else
-            {
-                angle = startAngle + (totalRadians * easedProgress);
-                stepBob = Mathf.Abs(Mathf.Sin(elapsed * Mathf.PI * 2f * danceStepFrequency))
-                    * danceStepHeight;
-            }
+            float angle = startAngle + totalRadians * easedProgress;
+            float stepBob = Mathf.Abs(Mathf.Sin(elapsed * Mathf.PI * 2f * danceStepFrequency)) * danceStepHeight;
 
             Vector3 centerPosition = center.position;
             Vector3 targetPosition = centerPosition + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * radius;
@@ -7585,6 +7589,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         PlayChapterUiClick();
 
+        playerDanceRoutine = null;
+        danceEntryRoot = null;
         StopDanceRhythm();
         // The skip is a clean story transition. Stop any delivery/dance coroutine
         // before changing the quest state so it cannot move an actor afterwards.
@@ -7953,6 +7959,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             dancer.swayDegrees = weddingCrowdSwayDegrees;
             dancer.autoArrangeEvenlyAroundCenter = true;
             dancer.synchronizeRootMovement = true;
+            dancer.danceCaller = this;
             dancer.inOutDistance = 0f;
             dancer.circleArrangeSpeed = 12f;
             dancer.reservedPlayerSlots = 0;
@@ -15402,7 +15409,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         // The chapter canvas follows the headset in VR and scales to the Game view on desktop.
         if (chapterCanvas && dialogueUI)
         {
-            dialogueUI.ShowLine(speaker, line, seconds);
+            dialogueUI.ShowLine(speaker, line, seconds, HoldingDancePlace);
             return seconds;
         }
         var bridge = Chapter1StorySubtitleBridge.Instance;
@@ -16571,9 +16578,7 @@ public sealed class Chapter1WeddingLimbDance : MonoBehaviour
         bodyRight.Normalize();
         bodyForward.Normalize();
 
-        float beatsPerSecond = tempoBpm / 60f;
-        float beat = Time.time * beatsPerSecond * Mathf.PI * 2f
-            + phaseRadians;
+        float beat = LimbBeatAngle();
         float leftSwing = Mathf.Sin(beat) * armSwingDegrees;
         float rightSwing = Mathf.Sin(beat + Mathf.PI) * armSwingDegrees;
         float liftPulse = (0.7f + 0.3f * Mathf.Sin(beat * 0.5f))
@@ -16585,6 +16590,13 @@ public sealed class Chapter1WeddingLimbDance : MonoBehaviour
         rightUpperArm.rotation = Quaternion.AngleAxis(rightSwing, bodyRight)
             * Quaternion.AngleAxis(liftPulse, bodyForward)
             * rightUpperArm.rotation;
+    }
+
+    private float LimbBeatAngle()
+    {
+        if (owner && owner.HoldingDancePlace)
+            return Mathf.Max(0f, owner.DanceBeatPosition) * Mathf.PI * 2f;
+        return Time.time * tempoBpm / 60f * Mathf.PI * 2f + phaseRadians;
     }
 
     private bool HasSafeHumanoidRig()
@@ -16694,9 +16706,7 @@ public sealed class Chapter1WeddingLimbDance : MonoBehaviour
 
         bodyRight.Normalize();
         bodyForward.Normalize();
-        float beatsPerSecond = tempoBpm / 60f;
-        float beat = Time.time * beatsPerSecond * Mathf.PI * 2f
-            + phaseRadians;
+        float beat = LimbBeatAngle();
         float step = Mathf.Sin(beat);
         float armSwing = step * Mathf.Min(16f, armSwingDegrees);
         float armLift = (0.65f + 0.35f * Mathf.Sin(beat * 0.5f))

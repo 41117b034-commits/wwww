@@ -15,6 +15,12 @@ public partial class Chapter1PerformanceController
     private Text brideName, groomName;
     private Button danceJoinButton;
     private Text danceJoinLabel, danceTapLabel;
+    private enum DanceCard { Unset, Join, Instructions, Hit, Counts, Complete }
+    private DanceCard shownDanceCard;
+    private RectTransform danceBeatGuide;
+    private readonly Image[] danceCounts = new Image[4];
+    private int paintedDanceBeat, paintedDanceHit;
+    private bool paintedPickup;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
     private SpriteRenderer wineWorldHint, foodWorldHint;
@@ -85,6 +91,7 @@ public partial class Chapter1PerformanceController
             danceTapLabel.resizeTextMaxSize = 26;
             danceTapLabel.text = DanceTapPrompt;
             danceTapLabel.gameObject.SetActive(false);
+            CreateDanceBeatGuide(rect);
             buttonObject.SetActive(false);
             wineActionBadge = CreateActionBadge(weddingDirection);
             foodActionBadge = CreateActionBadge(foodDirection);
@@ -178,25 +185,72 @@ public partial class Chapter1PerformanceController
         {
             danceJoinButton.enabled = canJoin;
             danceJoinButton.targetGraphic.raycastTarget = canJoin;
-            RectTransform panel = (RectTransform)danceJoinButton.transform;
-            panel.anchorMin = dancing ? new Vector2(.13f, .71f) : new Vector2(.5f, .22f);
-            panel.anchorMax = dancing ? new Vector2(.87f, .85f) : panel.anchorMin;
+        }
+        bool activeDance = dancing && !danceFinished;
+        bool hit = activeDance && Time.time < danceHitVisibleUntil;
+        bool following = activeDance && DanceBeatPosition >= 4f && lastDanceHit >= 0 && DanceBeatPosition - lastDanceHit < 4f;
+        DanceCard card = !dancing ? DanceCard.Join : danceFinished ? DanceCard.Complete
+            : hit ? DanceCard.Hit : following ? DanceCard.Counts : DanceCard.Instructions;
+        if (card != shownDanceCard)
+        {
+            shownDanceCard = card;
+            bool instructions = card == DanceCard.Instructions;
+            bool compact = card == DanceCard.Hit || card == DanceCard.Counts;
+            var panel = (RectTransform)danceJoinButton.transform;
+            panel.anchorMin = !dancing ? new Vector2(.5f, .22f) : compact ? new Vector2(.385f, .855f) : new Vector2(.16f, .795f);
+            panel.anchorMax = !dancing ? panel.anchorMin : compact ? new Vector2(.615f, .927f) : new Vector2(.84f, .935f);
             panel.sizeDelta = dancing ? Vector2.zero : new Vector2(326f, 56f);
             panel.anchoredPosition = Vector2.zero;
+            danceJoinButton.targetGraphic.color = new Color(.14f, .10f, .065f, card == DanceCard.Counts ? 0f : dancing ? .72f : .95f);
+            danceJoinLabel.gameObject.SetActive(card != DanceCard.Counts);
+            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, instructions ? .47f : 0f);
+            danceTapLabel.gameObject.SetActive(instructions);
         }
-        bool showAlternative = dancing && !danceFinished;
-        if (danceTapLabel.gameObject.activeSelf != showAlternative)
-        {
-            danceTapLabel.gameObject.SetActive(showAlternative);
-            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, showAlternative ? .47f : 0f);
-        }
-        string prompt = DanceJoinPrompt;
-        if (dancing)
-        {
-            prompt = danceFinished ? DanceCompletePrompt : DanceSwingPrompt;
-            if (!danceFinished && Time.time < danceHitVisibleUntil) prompt = DanceHitPrompt;
-        }
+        string prompt = !dancing ? DanceJoinPrompt : danceFinished ? DanceCompletePrompt : hit ? DanceHitPrompt : DanceSwingPrompt;
         if (danceJoinLabel.text != prompt) danceJoinLabel.text = prompt;
+        UpdateDanceBeatGuide(activeDance && danceBeatPeriod > 0d);
+    }
+
+    private void CreateDanceBeatGuide(RectTransform panel)
+    {
+        danceBeatGuide = new GameObject("Four drum beats", typeof(RectTransform)).GetComponent<RectTransform>();
+        danceBeatGuide.SetParent(panel, false);
+        danceBeatGuide.anchorMin = danceBeatGuide.anchorMax = new Vector2(.5f, 0f);
+        danceBeatGuide.anchoredPosition = new Vector2(0f, -14f);
+        danceBeatGuide.sizeDelta = new Vector2(132f, 18f);
+        for (int i = 0; i < danceCounts.Length; i++)
+        {
+            var mark = new GameObject("Beat " + (i + 1), typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            mark.rectTransform.SetParent(danceBeatGuide, false);
+            mark.rectTransform.anchoredPosition = new Vector2((i - 1.5f) * 31f, 0f);
+            mark.rectTransform.sizeDelta = new Vector2(13f, 13f);
+            mark.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            mark.raycastTarget = false;
+            danceCounts[i] = mark;
+        }
+        danceBeatGuide.gameObject.SetActive(false);
+    }
+
+    private void UpdateDanceBeatGuide(bool visible)
+    {
+        bool wasVisible = danceBeatGuide.gameObject.activeSelf;
+        if (visible != wasVisible) danceBeatGuide.gameObject.SetActive(visible);
+        if (!visible) return;
+        int beat = Mathf.Max(-1, Mathf.FloorToInt(DanceBeatPosition));
+        bool pickup = beat < 0 || DanceBeatPosition - beat >= .65f;
+        if (wasVisible && beat == paintedDanceBeat && pickup == paintedPickup && lastDanceHit == paintedDanceHit) return;
+        paintedDanceBeat = beat;
+        paintedPickup = pickup;
+        paintedDanceHit = lastDanceHit;
+        for (int i = 0; i < danceCounts.Length; i++)
+        {
+            bool current = beat >= 0 && i == (beat & 3);
+            bool next = pickup && i == ((beat + 1) & 3);
+            var mark = danceCounts[i];
+            mark.color = current ? (lastDanceHit == beat ? new Color(1f,.78f,.33f) : new Color(1f,.94f,.79f))
+                : next ? new Color(.97f,.70f,.39f) : new Color(.42f,.32f,.21f,.95f);
+            mark.rectTransform.localScale = Vector3.one * (current ? 1.4f : next ? 1.15f : 1f);
+        }
     }
 
     private void ConfigureChapterCanvas(bool vr)
