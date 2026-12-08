@@ -85,7 +85,7 @@ public class Chapter1Interactable : MonoBehaviour
 
     private void Update()
     {
-        if (used || controller == null)
+        if (used || controller == null || (IsDanceInteraction() && controller.HasWeddingWorldPrompts))
         {
             promptVisible = false;
             return;

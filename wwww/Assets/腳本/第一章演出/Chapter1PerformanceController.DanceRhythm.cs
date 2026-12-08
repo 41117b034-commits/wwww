@@ -1,37 +1,33 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.InputSystem.Controls;
 using UnityEngine.XR;
 using XRDevice = UnityEngine.XR.InputDevice;
 using XRUsages = UnityEngine.XR.CommonUsages;
 
 public partial class Chapter1PerformanceController
 {
-    internal const string DanceJoinPrompt = "按 A 加入舞圈";
-    const string DanceSwingPrompt = "聽著鼓聲，白線進入綠區時向前輕揮手把。";
-    const string DanceTapPrompt = "也可以按 A，或把搖桿往前推一下。";
-    const string DesktopDancePrompt = "聽著鼓聲，白線進入綠區時按 A 跟拍。";
+    internal const string DanceJoinPrompt = "靠近舞圈開始跳舞";
+    const string DanceSwingPrompt = "白線進入綠區時，把任一隻手向前揮，再收回。";
+    const string DesktopDancePrompt = "白線進入綠區時，將滑鼠向前滑，再收回。";
     const string DanceHitPrompt = "跟上節奏了！";
     const string DanceCompletePrompt = "你和族人一起跳完了這段舞。";
-
-    const int DancePhraseBeats = 24;
+    const int RequiredDanceHits = 5;
     const float DanceWindowStart = .32f, DanceWindowEnd = 1f - DanceWindowStart;
 
-    // Each pass crosses the middle of the green band on an audible drumbeat.
     static float DanceCursorAt(float beatPosition) =>
-        Mathf.PingPong(Mathf.Clamp(beatPosition + .5f, 0f, DancePhraseBeats), 1f);
-    enum DanceAnswer { None, Partners, Circle }
+        Mathf.PingPong(Mathf.Max(0f, beatPosition + .5f), 1f);
 
     AudioSource danceDrum, playerStep, partnerStep, circleStep;
     AudioClip softStep, firmStep;
-    readonly DanceAnswer[] danceAnswers = new DanceAnswer[DancePhraseBeats];
+    readonly int[] danceHitBeats = new int[RequiredDanceHits];
     double firstDanceBeat, danceBeatPeriod, dancePausedAt = -1d;
-    int lastDanceHit, lastPlayedBeat, matchingBeats, partnerAnswerBeat, circleAnswerBeat;
+    int lastDanceHit, lastPlayedBeat, partnerAnswerBeat, circleAnswerBeat;
     int danceHitCount;
     string danceFeedback;
     float danceFeedbackUntilBeat;
-    DanceStickFlick leftDanceStick, rightDanceStick;
+    Vector3 mouseHandPosition;
+    Mouse danceMouse;
     bool danceUsesHeadset;
     DanceHandStroke leftDanceHand, rightDanceHand;
     Coroutine playerDanceRoutine;
@@ -42,18 +38,18 @@ public partial class Chapter1PerformanceController
     void StartDanceRhythm()
     {
         leftDanceHand = rightDanceHand = default;
-        leftDanceStick = rightDanceStick = default;
+        mouseHandPosition = Vector3.zero;
+        danceMouse = null;
         lastDanceHit = lastPlayedBeat = -1;
-        matchingBeats = 0;
         partnerAnswerBeat = circleAnswerBeat = -10;
-        Array.Clear(danceAnswers, 0, danceAnswers.Length);
         danceHitCount = 0;
         danceFeedback = null;
         danceTimingScale = 0f;
         danceFeedbackUntilBeat = float.NegativeInfinity;
         dancePausedAt = -1d;
         danceUsesHeadset = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid || XRSettings.isDeviceActive;
-        danceBeatPeriod = 60d / Mathf.Max(1f, weddingCircleTempoBpm);
+        // One hand gesture per two song beats keeps the slower drum aligned with the singing.
+        danceBeatPeriod = 120d / Mathf.Max(1f, weddingCircleTempoBpm);
 
         if (!danceDrum)
         {
@@ -78,7 +74,7 @@ public partial class Chapter1PerformanceController
             }
         }
         // Leave time to enter the circle, then join the next accent in the wedding song.
-        const double lead = .9d;
+        const double lead = 1.6d;
         double delay = lead;
         if (weddingAmbience && weddingAmbience.isPlaying && weddingAmbience.clip)
         {
@@ -119,7 +115,6 @@ public partial class Chapter1PerformanceController
                 if (danceDrum) danceDrum.Pause();
             }
             leftDanceHand = rightDanceHand = default;
-            leftDanceStick = rightDanceStick = default;
             return;
         }
         if (dancePausedAt >= 0d)
@@ -139,7 +134,7 @@ public partial class Chapter1PerformanceController
 
         DanceBeatPosition = (float)((now - firstDanceBeat) / danceBeatPeriod);
         int downbeat = Mathf.FloorToInt(DanceBeatPosition);
-        if (downbeat > lastPlayedBeat && downbeat < DancePhraseBeats)
+        if (downbeat > lastPlayedBeat)
         {
             lastPlayedBeat = downbeat;
             PlayDanceAnswer(downbeat);
@@ -148,13 +143,12 @@ public partial class Chapter1PerformanceController
         float guide = .5f + .5f * Mathf.Cos(2f * Mathf.PI * Mathf.Max(0f, DanceBeatPosition));
         DanceInvitation = Mathf.Clamp01(.18f + .42f * guide + .54f * DanceLiftSince(partnerAnswerBeat) + .18f * CircleLift);
 
-        bool tap, pushLeft, pushRight;
+        if (danceHitCount >= RequiredDanceHits) return;
         if (danceUsesHeadset)
         {
             if (!UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused)
             {
                 leftDanceHand = rightDanceHand = default;
-                leftDanceStick = rightDanceStick = default;
                 return;
             }
             var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
@@ -173,30 +167,33 @@ public partial class Chapter1PerformanceController
             }
             else leftDanceHand = rightDanceHand = default;
 
-            pushLeft = leftDanceStick.Sample(left, UnityEngine.InputSystem.XR.XRController.leftHand);
-            pushRight = rightDanceStick.Sample(right, UnityEngine.InputSystem.XR.XRController.rightHand);
-            tap = choiceButtons.APressed;
         }
         else
         {
-            if (dancePlaceReady && playerController is PCPlayerController desktop && !desktop.MovementInputEnabled)
-                desktop.Look();
-            var pad = Gamepad.current;
-            pushLeft = leftDanceStick.Sample(default, pad, pad?.leftStick);
-            pushRight = rightDanceStick.Sample(default, pad, pad?.rightStick);
-            tap = pad?.buttonSouth.wasPressedThisFrame == true
-                || Keyboard.current?.aKey.wasPressedThisFrame == true
-                || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey);
+            var mouse = Mouse.current;
+            if (mouse != danceMouse || !Application.isFocused || mouse == null || mouse.rightButton.isPressed)
+            {
+                rightDanceHand = default;
+                mouseHandPosition = Vector3.zero;
+                danceMouse = mouse;
+                if (Application.isFocused && mouse != null && mouse.rightButton.isPressed && dancePlaceReady
+                    && playerController is PCPlayerController desktop && !desktop.MovementInputEnabled)
+                    desktop.Look();
+                return;
+            }
+            // An upward mouse stroke moves the desktop player's hand forward without a click.
+            Vector2 delta = mouse.delta.ReadValue() / Mathf.Max(1, Screen.height);
+            mouseHandPosition += new Vector3(delta.x, 0f, delta.y);
+            if (rightDanceHand.TrySample(mouseHandPosition, Vector3.zero, Vector3.forward, now, out double crossing))
+                JudgeDanceInput(crossing, XRNode.RightHand);
         }
-        if (pushLeft) JudgeDanceInput(now, XRNode.LeftHand);
-        if (tap || pushRight) JudgeDanceInput(now, XRNode.RightHand);
     }
 
     void JudgeDanceInput(double eventTime, XRNode hand)
     {
         float position = (float)((eventTime - firstDanceBeat) / danceBeatPeriod);
         int beat = Mathf.FloorToInt(position + .5f);
-        if (beat <= lastDanceHit || beat < 0 || beat >= DancePhraseBeats) return;
+        if (beat < 0 || beat <= lastDanceHit || danceHitCount >= RequiredDanceHits) return;
         float cursor = DanceCursorAt(position);
         danceFeedbackUntilBeat = DanceBeatPosition + .85f;
         if (cursor < DanceWindowStart || cursor > DanceWindowEnd)
@@ -206,11 +203,8 @@ public partial class Chapter1PerformanceController
         }
 
         danceFeedback = DanceHitPrompt;
-        danceHitCount++;
-        matchingBeats = lastDanceHit == beat - 1 ? matchingBeats + 1 : 1;
+        danceHitBeats[danceHitCount++] = beat;
         lastDanceHit = beat;
-        if (beat + 1 < DancePhraseBeats)
-            danceAnswers[beat + 1] = matchingBeats % 3 == 0 ? DanceAnswer.Circle : DanceAnswer.Partners;
         if (playerStep) playerStep.PlayOneShot((beat & 1) == 0 ? softStep : firmStep, .83f);
         if (danceUsesHeadset) PulseDanceHand(hand);
     }
@@ -223,14 +217,12 @@ public partial class Chapter1PerformanceController
 
     void PlayDanceAnswer(int beat)
     {
-        DanceAnswer answer = danceAnswers[beat];
-        // The last four counts close the phrase together if the guest has joined in.
-        if ((beat == DancePhraseBeats - 4 || beat == DancePhraseBeats - 1) && lastDanceHit >= 0)
-            answer = DanceAnswer.Circle;
-        if (answer == DanceAnswer.None) return;
+        int hit = Array.IndexOf(danceHitBeats, beat - 1, 0, danceHitCount);
+        if (hit < 0) return;
+        bool wholeCircle = hit >= 2 && danceHitBeats[hit - 2] == beat - 3;
         partnerAnswerBeat = beat;
-        if (partnerStep) partnerStep.PlayOneShot(softStep, answer == DanceAnswer.Circle ? .9f : .72f);
-        if (answer != DanceAnswer.Circle) return;
+        if (partnerStep) partnerStep.PlayOneShot(softStep, wholeCircle ? .9f : .72f);
+        if (!wholeCircle) return;
         circleAnswerBeat = beat;
         if (circleStep) circleStep.PlayOneShot(firmStep, .88f);
     }
@@ -453,11 +445,17 @@ public partial class Chapter1PerformanceController
                 return false;
             }
 
+            if (hand != source) { this = default; source = hand; }
+            return TrySample(point, head, forward, now, out crossingTime);
+        }
+
+        public bool TrySample(Vector3 point, Vector3 head, Vector3 forward, double now, out double crossingTime)
+        {
+            crossingTime = now;
             Vector3 handStep = point - previousHand, headStep = head - previousHead;
             double interval = now - sampleTime;
-            bool continuous = sampled && hand == source && interval >= 0d && interval <= .25d
+            bool continuous = sampled && interval >= 0d && interval <= .25d
                 && handStep.sqrMagnitude < .45f * .45f && headStep.sqrMagnitude < .45f * .45f;
-            source = hand;
             previousHand = point;
             previousHead = head;
             sampleTime = now;
@@ -494,39 +492,4 @@ public partial class Chapter1PerformanceController
         }
     }
 
-    struct DanceStickFlick
-    {
-        XRDevice xrSource;
-        UnityEngine.InputSystem.InputDevice inputSource;
-        Vector2Control thumbstick;
-        bool armed;
-
-        public bool Sample(XRDevice hand, UnityEngine.InputSystem.InputDevice device, Vector2Control gamepadStick = null)
-        {
-            if (hand != xrSource || device != inputSource)
-            {
-                xrSource = hand;
-                inputSource = device;
-                thumbstick = gamepadStick ?? device?.TryGetChildControl<Vector2Control>("thumbstick")
-                    ?? device?.TryGetChildControl<Vector2Control>("primary2DAxis");
-                armed = false;
-            }
-
-            Vector2 axis = Vector2.zero;
-            bool available = hand.isValid && (hand.TryGetFeatureValue(XRUsages.primary2DAxis, out axis)
-                || hand.TryGetFeatureValue(XRUsages.secondary2DAxis, out axis));
-            if (thumbstick != null && device.enabled)
-            {
-                Vector2 input = thumbstick.ReadUnprocessedValue();
-                if (input.sqrMagnitude > axis.sqrMagnitude) axis = input;
-                available = true;
-            }
-            if (!available) { armed = false; return false; }
-            if (axis.sqrMagnitude <= .25f * .25f) armed = true;
-            if (!armed || Mathf.Max(Mathf.Abs(axis.x), Mathf.Abs(axis.y)) < .60f) return false;
-
-            armed = false;
-            return axis.y >= .60f && Mathf.Abs(axis.x) < .45f;
-        }
-    }
 }

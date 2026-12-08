@@ -1445,7 +1445,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             if (IsFreeExplorationActive()) SetPlayerControl(true);
         }
         StopDanceRhythm();
-        if (danceJoinButton) danceJoinButton.gameObject.SetActive(false);
+        if (dancePanel) dancePanel.gameObject.SetActive(false);
         if (chapterObjective) chapterObjective.transform.parent.gameObject.SetActive(false);
         if (wineHint != null) wineHint.canvas.gameObject.SetActive(false);
         if (foodHint != null) foodHint.canvas.gameObject.SetActive(false);
@@ -1467,12 +1467,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private bool ShouldShowSkipToIncidentButton()
     {
-        return showSkipToIncidentButton && CanSkipWeddingTasks();
+        return showSkipToIncidentButton && !HasWeddingWorldPrompts && CanSkipWeddingTasks();
     }
 
     private bool CanSkipWeddingTasks()
     {
-        return IsFreeExplorationActive() && !danceRoutineRunning && !physicalDeliveryAnimating;
+        return IsFreeExplorationActive() && !AreWineAndFoodTasksComplete() && !openingStoryPlaying
+            && !danceRoutineRunning && !interactionAnimationRunning && !physicalDeliveryAnimating;
     }
 
     private void DrawSkipToIncidentButton()
@@ -1490,7 +1491,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         GUIStyle style = new GUIStyle(hudButtonStyle);
         style.alignment = TextAnchor.MiddleCenter;
         style.fontStyle = FontStyle.Bold;
-        if (GUI.Button(buttonRect, "跳過任務，進入突發劇情", style))
+        if (GUI.Button(buttonRect, "跳過送餐，前往舞圈", style))
         {
             SkipWeddingTasksToPoliceIncident();
         }
@@ -1645,6 +1646,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         ClearDeliveryTargetMarker();
         SetWeddingNpcGrounding(true);
 
+        weddingDeliveriesSkipped = false;
         deliveredWineCount = 0;
         sharedFoodCount = 0;
         deliveredWineTargets.Clear();
@@ -1869,11 +1871,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        bool clickToDance = danceJoinButton && danceJoinButton.gameObject.activeInHierarchy
-            && chapterCanvas.renderMode == RenderMode.ScreenSpaceOverlay
-            && Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(0);
-        bool gamepadJoin = UnityEngine.InputSystem.Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
-        if ((clickToDance || gamepadJoin || weddingPrimaryPressed || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey)) && CanUseDanceInteraction())
+        if (CanUseDanceInteraction() && IsPlayerNearFireCenter())
         {
             JoinDance(null, playerRoot);
             return;
@@ -1948,9 +1946,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        // 送酒與食物都完成後，E 必須留給舞蹈。
-        // 不要讓實體拿取系統先把 E 吃掉，否則下面的 UpdateCenterInteractionInput()
-        // 永遠收不到這次按鍵。
+        // 兩項送餐完成後，玩家可以直接走進舞圈。
         if (carriedWeddingItem == WeddingCarryItem.None
             && AreWineAndFoodTasksComplete()
             && !danceFinished
@@ -7430,7 +7426,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        if (requireWineBeforeDance && deliveredWineCount < Mathf.Max(1, wineTargetCount))
+        if (requireWineBeforeDance && !weddingDeliveriesSkipped && deliveredWineCount < Mathf.Max(1, wineTargetCount))
         {
             ShowLine("新郎", "朋友，先幫我把酒送給大家，再一起來跳舞。", 3f);
             return;
@@ -7476,17 +7472,14 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield return Fade(0f, 1f, .16f);
             TakeDancePlace(root, center, headset);
             yield return Fade(1f, 0f, .24f);
-            while (DanceBeatPosition < DancePhraseBeats) yield return null;
         }
         else if (!headset && root != null && center != null)
         {
             yield return DanceAroundCenter(root, center);
         }
-        else
-        {
-            yield return WaitForDirector(danceTimeline, danceDuration);
-        }
 
+        while (danceHitCount < RequiredDanceHits || DanceBeatPosition < lastDanceHit + .45f)
+            yield return null;
         StopDanceRhythm();
         danceFinished = true;
         SetMission(DanceCompletePrompt);
@@ -7555,7 +7548,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         float startAngle = Mathf.Atan2(flatOffset.x, flatOffset.z);
         float totalRadians = danceOrbitDegrees * Mathf.Deg2Rad;
 
-        while (elapsed < duration)
+        while (elapsed < duration && danceHitCount < RequiredDanceHits)
         {
             elapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(elapsed / duration);
@@ -7583,81 +7576,17 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     public void StartPoliceSequence()
     {
-        StartPoliceSequenceInternal(false);
+        StartPoliceSequenceInternal();
     }
 
+    // Existing scene buttons and shortcuts can skip deliveries. The dance still requires five timed gestures.
     public void SkipWeddingTasksToPoliceIncident()
     {
-        if (policeSequenceStarted || waitingForChoice || chapterCompleted)
-        {
-            return;
-        }
-
+        if (!CanSkipWeddingTasks()) return;
         PlayChapterUiClick();
-
-        playerDanceRoutine = null;
-        danceEntryRoot = null;
-        StopDanceRhythm();
-        // The skip is a clean story transition. Stop any delivery/dance coroutine
-        // before changing the quest state so it cannot move an actor afterwards.
-        if (groomPose) groomPose.FinishInvitation();
-        if (bridePose) bridePose.FinishInvitation();
-        if (elderPose)
-        {
-            elderPose.FinishInvitation();
-            if (elderPose.Cup) RememberWeddingPlace(weddingElder);
-        }
-        RestoreDancePlayerHandsScale();
-        RestoreDancePlayerViewHeight();
-        StopAllCoroutines();
-        ClearGuestSpeech();
-        if ((openingStoryPlaying || weddingElder) && Chapter1StorySubtitleBridge.Instance)
-            Chapter1StorySubtitleBridge.Instance.HideImmediate();
-        if (fadeCanvas)
-        {
-            fadeCanvas.alpha = 0f;
-            fadeCanvas.blocksRaycasts = false;
-        }
-        if (chineseSpeech) chineseSpeech.Stop();
-        physicalDeliveryAnimating = false;
-        physicalDeliveryInputConsumed = true;
-        interactionAnimationRunning = false;
-        danceRoutineRunning = false;
-        startPoliceWhenDanceEnds = false;
-        policeStartQueued = false;
-        openingStoryPlaying = false;
-        storyStarted = true;
-
-
-        if (dialogueUI != null)
-        {
-            dialogueUI.HideInstant();
-        }
-
-        fallbackSpeaker = "";
-        fallbackLine = "";
-        fallbackLineUntil = 0f;
-
-        if (physicalCarriedProp != null)
-        {
-            Destroy(physicalCarriedProp);
-            physicalCarriedProp = null;
-        }
-
-        carriedWeddingItem = WeddingCarryItem.None;
-        ClearDeliveryTargetMarker();
+        weddingDeliveriesSkipped = true;
+        CancelPhysicalCarry();
         SetPickupLocationMarkersVisible(false, false);
-
-        deliveredWineCount = Mathf.Max(1, wineTargetCount);
-        sharedFoodCount = Mathf.Max(1, foodTargetCount);
-        danceFinished = true;
-
-        PrepareDeliveryTaskNPCs();
-        cinematicStoryPlaying = true;
-        SetPlayerControl(false);
-        SetWorldInteractionPromptVisible(false);
-        SetMission("");
-        StartPoliceSequenceInternal(true);
     }
 
     private void PlayChapterUiClick()
@@ -7669,7 +7598,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
     }
 
-    private void StartPoliceSequenceInternal(bool force)
+    private void StartPoliceSequenceInternal()
     {
         if (policeSequenceStarted)
         {
@@ -7677,7 +7606,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        if (!force && requireAllWeddingTasksBeforePolice && !AreWeddingTasksComplete())
+        if (!danceFinished || danceRoutineRunning || (requireAllWeddingTasksBeforePolice && !AreWeddingTasksComplete()))
         {
             Debug.Log("[Chapter1] Police sequence blocked until wedding tasks are complete.");
             ShowLine("系統", "先完成送酒、分享食物與舞蹈，導火線事件才會發生。", 3f);
@@ -7729,10 +7658,12 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         SetWeddingNpcGrounding(true);
     }
 
+    private bool weddingDeliveriesSkipped;
+
     private bool AreWineAndFoodTasksComplete()
     {
-        return deliveredWineCount >= Mathf.Max(1, wineTargetCount)
-            && sharedFoodCount >= Mathf.Max(1, foodTargetCount);
+        return weddingDeliveriesSkipped || (deliveredWineCount >= Mathf.Max(1, wineTargetCount)
+            && sharedFoodCount >= Mathf.Max(1, foodTargetCount));
     }
 
     private bool AreWeddingTasksComplete()
@@ -7757,12 +7688,10 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private string GetWeddingQuestMissionText()
     {
-        int wineTarget = Mathf.Max(1, wineTargetCount);
-        int foodTarget = Mathf.Max(1, foodTargetCount);
-        string danceState = danceFinished ? "完成" : (AreWineAndFoodTasksComplete() ? "可加入" : "未開放");
-        return "婚禮任務：送酒 " + Mathf.Min(deliveredWineCount, wineTarget) + " / " + wineTarget
-            + "｜分享食物 " + Mathf.Min(sharedFoodCount, foodTarget) + " / " + foodTarget
-            + "｜舞蹈 " + danceState;
+        if (weddingDeliveriesSkipped) return DanceJoinPrompt;
+        int wineTarget = Mathf.Max(1, wineTargetCount), fishTarget = Mathf.Max(1, foodTargetCount);
+        int wine = Mathf.Clamp(deliveredWineCount, 0, wineTarget), fish = Mathf.Clamp(sharedFoodCount, 0, fishTarget);
+        return $"送酒　已送 {wine} 杯，還差 {wineTarget - wine} 杯\n送烤魚　已送 {fish} 份，還差 {fishTarget - fish} 份";
     }
 
     private void UpdateWeddingQuestMission()
@@ -7810,7 +7739,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (!policeSequenceStarted)
         {
-            StartPoliceSequenceInternal(false);
+            StartPoliceSequenceInternal();
         }
     }
 

@@ -13,15 +13,16 @@ public partial class Chapter1PerformanceController
     private Text weddingDirection;
     private Text foodDirection;
     private Text brideName, groomName;
-    private Button danceJoinButton;
-    private Text danceJoinLabel, danceTapLabel;
+    private Image dancePanel;
+    private Text danceJoinLabel, danceCountLabel;
+    private int shownDanceCount = -1;
+    private (int wine, int fish, int wineTarget, int fishTarget, bool skipped) shownWeddingTasks;
     private enum DanceCard { Unset, Join, Playing, Complete }
     private DanceCard shownDanceCard;
     private RectTransform danceBeatGuide, danceTimingCursor;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
     private WeddingHintBoard wineHint, foodHint, danceHint;
-    private ChapterVRMenuPointer dancePointer;
     private Chapter1CircleDancer joinGuide;
     internal bool HasWeddingWorldPrompts => wineHint != null;
     private string WatchChoiceLabel => HasWeddingWorldPrompts ? optionBLabel : "右手 A　" + optionBLabel;
@@ -34,7 +35,15 @@ public partial class Chapter1PerformanceController
         chapterCanvas = chapterObjective.GetComponentInParent<Canvas>(true);
         chapterViewCamera = chapterCanvas && chapterCanvas.worldCamera ? chapterCanvas.worldCamera : Camera.main;
         if (chapterCanvas && !dialogueUI) dialogueUI = Chapter1DialogueUI.Create(chapterCanvas, chapterObjective.font);
-        chapterObjective.transform.parent.gameObject.SetActive(false);
+        var taskPanel = (RectTransform)chapterObjective.transform.parent;
+        foreach (Transform child in taskPanel)
+            if (child != chapterObjective.transform && child.TryGetComponent<Text>(out Text label) && label.text.StartsWith("第一章"))
+                child.gameObject.SetActive(false);
+        taskPanel.anchorMin = new Vector2(.11f, .77f);
+        taskPanel.anchorMax = new Vector2(.53f, .94f);
+        chapterObjective.rectTransform.anchorMax = new Vector2(.97f, .92f);
+        chapterObjective.resizeTextForBestFit = true;
+        taskPanel.gameObject.SetActive(false);
         if (weddingElder && chapterCanvas)
         {
             wineHint = new WeddingHintBoard("Wine or guest action", transform, new Vector2(250f, 48f));
@@ -54,19 +63,12 @@ public partial class Chapter1PerformanceController
             foodDirection = Instantiate(weddingDirection, foodHint.canvas.transform, false);
             foodDirection.name = "WeddingFoodDirection";
 
-            var buttonObject = new GameObject("JoinWeddingDance", typeof(RectTransform), typeof(Image), typeof(Button));
-            RectTransform rect = (RectTransform)buttonObject.transform;
+            dancePanel = new GameObject("Wedding dance instructions", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            dancePanel.raycastTarget = false;
+            dancePanel.color = new Color(.14f, .10f, .065f, .93f);
+            RectTransform rect = dancePanel.rectTransform;
             rect.SetParent(danceHint.canvas.transform, false);
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
-            rect.sizeDelta = new Vector2(326f, 56f);
-            var background = buttonObject.GetComponent<Image>();
-            background.color = new Color(.14f, .10f, .065f, .95f);
-            danceJoinButton = buttonObject.GetComponent<Button>();
-            danceJoinButton.targetGraphic = background;
-            danceJoinButton.onClick.AddListener(() =>
-            {
-                if (CanUseDanceInteraction()) JoinDance(null, playerRoot);
-            });
             danceJoinLabel = Instantiate(weddingDirection, rect, false);
             danceJoinLabel.rectTransform.anchorMin = Vector2.zero;
             danceJoinLabel.rectTransform.anchorMax = Vector2.one;
@@ -81,21 +83,16 @@ public partial class Chapter1PerformanceController
             danceJoinLabel.text = DanceJoinPrompt;
             danceJoinLabel.gameObject.SetActive(true);
 
-            danceTapLabel = Instantiate(danceJoinLabel, rect, false);
-            danceTapLabel.name = "DanceButtonAlternative";
-            danceTapLabel.rectTransform.anchorMax = new Vector2(1f, .47f);
-            danceTapLabel.fontStyle = FontStyle.Normal;
-            danceTapLabel.resizeTextMaxSize = 26;
-            danceTapLabel.text = DanceTapPrompt;
-            danceTapLabel.gameObject.SetActive(false);
+            danceCountLabel = Instantiate(danceJoinLabel, rect, false);
+            danceCountLabel.name = "Successful hand strokes";
+            danceCountLabel.fontStyle = FontStyle.Normal;
+            danceCountLabel.resizeTextMaxSize = 26;
+            danceCountLabel.gameObject.SetActive(false);
             CreateDanceBeatGuide(rect);
             if (dialogueUI) dialogueUI.PrepareDanceCaption(rect, chapterObjective.font);
-            buttonObject.SetActive(false);
+            dancePanel.gameObject.SetActive(false);
             wineActionBadge = CreateActionBadge(weddingDirection);
             foodActionBadge = CreateActionBadge(foodDirection);
-            danceHint.canvas.gameObject.AddComponent<GraphicRaycaster>();
-            dancePointer = ChapterVRMenuPointer.For(danceHint.canvas);
-            dancePointer.RegisterContextButton(danceJoinButton);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
         if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas);
@@ -157,16 +154,51 @@ public partial class Chapter1PerformanceController
         bool xrActive = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
         if (xrActive && Camera.main) chapterViewCamera = Camera.main;
         ConfigureChapterCanvas(xrActive);
+        bool showTasks = showWeddingQuestProgress && IsFreeExplorationActive() && !openingStoryPlaying
+            && !danceRoutineRunning && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic);
+        var taskPanel = (RectTransform)chapterObjective.transform.parent;
+        bool wasVisible = taskPanel.gameObject.activeSelf;
+        if (wasVisible != showTasks) taskPanel.gameObject.SetActive(showTasks);
+        if (showTasks)
+        {
+            if (xrActive && chapterViewCamera && chapterViewCamera.stereoEnabled)
+                PlaceTaskPanelInHeadset(taskPanel);
+            else if (taskPanel.anchoredPosition != Vector2.zero)
+                taskPanel.anchoredPosition = Vector2.zero;
+            var counts = (deliveredWineCount, sharedFoodCount, wineTargetCount, foodTargetCount, weddingDeliveriesSkipped);
+            if (!wasVisible || counts != shownWeddingTasks)
+            {
+                chapterObjective.text = GetWeddingQuestMissionText();
+                shownWeddingTasks = counts;
+            }
+        }
         if (!weddingDirection) return;
         bool exploring = IsFreeExplorationActive() && !openingStoryPlaying && !danceRoutineRunning
             && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic)
             && !(interactionAnimationRunning || physicalDeliveryAnimating);
-        UpdateDancePrompt(exploring && CanUseDanceInteraction());
+        UpdateDancePrompt(exploring && AreWineAndFoodTasksComplete());
         bool introducing = !policeSequenceStarted && ((openingStoryPlaying && (!fadeCanvas || fadeCanvas.alpha < .15f))
             || (exploring && Time.time < greetingUntil && !WeddingActionPlaying));
         UpdateWeddingName(groomName, groomPose, introducing);
         UpdateWeddingName(brideName, bridePose, introducing);
         UpdateWeddingDirection(exploring);
+    }
+
+    private void PlaceTaskPanelInHeadset(RectTransform panel)
+    {
+        // Use the visible area shared by both eyes, independent of the desktop mirror's aspect ratio.
+        const float x = .37f, y = .55f;
+        Vector3 plane = chapterCanvas.transform.position;
+        var leftEye = Camera.MonoOrStereoscopicEye.Left;
+        var rightEye = Camera.MonoOrStereoscopicEye.Right;
+        float leftDepth = chapterViewCamera.WorldToViewportPoint(plane, leftEye).z;
+        float rightDepth = chapterViewCamera.WorldToViewportPoint(plane, rightEye).z;
+        if (Mathf.Min(leftDepth, rightDepth) <= chapterViewCamera.nearClipPlane) return;
+        Vector3 left = chapterViewCamera.ViewportToWorldPoint(new Vector3(x, y, leftDepth), leftEye);
+        Vector3 right = chapterViewCamera.ViewportToWorldPoint(new Vector3(x, y, rightDepth), rightEye);
+        Vector3 local = chapterCanvas.transform.InverseTransformPoint((left + right) * .5f);
+        local.z = 0f;
+        if ((panel.localPosition - local).sqrMagnitude > 1f) panel.localPosition = local;
     }
 
     const float DanceTimingPanelWidth = 560f;
@@ -186,35 +218,27 @@ public partial class Chapter1PerformanceController
         danceHint.Place(this, host, true, seated ? danceTimingScale : height * .00088f,
             height * (dancing ? -.045f : .20f), offset);
         bool visible = host && danceHint.canvas.gameObject.activeSelf;
-        if (danceJoinButton.gameObject.activeSelf != visible) danceJoinButton.gameObject.SetActive(visible);
+        if (dancePanel.gameObject.activeSelf != visible) dancePanel.gameObject.SetActive(visible);
         if (!visible) return;
-        if (canJoin)
-            dancePointer.Reach = Mathf.Max(5f, Vector3.Distance(chapterViewCamera.transform.position,
-                danceHint.canvas.transform.position) + 2f);
 
-        // During the dance this same panel presents instructions. It must not catch another click.
-        if (danceJoinButton.enabled != canJoin)
-        {
-            danceJoinButton.enabled = canJoin;
-            danceJoinButton.targetGraphic.raycastTarget = canJoin;
-        }
         bool playing = dancing && !danceFinished;
         DanceCard card = !dancing ? DanceCard.Join : playing ? DanceCard.Playing : DanceCard.Complete;
         if (card != shownDanceCard)
         {
             shownDanceCard = card;
-            bool showScore = card == DanceCard.Complete && danceFeedback != null;
-            var panel = (RectTransform)danceJoinButton.transform;
+            var panel = dancePanel.rectTransform;
             panel.sizeDelta = playing ? new Vector2(DanceTimingPanelWidth, 126f)
-                : card == DanceCard.Join ? new Vector2(262f, 56f) : new Vector2(420f, showScore ? 88f : 56f);
-            danceJoinButton.targetGraphic.color = new Color(.14f, .10f, .065f, .93f);
-            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .57f : showScore ? .43f : 0f);
-            danceTapLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .26f : 0f);
-            danceTapLabel.rectTransform.anchorMax = new Vector2(1f, playing ? .59f : .45f);
-            danceTapLabel.gameObject.SetActive(playing || showScore);
+                : card == DanceCard.Join ? new Vector2(300f, 56f) : new Vector2(420f, 88f);
+            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .57f : dancing ? .43f : 0f);
+            danceCountLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .26f : 0f);
+            danceCountLabel.rectTransform.anchorMax = new Vector2(1f, playing ? .59f : .45f);
+            danceCountLabel.gameObject.SetActive(dancing);
             danceBeatGuide.gameObject.SetActive(playing);
-            if (playing) danceTapLabel.text = danceUsesHeadset ? DanceTapPrompt : "也可以用遊戲手把向前推搖桿。";
-            else if (showScore) danceTapLabel.text = $"跟上 {danceHitCount} / {DancePhraseBeats} 拍";
+        }
+        if (dancing && shownDanceCount != danceHitCount)
+        {
+            shownDanceCount = danceHitCount;
+            danceCountLabel.text = $"已跟上 {danceHitCount} / {RequiredDanceHits} 下";
         }
 
         string prompt = card == DanceCard.Join ? DanceJoinPrompt : DanceCompletePrompt;
