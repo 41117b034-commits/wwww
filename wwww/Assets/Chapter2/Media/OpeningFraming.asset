@@ -31,12 +31,10 @@ MonoBehaviour:
   - firstFrame: 402
     insetPixels: {x: 0, y: 0}
     centeredCaptionWidth: 0.52
-    surroundStill: {fileID: 2800000, guid: 2452cfa74ab24fb0b79cbb7d64177f6b, type: 3}
   - firstFrame: 459
     insetPixels: {x: 0, y: 0}
     keepBottomCaption: 1
     centeredCaptionWidth: 0.59
-    surroundStill: {fileID: 2800000, guid: e0cd881b9503404c9cacdc038cebc657, type: 3}
   - firstFrame: 512
     insetPixels: {x: 0, y: 0}
     showWholeCard: 1

@@ -102384,6 +102384,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   bladeTip: {fileID: 437074010}
   cutWood: {fileID: 2100000, guid: c6e0c98ccaa1c6e42bc8f0f3ba5a770c, type: 2}
+  youthClothAtlas: {fileID: 2800000, guid: 465aeeecc8b4d3a45976baef42126785, type: 3}
   addImprovedVisuals: 1
 --- !u!1 &1159669714
 GameObject:
@@ -140194,7 +140195,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 43badb4abeb918547aaf85bd28ef11f2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  vrHeightOffset: 0.9
+  vrHeightOffset: 0.24
   view: {fileID: 2114516367}
   canMove: 0
   canLook: 1

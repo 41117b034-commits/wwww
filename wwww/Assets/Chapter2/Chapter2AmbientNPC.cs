@@ -18,7 +18,12 @@ public sealed class Chapter2AmbientNPC : MonoBehaviour
     public Transform ConversationPartner { get; set; }
     Transform greetingPartner;
     float greetingUntil;
-    public void Greet(Transform partner) { greetingPartner=partner;greetingUntil=Time.time+1.8f; }
+    public void Greet(Transform partner, string words)
+    {
+        greetingPartner = partner;
+        greetingUntil = Time.time + 1.8f;
+        if (actor) actor.BeginSpeech(words, 1.8f);
+    }
     Chapter2Actor actor;
     float began;
     bool configured, wasMoving;

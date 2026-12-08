@@ -111,7 +111,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
             int index = Random.Range(0, greetingOptions.Length - (lastGreeting >= 0 ? 1 : 0));
             if (lastGreeting >= 0 && index >= lastGreeting) index++;
             lastGreeting = index; Greeting = greetingOptions[index]; words.text = Greeting;
-            nextGreeting = Time.unscaledTime + 8; Npc.Greet(owner.chapter.player.transform);
+            nextGreeting = Time.unscaledTime + 8; Npc.Greet(owner.chapter.player.transform, Greeting);
         }
         float width=Mathf.Max(400,canvasRect.rect.width),height=Mathf.Max(300,canvasRect.rect.height);
         float half=rect.sizeDelta.x*.5f/width;

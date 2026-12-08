@@ -79,7 +79,14 @@ public static class Chapter4CastAuthoring
         model.name = "人物外觀"; model.SetActive(true);
         var speech = model.GetComponentInChildren<Chapter2SpeechFace>(true);
         var surface = speech && speech.surfaces != null ? speech.surfaces.FirstOrDefault() : null;
-        if (surface != null) actor.distantFace = surface.distantFace;
+        if (surface != null)
+        {
+            actor.distantFace = surface.distantFace;
+            actor.speechOrigin = surface.origin;
+            actor.speechRight = surface.right;
+            actor.speechUp = surface.up;
+            actor.speechForward = surface.forward;
+        }
         // Remove RequireComponent dependants before their actor dependency.
         foreach (var script in model.GetComponentsInChildren<MonoBehaviour>(true).OrderBy(s => s is Chapter2Actor ? 1 : 0))
             Object.DestroyImmediate(script);

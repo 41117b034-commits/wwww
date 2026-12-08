@@ -48,7 +48,8 @@ public sealed class Chapter2AxeVisuals : MonoBehaviour
         steel=MakeMaterial("Forged dark steel",new Color(.18f,.20f,.21f),.8f,.32f);
         edge=MakeMaterial("Worn cutting edge",new Color(.53f,.56f,.55f),.85f,.48f);
         skin=MakeMaterial("Right hand skin",skinColor,0,.22f);
-        cloth=MakeMaterial("Forearm sleeve",sleeveColor,0,.12f);
+        cloth=MakeMaterial("青年織衣",axe.youthClothAtlas ? Color.white : sleeveColor,0,.12f);
+        if (axe.youthClothAtlas) cloth.mainTexture = axe.youthClothAtlas;
         leather=MakeMaterial("Handle binding",new Color(.12f,.07f,.035f),0,.17f);
         MakeWoodGrain(timber);
         Vector3 tip=transform.InverseTransformPoint(axe.bladeTip.position);
@@ -141,8 +142,10 @@ public sealed class Chapter2AxeVisuals : MonoBehaviour
         }
         HandLink(root,"Thumb base",new Vector3(.048f,.033f,.002f),new Vector3(.026f,.052f,-.024f),.020f,skin);
         HandLink(root,"Thumb tip",new Vector3(.026f,.052f,-.024f),new Vector3(-.005f,.040f,-.029f),.017f,skin);
-        HandLink(root,"Wrist",new Vector3(.04f,-.035f,.003f),new Vector3(.075f,-.10f,-.075f),.046f,skin);
-        HandLink(root,"Sleeved forearm",new Vector3(.075f,-.10f,-.075f),new Vector3(.20f,-.28f,-.32f),.072f,cloth);
+        var sleeve = new GameObject("青年手腕與織袖").AddComponent<Chapter2AxeSleeve>();
+        sleeve.transform.SetParent(generated, false);
+        var cuff = MakeMaterial("青年袖口滾邊",new Color(.32f,.13f,.095f),0,.14f);
+        sleeve.Bind(root, GetComponentInParent<Chapter2Player>(), skin, cloth, cuff);
         foreach(var renderer in root.GetComponentsInChildren<Renderer>()){renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;}
     }
     void HandLink(Transform parent,string name,Vector3 from,Vector3 to,float diameter,Material mat)

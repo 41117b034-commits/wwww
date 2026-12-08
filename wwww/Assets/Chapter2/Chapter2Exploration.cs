@@ -261,13 +261,16 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         if (!CanEditDraft || zhuyin.Composing || string.IsNullOrWhiteSpace(question)) return false;
         if (question.Length > 240) question = question.Substring(0, 240);
         if (keyboardOpen) SetKeyboardVisible(false);
+        current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
         LastError = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
         var speaker = current; int version = conversationVersion;
         client.StartCoroutine(client.Ask(speaker, histories[speaker], question, (answer, error) =>
         {
             if (!Active || current != speaker || version != conversationVersion) return;
             pendingQuestion = null; LastReply = answer; LastError = error;
-            answerVisibleUntil = Time.unscaledTime + Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
+            float seconds = Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
+            answerVisibleUntil = Time.unscaledTime + seconds;
+            if (!string.IsNullOrWhiteSpace(answer)) speaker.GetComponent<Chapter2Actor>().BeginSpeech(answer, seconds);
             RefreshTranscript();
             StartCoroutine(RefocusQuestionInput());
         }));
@@ -291,7 +294,12 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         keyboardOpen = false;
         conversationVersion++;
         if (chapter && chapter.player) chapter.player.EndConversationView();
-        if (current) { current.ConversationPartner = null; current.GetComponent<Chapter2Actor>().speaking = false; }
+        if (current)
+        {
+            current.ConversationPartner = null;
+            current.GetComponent<Chapter2Actor>().speaking = false;
+            current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
+        }
         current = null; pendingQuestion = null; answerVisibleUntil = 0;
         if (client && client.Busy) client.CancelRequest();
         if (panel) { panel.SetActive(false); input.ClearDraft(); }

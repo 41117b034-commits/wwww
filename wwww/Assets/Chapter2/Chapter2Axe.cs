@@ -7,6 +7,7 @@ public sealed class Chapter2Axe : MonoBehaviour
 {
     public Transform bladeTip;
     public Material cutWood;
+    public Texture2D youthClothAtlas;
     public bool IsSwinging { get; private set; }
     public int Impacts { get; private set; }
     public float LastContactError { get; private set; }
@@ -101,17 +102,38 @@ public sealed class Chapter2Axe : MonoBehaviour
             Vector3 from = origin.TransformPoint(previous.tip);
             Vector3 sweep = origin.TransformVector(step);
             float length = sweep.magnitude;
-            if (length <= .00001f || !trunk.Raycast(new Ray(from, sweep / length), out var hit, length + .12f)) return false;
-            Vector3 inward = -origin.InverseTransformDirection(hit.normal);
-            if (IndependentTravelAlong(step, headStep, inward) < .18f * dt) return false;
-            float fraction = Mathf.Clamp01(hit.distance / length);
+            if (length <= .00001f) return false;
+            bool forwardHit = trunk.Raycast(new Ray(from, sweep / length), out var hit, length + .12f);
+            Vector3 travel = current.tip - start.tip, headTravel = current.head - start.head;
+            Vector3 inward = forwardHit
+                ? -origin.InverseTransformDirection(Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized)
+                : Vector3.zero;
+            forwardHit = forwardHit && IndependentTravelAlong(step, headStep, inward) >= .18f * dt &&
+                IndependentTravelAlong(travel, headTravel, inward) >= MinInwardTravel;
+            float fraction = forwardHit ? Mathf.Clamp01(hit.distance / length) : 1f;
+            if (!forwardHit)
+            {
+                // A rising edge can travel parallel to the bark. Probe across the bark
+                // at this height so the mark lands on the actual trunk surface.
+                if (IndependentTravelAlong(travel, headTravel, Vector3.up) < .12f ||
+                    IndependentTravelAlong(step, headStep, Vector3.up) < .4f * dt ||
+                    travel.y < .55f * travel.magnitude) return false;
+                Vector3 tipWorld = from + sweep;
+                Vector3 radial = Vector3.ProjectOnPlane(tipWorld - trunk.bounds.center, Vector3.up).normalized;
+                const float probeOffset = .22f, barkTolerance = .12f;
+                if (radial.sqrMagnitude < .5f ||
+                    !trunk.Raycast(new Ray(tipWorld + radial * probeOffset, -radial), out hit, probeOffset + barkTolerance) ||
+                    hit.distance < probeOffset - barkTolerance || Vector3.Dot(hit.normal, radial) < .45f) return false;
+                inward = -origin.InverseTransformDirection(hit.normal);
+                if (Vector3.Dot(travel, inward) < -.06f) return false;
+            }
             Vector3 tip = previous.tip + fraction * step;
             Vector3 grip = Vector3.Lerp(previous.grip, current.grip, fraction);
             Vector3 head = previous.head + fraction * headStep;
             float elapsed = previous.time + dt * fraction - start.time;
             if (elapsed < .06f || IndependentTravel(tip - start.tip, head - start.head) < MinTipTravel ||
                 IndependentTravel(grip - start.grip, head - start.head) < MinGripTravel ||
-                IndependentTravelAlong(tip - start.tip, head - start.head, inward) < MinInwardTravel) return false;
+                (forwardHit && IndependentTravelAlong(tip - start.tip, head - start.head, inward) < MinInwardTravel)) return false;
 
             contact = hit;
             impactTime = Time.time - (1f - fraction) * Time.deltaTime;

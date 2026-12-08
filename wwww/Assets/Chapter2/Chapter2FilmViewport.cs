@@ -2,50 +2,53 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
 
-// Expand just the movie's vertices. Its child skip prompt keeps its normal HUD size.
+// A single movie surface covers both eyes. Keep the shortcut inside their shared view.
 [DisallowMultipleComponent, RequireComponent(typeof(RawImage))]
 public sealed class Chapter2FilmViewport : BaseMeshEffect
 {
     Camera view;
     VideoPlayer player;
     Chapter2OpeningFraming framing;
-    const float EyeEdgeMargin = .235f;
+    RectTransform shortcut;
+    const float EyeEdgeMargin = .04f;
     static readonly int PictureBounds = Shader.PropertyToID("_PictureBounds");
-    static readonly int BackdropSampling = Shader.PropertyToID("_BackdropSampling");
-    static readonly int BackdropTexture = Shader.PropertyToID("_BackdropTex");
     Rect coverage, overlap, uv;
     Material filmMaterial, originalMaterial;
     int firstFrame;
     bool fullscreen;
 
-    public void Bind(Camera camera, VideoPlayer video, Chapter2OpeningFraming layout)
+    public void Bind(Camera camera, VideoPlayer video, Chapter2OpeningFraming layout, RectTransform skipPrompt = null)
     {
         view = camera;
         player = video;
         framing = layout && layout.clip == video.clip ? layout : null;
+        shortcut = skipPrompt;
         RestoreMaterial();
         graphic.SetVerticesDirty();
     }
 
     void LateUpdate()
     {
-        if (!view || !view.stereoEnabled || !player || !player.clip ||
-            !graphic.canvas || graphic.canvas.renderMode != RenderMode.WorldSpace)
+        if (!view || !player || !player.clip || !graphic.canvas)
         {
             RestoreMaterial();
             return;
         }
 
-        var plane = new Plane(transform.forward, transform.position);
-        if (!EyeBounds(Camera.MonoOrStereoscopicEye.Left, plane, out Rect left) ||
-            !EyeBounds(Camera.MonoOrStereoscopicEye.Right, plane, out Rect right)) return;
-        Vector2 min = Vector2.Min(left.min, right.min), max = Vector2.Max(left.max, right.max);
-        Vector2 margin = (max - min) * .01f;
-        var both = new Rect(min - margin, max - min + 2f * margin);
-        Vector2 innerMin = Vector2.Max(left.min + left.size * EyeEdgeMargin, right.min + right.size * EyeEdgeMargin);
-        Vector2 innerMax = Vector2.Min(left.max - left.size * EyeEdgeMargin, right.max - right.size * EyeEdgeMargin);
-        var shared = new Rect(innerMin, innerMax - innerMin);
-        if (shared.width <= 0f || shared.height <= 0f) return;
+        Rect both = graphic.GetPixelAdjustedRect(), shared = both;
+        if (graphic.canvas.renderMode == RenderMode.WorldSpace && view.stereoEnabled)
+        {
+            var plane = new Plane(transform.forward, transform.position);
+            if (!EyeBounds(Camera.MonoOrStereoscopicEye.Left, plane, out Rect left) ||
+                !EyeBounds(Camera.MonoOrStereoscopicEye.Right, plane, out Rect right)) return;
+            Vector2 min = Vector2.Min(left.min, right.min), max = Vector2.Max(left.max, right.max);
+            Vector2 margin = (max - min) * .01f;
+            both = new Rect(min - margin, max - min + 2f * margin);
+            Vector2 innerMin = Vector2.Max(left.min + left.size * EyeEdgeMargin, right.min + right.size * EyeEdgeMargin);
+            Vector2 innerMax = Vector2.Min(left.max - left.size * EyeEdgeMargin, right.max - right.size * EyeEdgeMargin);
+            shared = new Rect(innerMin, innerMax - innerMin);
+        }
+        if (both.width <= 0f || both.height <= 0f || shared.width <= 0f || shared.height <= 0f) return;
         long frame = player.frame;
         var shot = framing ? framing.ShotAt(System.Math.Max(0L, frame)) : default;
         Rect source = shot.PictureRect(player.clip);
@@ -62,26 +65,33 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
         firstFrame = shot.firstFrame;
         coverage = both;
         overlap = shared;
+        if (shortcut)
+        {
+            // These coordinates are on the movie plane. In a headset its visible
+            // extent is larger than the original canvas rectangle.
+            shortcut.anchorMin = shortcut.anchorMax = graphic.rectTransform.pivot;
+            shortcut.anchoredPosition = new Vector2(shared.center.x, shared.yMin + shared.height * .89f);
+            float labelWidth = shared.width * .25f;
+            shortcut.sizeDelta = new Vector2(labelWidth, Mathf.Min(shared.height * .065f, labelWidth * .24f));
+        }
 
-        // Cover the union of the eyes. Fit the entire authored picture inside
-        // their intersection, with room for the wearer to see all four edges.
+        // One projection for both eyes. Ordinary shots fill the view. Protect the
+        // embedded text before choosing the zoom for a captioned shot.
         float pixelAspect = player.clip.pixelAspectRatioDenominator == 0 ? 1f :
             (float)player.clip.pixelAspectRatioNumerator / player.clip.pixelAspectRatioDenominator;
         float aspect = player.clip.width * pixelAspect * source.width / (player.clip.height * source.height);
-        float width = Mathf.Min(shared.width, shared.height * aspect);
+        float width = Mathf.Max(both.width, both.height * aspect);
+        if (shot.showWholeCard) width = Mathf.Min(shared.width, shared.height * aspect);
+        else if (shot.centeredCaptionWidth > 0f)
+            width = Mathf.Min(width, shared.width * source.width / shot.centeredCaptionWidth, shared.height * aspect);
         Vector2 size = new Vector2(width, width / aspect);
-        var picture = new Rect(shared.center - size * .5f, size);
+        var center = shot.showWholeCard || shot.centeredCaptionWidth > 0f ? shared.center : both.center;
+        var picture = new Rect(center - size * .5f, size);
+        if (shot.keepBottomCaption) picture.y = shared.yMin;
         var scale = new Vector2(source.width / picture.width, source.height / picture.height);
         uv = new Rect(source.min + Vector2.Scale(coverage.min - picture.min, scale),
             Vector2.Scale(coverage.size, scale));
         filmMaterial.SetVector(PictureBounds, new Vector4(source.xMin, source.yMin, source.xMax, source.yMax));
-        // Captioned shots have a clean full-resolution frame from the same sequence.
-        // Other shots use the current movie frame in both the centre and the surround.
-        Rect backdrop = shot.surroundStill ? new Rect(0, 0, 1, 1) : source;
-        float zoom = Mathf.Min(backdrop.width / uv.width, backdrop.height / uv.height);
-        Vector2 origin = backdrop.center - uv.center * zoom;
-        filmMaterial.SetVector(BackdropSampling, new Vector4(zoom, origin.x, origin.y, shot.showWholeCard ? 0f : 1f));
-        filmMaterial.SetTexture(BackdropTexture, shot.surroundStill ? (Texture)shot.surroundStill : player.targetTexture);
         graphic.SetVerticesDirty();
     }
 
@@ -89,7 +99,6 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
     {
         if (!fullscreen) return;
         fullscreen = false;
-        if (filmMaterial) filmMaterial.SetTexture(BackdropTexture, null);
         if (graphic)
         {
             graphic.material = originalMaterial;

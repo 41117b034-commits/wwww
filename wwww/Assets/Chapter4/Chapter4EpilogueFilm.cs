@@ -47,6 +47,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
     Texture2D finalFrame;
     float progress;
     bool startedVideo, videoFinished, videoFailed;
+    ChapterVRMenuPointer filmPointer;
 
     public void Initialize(Chapter4SceneController owner)
     {
@@ -96,6 +97,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         if (chapter.IsPaused)
         {
             if (projector.isPlaying) projector.Pause();
+            RestorePointer();
             return;
         }
         var voice = chapter.Voice;
@@ -123,7 +125,13 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
             if (videoFinished && finalFrame) current = finalFrame;
             else if (projector.isPrepared)
             {
-                if (!startedVideo || projector.isPaused) { projector.Play(); startedVideo = true; }
+                if (!startedVideo || projector.isPaused)
+                {
+                    var pointer = ChapterVRMenuPointer.For(chapter.presentation.canvas);
+                    if (pointer.enabled) { filmPointer = pointer; pointer.enabled = false; }
+                    projector.Play();
+                    startedVideo = true;
+                }
                 if (projector.frame >= 0 && projector.texture) current = projector.texture;
             }
         }
@@ -150,10 +158,18 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         image.uvRect = new Rect((1 - width) * .5f, (1 - height) * focusY, width, height);
     }
 
-    void VideoEnded(VideoPlayer source) { videoFinished = true; }
+    void RestorePointer()
+    {
+        if (filmPointer) filmPointer.enabled = true;
+        filmPointer = null;
+    }
+
+    void OnDisable() => RestorePointer();
+    void VideoEnded(VideoPlayer source) { videoFinished = true; RestorePointer(); }
     void VideoError(VideoPlayer source, string message)
     {
         videoFailed = true;
+        RestorePointer();
         Debug.LogWarning("清流部落影片無法解碼，顯示同一段紀錄片的劇照。" + message, this);
     }
     void OnDestroy()

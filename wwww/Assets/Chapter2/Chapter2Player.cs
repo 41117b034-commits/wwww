@@ -9,7 +9,7 @@ public sealed class Chapter2Player : MonoBehaviour
 {
     [Header("VR 額外高度（公尺，可直接輸入）")]
     [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
-    [Min(-.5f)] public float vrHeightOffset = .9f;
+    [Min(-.5f)] public float vrHeightOffset = .24f;
     public Chapter2Exploration Exploration { get; set; }
     public bool LeftPrimaryPressed => Buttons.XPressed;
     public bool RightPrimaryPressed => Buttons.APressed;

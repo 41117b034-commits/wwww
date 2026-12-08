@@ -62,6 +62,7 @@ public static class Chapter2InteractionAuthoring
         Part(axe.transform,"Sharpened bevel",PrimitiveType.Cube,new Vector3(-.292f,.46f,0),new Vector3(.022f,.365f,.008f),edge);
         var tip=new GameObject("Blade contact tip").transform;tip.SetParent(axe.transform,false);tip.localPosition=new Vector3(-.303f,.46f,0);
         var tool=axe.AddComponent<Chapter2Axe>();tool.bladeTip=tip;tool.cutWood=Material("Fresh cut wood",new Color(.69f,.43f,.19f),0,.2f);
+        tool.youthClothAtlas = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/人/畢專 賽德克青年/原住民青年2/tripo_convert_9c8dfc1a-8262-45ed-8cd9-4adc9d0040e8.fbm/ancientcostumecharacter3dmodel_basecolor.JPEG");
         c.axe=axe;axe.SetActive(false);
         var meter=c.ui.meterPanel.GetComponent<RectTransform>();meter.anchorMin=new Vector2(.55f,.81f);meter.anchorMax=new Vector2(.97f,.975f);meter.offsetMin=meter.offsetMax=Vector2.zero;
         c.ui.meterLabel.fontSize=23;

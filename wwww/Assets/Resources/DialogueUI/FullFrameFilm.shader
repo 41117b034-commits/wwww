@@ -4,8 +4,6 @@ Shader "Wushe/Full Frame Film"
     {
         [PerRendererData] _MainTex ("Movie", 2D) = "white" {}
         _PictureBounds ("Source picture bounds", Vector) = (0,0,1,1)
-        _BackdropSampling ("Backdrop scale, offset and visibility", Vector) = (1,0,0,0)
-        _BackdropTex ("Full-resolution surround", 2D) = "black" {}
     }
     SubShader
     {
@@ -22,8 +20,8 @@ Shader "Wushe/Full Frame Film"
             #include "UnityCG.cginc"
             struct Input { float4 position : POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Output { float4 position : SV_POSITION; float2 uv : TEXCOORD0; fixed4 color : COLOR; UNITY_VERTEX_OUTPUT_STEREO };
-            sampler2D _MainTex, _BackdropTex;
-            float4 _PictureBounds, _MainTex_TexelSize, _BackdropSampling;
+            sampler2D _MainTex;
+            float4 _PictureBounds, _MainTex_TexelSize;
 
             Output vert(Input v)
             {
@@ -40,15 +38,9 @@ Shader "Wushe/Full Frame Film"
             {
                 float2 halfPixel = abs(_MainTex_TexelSize.xy) * .5;
                 float2 lo = _PictureBounds.xy + halfPixel, hi = _PictureBounds.zw - halfPixel;
-                float2 edge = clamp(i.uv, lo, hi);
-                float2 outside = abs(i.uv - edge);
-                fixed4 color = tex2D(_MainTex, edge);
-                if (any(outside > halfPixel))
-                {
-                    float2 backdropUV = saturate(i.uv * _BackdropSampling.x + _BackdropSampling.yz);
-                    color.rgb = tex2D(_BackdropTex, backdropUV).rgb * (.43 * _BackdropSampling.w);
-                }
-                return color * i.color;
+                if (any(i.uv < _PictureBounds.xy) || any(i.uv > _PictureBounds.zw))
+                    return fixed4(0, 0, 0, i.color.a);
+                return tex2D(_MainTex, clamp(i.uv, lo, hi)) * i.color;
             }
             ENDCG
         }

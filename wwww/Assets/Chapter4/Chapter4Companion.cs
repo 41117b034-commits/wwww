@@ -10,6 +10,7 @@ public sealed class Chapter4Companion : MonoBehaviour
     public string displayName;
     public Transform model;
     public Mesh distantFace;
+    public Vector3 speechOrigin, speechRight, speechUp, speechForward;
     public bool wounded;
     public float walkSpeed = 1.75f;
     public float Progress { get; private set; }
@@ -49,7 +50,8 @@ public sealed class Chapter4Companion : MonoBehaviour
     float destination, releaseAt, travelClock;
     Vector3 previousPosition;
     readonly Collider[] laneHits = new Collider[24];
-    SkinnedMeshRenderer face;
+    SkinnedMeshRenderer face, faceBody;
+    MaterialPropertyBlock speechProperties;
     Mesh closeFace;
     int jaw;
     float lastJaw = -1;
@@ -81,6 +83,8 @@ public sealed class Chapter4Companion : MonoBehaviour
             int index = skin.sharedMesh.GetBlendShapeIndex(Chapter2SpeechFace.Jaw);
             if (index < 0) continue;
             face = skin;
+            faceBody = skin.transform.parent.GetComponent<SkinnedMeshRenderer>();
+            speechProperties = new MaterialPropertyBlock();
             closeFace = skin.sharedMesh;
             jaw = index;
             break;
@@ -154,6 +158,12 @@ public sealed class Chapter4Companion : MonoBehaviour
         // This companion left the camp already wounded. If protected on the way,
         // their earlier injury can still stop them on the last climb.
         if (actorId == "wounded" && Progress >= 123 && !IsPaused) FallWounded(false);
+    }
+
+    public void UpdateSpeechMask()
+    {
+        if (faceBody && Rig && speechUp.sqrMagnitude > 0f)
+            Chapter2SpeechFace.ApplyBodyCut(faceBody, Rig.Head, speechOrigin, speechRight, speechUp, speechForward, speechProperties);
     }
 
     void AnimateSpeech()

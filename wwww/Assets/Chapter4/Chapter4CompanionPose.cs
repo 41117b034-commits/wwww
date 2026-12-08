@@ -87,6 +87,12 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
 
     void LateUpdate()
     {
+        ApplyPose();
+        if (actor) actor.UpdateSpeechMask();
+    }
+
+    void ApplyPose()
+    {
         if (!actor || !actor.Rig || !spine || !leftThigh || !rightThigh) return;
         if (!actor.IsPaused) Clock += Time.deltaTime;
         if (CurrentState == State.Normal || CurrentState == State.Supported || CurrentState == State.Supporting)

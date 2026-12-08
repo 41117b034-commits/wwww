@@ -25,7 +25,8 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     Chapter2Actor actor;
     Chapter2CouncilDrama drama;
     AudioSource voice;
-    bool recorded;
+    bool recorded, textRemark, temporaryActorFace;
+    Chapter2AudioManager chapterAudio;
     bool externalSpeaker;
     float guestDistress;
     float began,ends,voicePeak;
@@ -39,11 +40,27 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     public void BeginLine(string text,float seconds,Chapter2AudioManager audio)
     {
         words=text??"";began=Time.unscaledTime;ends=began+Mathf.Max(.1f,seconds);voicePeak=0;
-        voice=null;
-        if(audio)foreach(var source in audio.GetComponentsInChildren<AudioSource>())
-            if(source.name=="Chapter2 Character Voice"){voice=source;break;}
-        recorded=voice&&voice.isPlaying;
+        chapterAudio = audio;
+        textRemark = false;
+        voice = audio ? audio.CharacterOutput : null;
+        recorded = voice && voice.isPlaying;
     }
+    public void BeginChapterLine(string text, float seconds, Chapter2AudioManager audio)
+    {
+        BeginLine(text, seconds, audio);
+        textRemark = !audio;
+        // Police use the same authored face profile as their chapter-one model.
+        temporaryActorFace = TryGetComponent<Chapter1SpeechFaces>(out _);
+        if (temporaryActorFace) ShowGuestFace(true);
+    }
+
+    public void EndTextRemark()
+    {
+        if (!textRemark) return;
+        ends = 0f;
+        textRemark = false;
+    }
+
     public void BeginRecordedLine(string text,AudioSource source)
     {
         BeginLine(text,source&&source.clip?source.clip.length/Mathf.Max(.1f,Mathf.Abs(source.pitch)):.1f,null);
@@ -92,7 +109,12 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
     {
         if((!actor&&!externalSpeaker&&guestDistress<=0f)||surfaces==null)return;
         if(block==null)block=new MaterialPropertyBlock();
-        bool talking=(externalSpeaker||(actor&&actor.speaking&&!actor.fallen))&&(recorded?voice&&voice.isPlaying:Time.unscaledTime<ends);
+        bool sameLine = !chapterAudio || chapterAudio.CharacterLine == words;
+        // Mandarin can become ready after the subtitle starts. Adopt the recording
+        // on its first playing frame, and stop following this source on the next line.
+        if (chapterAudio && sameLine && voice && voice.isPlaying) recorded = true;
+        bool talking = sameLine && (externalSpeaker || (actor && !actor.fallen && (actor.speaking || textRemark))) &&
+            (recorded ? voice && voice.isPlaying : Time.unscaledTime < ends);
         float open=0,elapsed=Time.unscaledTime-began;
         if(talking)
         {
@@ -121,6 +143,13 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         {
             EndGuestLine();
             if (guestDistress <= 0f) return;
+        }
+        if (temporaryActorFace && !talking && MouthWeight <= 0f && Time.unscaledTime >= ends &&
+            !(sameLine && chapterAudio && chapterAudio.VoicePlaying))
+        {
+            temporaryActorFace = false;
+            ShowGuestFace(false);
+            return;
         }
         float anger=0,worry=0,closed=0;
         if(drama)
@@ -153,20 +182,24 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         {
             if(!surface.renderer||!surface.renderer.sharedMesh)continue;
             UpdateFaceDetail(surface);
-            if(surface.head&&surface.body){
-                surface.body.GetPropertyBlock(block);
-                block.SetVector("_StoryCutOrigin",surface.head.TransformPoint(surface.origin));
-                block.SetVector("_StoryCutRight",InverseAxis(surface.head.TransformVector(surface.right)));
-                block.SetVector("_StoryCutUp",InverseAxis(surface.head.TransformVector(surface.up)));
-                block.SetVector("_StoryCutForward",InverseAxis(surface.head.TransformVector(surface.forward)));
-                block.SetFloat("_StoryCutEnabled",1);
-                surface.body.SetPropertyBlock(block);
-            }
+            ApplyBodyCut(surface.body, surface.head, surface.origin, surface.right, surface.up, surface.forward, block);
             Set(surface.renderer,Jaw,jaw);Set(surface.renderer,Angry,AngerWeight);
             Set(surface.renderer,Worried,WorryWeight);Set(surface.renderer,Closed,closed);
         }
     }
     static void Set(SkinnedMeshRenderer skin,string shape,float weight){int index=skin.sharedMesh.GetBlendShapeIndex(shape);if(index>=0)skin.SetBlendShapeWeight(index,weight*100);}
+    public static void ApplyBodyCut(SkinnedMeshRenderer body, Transform head, Vector3 origin, Vector3 right,
+        Vector3 up, Vector3 forward, MaterialPropertyBlock properties)
+    {
+        if (!body || !head) return;
+        body.GetPropertyBlock(properties);
+        properties.SetVector("_StoryCutOrigin", head.TransformPoint(origin));
+        properties.SetVector("_StoryCutRight", InverseAxis(head.TransformVector(right)));
+        properties.SetVector("_StoryCutUp", InverseAxis(head.TransformVector(up)));
+        properties.SetVector("_StoryCutForward", InverseAxis(head.TransformVector(forward)));
+        properties.SetFloat("_StoryCutEnabled", 1f);
+        body.SetPropertyBlock(properties);
+    }
     static Vector3 InverseAxis(Vector3 axis)=>axis/Mathf.Max(.00001f,axis.sqrMagnitude);
     void UpdateFaceDetail(Surface surface)
     {

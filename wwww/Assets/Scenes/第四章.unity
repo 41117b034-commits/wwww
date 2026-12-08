@@ -8652,6 +8652,10 @@ MonoBehaviour:
   displayName: "\u53E4\u6155\xB7\u963F\u57FA"
   model: {fileID: 258855018}
   distantFace: {fileID: 4300000, guid: f5e09ec70f87049488ecd53f3a6ace19, type: 2}
+  speechOrigin: {x: -0.00046263766, y: 0.037609912, z: 0.08591322}
+  speechRight: {x: 1.0313325, y: -2.1827873e-10, z: 0.014194579}
+  speechUp: {x: 3.0979993e-11, y: 1.0314301, z: 0.000000013038516}
+  speechForward: {x: -0.014194578, y: -0.0000000121071935, z: 1.0313324}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &301395555
@@ -9678,6 +9682,10 @@ MonoBehaviour:
   displayName: "\u6BD4\u80E1\xB7\u5E16\u6728"
   model: {fileID: 1575085137}
   distantFace: {fileID: 4300000, guid: ad37395e7d9d78c4ea4f0ad7ed01aa94, type: 2}
+  speechOrigin: {x: -0.00058020593, y: 0.06249251, z: -0.0833206}
+  speechRight: {x: -1.0080093, y: 0.03495381, z: -0.015228825}
+  speechUp: {x: 0.036021434, y: 1.0051174, z: -0.077312686}
+  speechForward: {x: 0.0124952225, y: -0.07780122, z: -1.0056477}
   wounded: 1
   walkSpeed: 1.55
 --- !u!143 &328461816
@@ -16245,6 +16253,10 @@ MonoBehaviour:
   displayName: "\u9054\u591A\xB7\u83AB\u90A3"
   model: {fileID: 1704235758}
   distantFace: {fileID: 4300000, guid: e8c452b1a0a42f74f903039e8012e80d, type: 2}
+  speechOrigin: {x: -0.007036801, y: 0.05283216, z: -0.06454706}
+  speechRight: {x: -0.996929, y: 0.0143620325, z: -0.03576648}
+  speechUp: {x: 0.015510219, y: 0.9970406, z: -0.031960607}
+  speechForward: {x: 0.035283595, y: -0.03249274, z: -0.9965201}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &492196361
@@ -19580,6 +19592,10 @@ MonoBehaviour:
   displayName: "\u83AB\u90A3\xB7\u9B6F\u9053"
   model: {fileID: 870128366}
   distantFace: {fileID: 4300000, guid: c2a48d873b0902746934042f1afed1c5, type: 2}
+  speechOrigin: {x: -0.009997313, y: 0.052375816, z: -0.105108276}
+  speechRight: {x: -1.0019497, y: -0.029528223, z: 0.024173621}
+  speechUp: {x: -0.031663623, y: 0.99779797, z: -0.09357981}
+  speechForward: {x: -0.021300074, y: -0.09427555, z: -0.9980069}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &601831194
@@ -24212,6 +24228,10 @@ MonoBehaviour:
   displayName: "\u53D7\u50B7\u65CF\u4EBA"
   model: {fileID: 736119591}
   distantFace: {fileID: 4300000, guid: 8192e4e8d8272a643951e5e83b8fbbf4, type: 2}
+  speechOrigin: {x: -0.006616365, y: 0.057509404, z: -0.079049245}
+  speechRight: {x: -0.9969131, y: 0.018764118, z: 0.00748704}
+  speechUp: {x: 0.018391717, y: 0.995843, z: -0.04692455}
+  speechForward: {x: -0.008360368, y: -0.04677685, z: -0.99598384}
   wounded: 1
   walkSpeed: 1.55
 --- !u!143 &768921215
@@ -46934,6 +46954,10 @@ MonoBehaviour:
   displayName: "\u6B50\u51B0\xB7\u62FF\u5A01"
   model: {fileID: 889606343}
   distantFace: {fileID: 4300000, guid: 62bec24f4e164b142a6c4e642be5469d, type: 2}
+  speechOrigin: {x: -0.0009807342, y: 0.04516379, z: -0.08438671}
+  speechRight: {x: -1.0307118, y: -0.015741881, z: -0.060332578}
+  speechUp: {x: -0.00576703, y: 1.0189312, z: -0.16733502}
+  speechForward: {x: 0.0620852, y: -0.1666928, z: -1.0171596}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1466887669
@@ -49751,6 +49775,10 @@ MonoBehaviour:
   displayName: "\u9732\u6BD4\xB7\u5DF4\u5E72"
   model: {fileID: 1633712703}
   distantFace: {fileID: 4300000, guid: e137032e617bab04ea943553c0fd6545, type: 2}
+  speechOrigin: {x: -0.0050086225, y: 0.052875668, z: -0.08442476}
+  speechRight: {x: -1.0455458, y: 0.043855857, z: 0.017544704}
+  speechUp: {x: 0.04443246, y: 1.0450635, z: 0.035566464}
+  speechForward: {x: -0.016028592, y: 0.036275048, z: -1.0458606}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1560649948
@@ -61015,6 +61043,10 @@ MonoBehaviour:
   displayName: "\u5DF4\u842C\xB7\u62FF\u5A01"
   model: {fileID: 902950220}
   distantFace: {fileID: 4300000, guid: af059f4bc7dafb1468b70c380293256f, type: 2}
+  speechOrigin: {x: -0.0027608718, y: 0.05430228, z: -0.08097285}
+  speechRight: {x: -1.0279301, y: -0.038601283, z: -0.06393568}
+  speechUp: {x: -0.03292793, y: 1.0261616, z: -0.09014501}
+  speechForward: {x: 0.06703407, y: -0.08786501, z: -1.0246972}
   wounded: 0
   walkSpeed: 1.75
 --- !u!143 &1938394552

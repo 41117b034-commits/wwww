@@ -24,7 +24,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
     bool worldAnchored, readyToAnchor;
     const float PanelDistance = 2.7f;
     const float FilmDistance = 6.5f;
-    bool filmViewActive;
+    bool filmViewActive, restoreFilmPointer;
     int previousMask, previousCanvasLayer, previousVideoLayer;
     CameraClearFlags previousClearFlags;
     Color previousBackground;
@@ -35,6 +35,9 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         if (filmViewActive) return;
         filmViewActive = true;
+        var pointer = ChapterVRMenuPointer.For(canvas);
+        restoreFilmPointer = pointer.enabled;
+        pointer.enabled = false;
         if (inVR) PlaceVRCanvas(false);
         previousMask = view.cullingMask;
         previousClearFlags = view.clearFlags;
@@ -61,6 +64,8 @@ public sealed class Chapter2Presentation : MonoBehaviour
     {
         if (!filmViewActive) return;
         filmViewActive = false;
+        if (canvas && canvas.TryGetComponent<ChapterVRMenuPointer>(out var pointer))
+            pointer.enabled = restoreFilmPointer;
         if (inVR) PlaceVRCanvas(false);
         if (view)
         {
@@ -200,11 +205,10 @@ public sealed class Chapter2Presentation : MonoBehaviour
     public void ShowCouncilVote()
     {
         showingCouncilVote = true;
-        Choices("你願意跟隨莫那·魯道嗎？", inVR ? "舉起右手　同意起義" : "舉手同意起義",
-            inVR ? "按左手 X　拒絕起義" : "按鍵盤 X　拒絕起義");
-        // In a headset the two labels are instructions. A desktop click represents raising a hand.
-        buttonA.enabled = !inVR;
-        buttonB.enabled = false;
+        Choices("你願意跟隨莫那·魯道嗎？", inVR ? "按左手 X　拒絕起義" : "按鍵盤 X　拒絕起義",
+            inVR ? "舉起右手　同意起義" : "舉手同意起義");
+        buttonA.enabled = false;
+        buttonB.enabled = !inVR;
     }
     public void HideChoices()
     {

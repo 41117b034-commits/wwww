@@ -17,6 +17,12 @@ public sealed class Chapter2Actor : MonoBehaviour
     public bool seated;
     public bool fallen;
     public bool speaking;
+
+    public void BeginSpeech(string text, float seconds, Chapter2AudioManager audio = null)
+    {
+        var face = Chapter1SpeechFaces.For(transform);
+        if (face) face.BeginChapterLine(text, seconds, audio);
+    }
     [Min(.1f)] public float seatedHipHeight = .54f;
     public Vector3 facing = Vector3.back;
     // Only the roaming guide follows terrain height; authored story actors keep zero.

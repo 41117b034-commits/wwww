@@ -101,6 +101,8 @@ public sealed class Chapter2AudioManager : MonoBehaviour
     Coroutine musicFade;
     float envelope, duck = 1;
     AudioClip requestedMusic;
+    public AudioSource CharacterOutput => character;
+    public string CharacterLine { get; private set; }
     public bool VoicePlaying => (chineseVoice && chineseVoice.Busy) || (narration && narration.isPlaying) || (character && character.isPlaying);
     void Awake() { EnsureSources(); chineseVoice=gameObject.AddComponent<GameChineseVoice>(); GameLanguageSettings.Changed+=StopVoice; }
     void EnsureSources()
@@ -174,6 +176,7 @@ public sealed class Chapter2AudioManager : MonoBehaviour
         StopVoice();
         if (!isActiveAndEnabled) return originalSeconds;
         EnsureSources();
+        if (role != Role.Narrator) CharacterLine = chinese;
         if(GameLanguageSettings.ChineseVoice)
         {
             chineseVoice.Configure(role==Role.Narrator?narration:character);
@@ -200,6 +203,7 @@ public sealed class Chapter2AudioManager : MonoBehaviour
         if(chineseVoice)chineseVoice.Stop();
         if (narration) narration.Stop(); if (character) character.Stop();
         activeLine = null;
+        CharacterLine = null;
         if (narrationGain) narrationGain.Gain = 1f;
         if (characterGain) characterGain.Gain = 1f;
     }

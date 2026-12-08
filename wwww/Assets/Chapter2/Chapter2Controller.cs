@@ -72,15 +72,10 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     bool choppingInVR;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
-    UnityEngine.UI.Button openingSkipButton;
+    GameObject openingSkipPrompt;
 
     void UpdateOpeningControls()
     {
-        if (openingSkipButton && openingSkipButton.enabled != player.IsVR)
-        {
-            openingSkipButton.enabled = player.IsVR;
-            openingSkipButton.targetGraphic.raycastTarget = player.IsVR;
-        }
         bool jump = player.RightPrimaryPressed;
 #if ENABLE_INPUT_SYSTEM
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
@@ -91,7 +86,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (jump) SkipIntro();
     }
 
-    void ShowOpeningControls()
+    RectTransform ShowOpeningControls()
     {
         var go = new GameObject("Opening VR shortcuts", typeof(RectTransform), typeof(UnityEngine.UI.Image));
         go.layer = ui.videoImage.gameObject.layer;
@@ -99,21 +94,18 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         r.SetParent(ui.videoImage.transform, false);
         r.anchorMin = new Vector2(.36f, .885f); r.anchorMax = new Vector2(.64f, .975f);
         r.offsetMin = r.offsetMax = Vector2.zero;
-        var bg = go.GetComponent<UnityEngine.UI.Image>(); bg.color = new Color(0, 0, 0, .85f); bg.raycastTarget = player.IsVR;
-        openingSkipButton = go.AddComponent<UnityEngine.UI.Button>();
-        openingSkipButton.enabled = player.IsVR;
-        openingSkipButton.targetGraphic = bg;
-        openingSkipButton.onClick.AddListener(SkipIntro);
-        ChapterVRMenuPointer.For(ui.canvas).RegisterContextButton(openingSkipButton);
+        openingSkipPrompt = go;
+        var bg = go.GetComponent<UnityEngine.UI.Image>(); bg.color = new Color(0, 0, 0, .72f); bg.raycastTarget = false;
         var label = new GameObject("Shortcut label", typeof(RectTransform), typeof(UnityEngine.UI.Text));
         label.layer = go.layer;
         var lr = (RectTransform)label.transform; lr.SetParent(r, false);
         lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = lr.offsetMax = Vector2.zero;
         var text = label.GetComponent<UnityEngine.UI.Text>();
         text.font = ui.hint.font; text.fontSize = 36;
-        text.resizeTextForBestFit = true; text.resizeTextMinSize = 12; text.resizeTextMaxSize = 42;
+        text.resizeTextForBestFit = true; text.resizeTextMinSize = 12; text.resizeTextMaxSize = 180;
         text.alignment = TextAnchor.MiddleCenter; text.color = Color.white; text.raycastTarget = false;
         text.text = OpeningSkipHint;
+        return r;
     }
 
     float chopStarted, nextCut;
@@ -179,8 +171,12 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (CurrentStage == Stage.Chopping && canChop) UpdateChopping();
         if (CurrentStage == Stage.Complete && player.ActionPressed) ReturnToMenu();
     }
-    public void SelectA() { if (CurrentStage != Stage.Vote || !player.IsVR) Choose(0); }
-    public void SelectB() { if (CurrentStage != Stage.Vote) Choose(1); }
+    public void SelectA() { if (CurrentStage != Stage.Vote) Choose(0); }
+    public void SelectB()
+    {
+        if (CurrentStage != Stage.Vote) Choose(1);
+        else if (!player.IsVR) Choose(0);
+    }
     public bool TryGetChopContact(out RaycastHit contact) => TryGetChopContact(player.view.transform.position, out contact);
 
     bool TryGetChopContact(Vector3 origin, out RaycastHit contact)
@@ -377,9 +373,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             video.targetTexture = videoTexture;
             var viewport = ui.videoImage.GetComponent<Chapter2FilmViewport>();
             if (!viewport) viewport = ui.videoImage.gameObject.AddComponent<Chapter2FilmViewport>();
-            viewport.Bind(player.view, video, openingFraming);
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
-            ShowOpeningControls();
+            viewport.Bind(player.view, video, openingFraming, ShowOpeningControls());
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd;
             video.Prepare(); float began = Time.realtimeSinceStartup;
             while (!video.isPrepared && !videoError && Time.realtimeSinceStartup - began < videoPrepareTimeout && !skip) yield return null;
@@ -421,13 +416,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
 
     void ReleaseOpeningFilm()
     {
-        if (openingSkipButton)
-        {
-            if (ui && ui.canvas && ui.canvas.TryGetComponent<ChapterVRMenuPointer>(out var pointer))
-                pointer.UnregisterContextButton(openingSkipButton);
-            Destroy(openingSkipButton.gameObject);
-            openingSkipButton = null;
-        }
+        if (openingSkipPrompt) Destroy(openingSkipPrompt);
+        openingSkipPrompt = null;
         if (filmAudio) { filmAudio.Stop(); Destroy(filmAudio.gameObject); filmAudio = null; }
         if (video)
         {
@@ -609,7 +599,12 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         else if (actor && actor == watan) role = Chapter2AudioManager.Role.Watan;
         else if (speaker == "玩家") role = Chapter2AudioManager.Role.Player;
         else if (speaker == "巴萬與眾戰士") role = Chapter2AudioManager.Role.Warriors;
-        return chapterAudio ? chapterAudio.BeginLine(role, words, fallback) : fallback;
+        float seconds = chapterAudio ? chapterAudio.BeginLine(role, words, fallback) : fallback;
+        if (actor) actor.BeginSpeech(words, seconds, chapterAudio);
+        else if (role == Chapter2AudioManager.Role.Warriors)
+            foreach (var warrior in councilCast)
+                if (warrior && warrior.speaking) warrior.BeginSpeech(words, seconds, chapterAudio);
+        return seconds;
     }
     IEnumerator WaitChapterVoice(float seconds)
     {
