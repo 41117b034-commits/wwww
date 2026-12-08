@@ -86,7 +86,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         if(relocate)player.Warp(WorldPoint(spawn),WorldPoint(new Vector3(0,1.55f,8)));player.view.fieldOfView=60;
         weapons.ResetEquipment();ui.chat.SetActive(false);ui.ending.SetActive(false);ui.Say("",null);ui.fade.color=Color.clear;
         hud.SetActive(true);downPanel.SetActive(false);hurtOverlay.color=Color.clear;
-        retry.onClick.RemoveAllListeners();
+        retry.onClick.RemoveListener(RetryEncounter);
+        retry.onClick.AddListener(RetryEncounter);
     }
     public void Suspend()
     {
@@ -133,13 +134,14 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     {
         if(CurrentStage==Stage.Inactive)return;
         ui.ConfigureVR(player.IsVR);
+        if(CurrentStage==Stage.Intro)UpdateCompanionCover();
         if(CurrentStage==Stage.Fallen)
         {
             if(Time.unscaledTime-deathShownAt>=1.5f)
             {
-                ui.menu.interactable=true;
-                if(player.RightAPressed||Keyboard.current?.enterKey.wasPressedThisFrame==true)
-                    Chapter3Flow.ReturnToChapterSelection();
+                retry.interactable=true;
+                if(player.ConsumeRetryPress()||Keyboard.current?.enterKey.wasPressedThisFrame==true)
+                    RetryEncounter();
             }
             return;
         }
@@ -190,23 +192,24 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         if(Health>0)return;
         CurrentStage=Stage.Fallen;
         StopAllCoroutines();
-        if(flow && flow.Approach)flow.Approach.Suspend();
         ClearCompanionCover();HideCoverGuide();
         warningUntil=0;player.canMove=player.canLook=false;
         weapons.Suspend();player.view.fieldOfView=60;
-        ui.Say("",null);hud.SetActive(false);downPanel.SetActive(false);hurtOverlay.color=Color.clear;
-        ui.objective.text="第三章結束";ui.hint.text="";
-        ui.GetEndingLabels(out var title,out var body);
-        title.text="你在戰鬥中陣亡了";
-        body.text="前往學校的途中，你在山路上中彈倒下。\n你的故事到此結束。";
-        ui.replay.gameObject.SetActive(false);
-        ui.menu.GetComponentInChildren<Text>().text=player.IsVR?"右手 A　返回章節選單":"返回章節選單";
-        ui.menu.gameObject.SetActive(true);ui.menu.interactable=false;
-        var exitRect=(RectTransform)ui.menu.transform;
-        exitRect.anchorMin=new Vector2(.24f,.09f);exitRect.anchorMax=new Vector2(.76f,.25f);
+        ui.Say("",null);hud.SetActive(false);hurtOverlay.color=Color.clear;
+        ui.objective.text="山路交戰檢查點";ui.hint.text="";
+        retry.GetComponentInChildren<Text>().text=player.IsVR?"右手 A　重試這場槍戰":"重試這場槍戰（R）";
+        retry.interactable=false;
         deathShownAt=Time.unscaledTime;
-        ui.ending.SetActive(true);ui.ending.transform.SetAsLastSibling();
+        downPanel.SetActive(true);downPanel.transform.SetAsLastSibling();
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+    }
+    void RetryEncounter()
+    {
+        if(CurrentStage!=Stage.Fallen||Time.unscaledTime-deathShownAt<1.5f)return;
+        ResetCheckpoint(false);
+        player.Warp(OpeningPosition,WorldPoint(new Vector3(0,1.3f,10)));
+        bawan.transform.position=CompanionCoverPoint(0);pihu.transform.position=CompanionCoverPoint(1);
+        OpeningPrepared=true;StartFighting();
     }
     public void EnemyDefeated(){if(!SchoolEncounter)DefeatedCount++;}
     public bool CanAttack(Chapter3Enemy enemy)
@@ -323,6 +326,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     }
     public Vector3 Constrain(Vector3 current,Vector3 desired)
     {
+        if(CurrentStage==Stage.Intro)
+            desired.z=Mathf.Min(desired.z,transform.position.z+OpeningFrontZ);
         if(flow&&flow.Approach&&flow.Approach.Active)return flow.Approach.Constrain(current,desired);
         if(flow&&flow.StationLink&&desired.z<WorldPoint(new Vector3(0,0,-9)).z)
         {

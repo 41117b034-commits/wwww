@@ -40,6 +40,7 @@ MonoBehaviour:
   - source: {fileID: -3596327221792061937, guid: d244d618d418038419da25dfbf8b7210, type: 3}
     distant: {fileID: 4300000, guid: ad338314ffeb08b45a74401ba440a7ef, type: 2}
     posedDistant: {fileID: 4300000, guid: cacb98c5bbe831149bc30544a390df43, type: 2}
+    posedFar: {fileID: 4300000, guid: 9e04ad0ccb6bc0f4c8ebada97fd2103a, type: 2}
     sourceVertices: 767047
     sourceBones: 39
   - source: {fileID: 6728425135894765629, guid: 4e3eb271119974a48936b1c632085f95, type: 3}

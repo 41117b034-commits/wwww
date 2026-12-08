@@ -5,20 +5,67 @@ using UnityEngine;
 // blocks movement and bullets; transparent leaf cards never become cover.
 public static class Chapter3NaturalCover
 {
-    static Mesh visibleMesh,barkMesh;
+    static Mesh visibleMesh,barkMesh,broadMesh,broadBark;
     static Material[] materials;
-    public static Transform Tree(Transform parent,Vector3 position,int index)
+    static Vector3[] coverRoots,broadRoots;
+    static Chapter3TreeRoots roots;
+    static readonly float[] scales={1.03f,.94f,1.09f,.86f,.80f,.98f};
+    public static Transform Tree(Transform parent,Vector3 position,int index,bool broad=false)
     {
         if(!PrepareMesh())return null;
         var root=new GameObject("山路林木掩體 "+index,typeof(MeshFilter),typeof(MeshRenderer),typeof(MeshCollider)).transform;
         root.SetParent(parent,false);root.SetPositionAndRotation(position-Vector3.up*.025f,Quaternion.Euler(0,31+index*137.5f,0));
         // Vary the size of each instance around the calibrated tree.
-        float[] scales={1.03f,.94f,1.09f,.86f,.80f,.98f};
         root.localScale=Vector3.one*scales[index%scales.Length];
-        root.GetComponent<MeshFilter>().sharedMesh=visibleMesh;
+        if(broad && !broadMesh)
+        {
+            broadMesh=WidenTrunk(visibleMesh);
+            broadBark=WidenTrunk(barkMesh);
+            broadRoots=System.Array.ConvertAll(coverRoots,BroadPoint);
+        }
+        root.GetComponent<MeshFilter>().sharedMesh=broad?broadMesh:visibleMesh;
         root.GetComponent<MeshRenderer>().sharedMaterials=materials;
-        var collider=root.GetComponent<MeshCollider>();collider.sharedMesh=barkMesh;collider.convex=false;
+        var collider=root.GetComponent<MeshCollider>();collider.sharedMesh=broad?broadBark:barkMesh;collider.convex=false;
         return root;
+    }
+    static Vector3 BroadPoint(Vector3 p)
+    {
+        float width=Mathf.SmoothStep(1.65f,1f,Mathf.InverseLerp(2.2f,5f,p.y));
+        return new Vector3(p.x*width,p.y,p.z*width);
+    }
+    static Mesh WidenTrunk(Mesh source)
+    {
+        var mesh=Object.Instantiate(source);
+        mesh.name=source.name+" broad trunk";
+        mesh.vertices=System.Array.ConvertAll(source.vertices,BroadPoint);
+        mesh.RecalculateNormals();mesh.RecalculateBounds();
+        return mesh;
+    }
+    // The serialized forest and the readable cover import share the same walnut FBX.
+    // Store the bottom ring of the bark in each mesh's own coordinates, independently of the canopy.
+    public static void Seat(Transform tree, MeshFilter trunk, System.Func<Vector3,float> ground)
+    {
+        if(!trunk || !PrepareMesh())return;
+        if(!roots)roots=Resources.Load<Chapter3TreeRoots>("Chapter3/CombatCover/TreeRoots");
+        var samples=trunk.sharedMesh==visibleMesh ? coverRoots : trunk.sharedMesh==broadMesh ? broadRoots :
+            roots ? roots.ForMesh(trunk.sharedMesh) : null;
+        if(samples==null || samples.Length==0)return;
+        float shift=float.PositiveInfinity;
+        Vector3 centre=Vector3.zero;
+        foreach(var local in samples)
+        {
+            Vector3 p=trunk.transform.TransformPoint(local);
+            centre+=p;
+            float y=ground(p);
+            if(!float.IsNaN(y))shift=Mathf.Min(shift,y-p.y);
+        }
+        if(float.IsPositiveInfinity(shift))return;
+        tree.position+=Vector3.up*(shift-.025f);
+        if(tree.TryGetComponent<CapsuleCollider>(out var capsule))
+        {
+            Vector3 foot=tree.InverseTransformPoint(centre/samples.Length+Vector3.up*(shift-.025f));
+            capsule.center=foot+Vector3.up*(capsule.height*.5f);
+        }
     }
     static bool PrepareMesh()
     {
@@ -42,6 +89,9 @@ public static class Chapter3NaturalCover
         float lowest=float.PositiveInfinity,highest=float.NegativeInfinity;
         for(int i=0;i<vertices.Length;i++){vertices[i]=matrix.MultiplyPoint3x4(vertices[i]);highest=Mathf.Max(highest,vertices[i].y);}
         foreach(int i in triangles)lowest=Mathf.Min(lowest,vertices[i].y);
+        var baseIndices=new HashSet<int>();
+        foreach(int i in triangles)if(vertices[i].y<=lowest+(highest-lowest)*.004f)baseIndices.Add(i);
+        var indices=new List<int>(baseIndices);
         float scale=14f/Mathf.Max(.01f,highest-lowest);
         for(int i=0;i<vertices.Length;i++)vertices[i]=new Vector3(vertices[i].x*scale,(vertices[i].y-lowest)*scale,vertices[i].z*scale);
 
@@ -72,6 +122,7 @@ public static class Chapter3NaturalCover
             vertices[i]=point;
         }
         visibleMesh=Object.Instantiate(source);visibleMesh.name="Chapter3 walnut cover visible";
+        coverRoots=indices.ConvertAll(i=>vertices[i]).ToArray();
         visibleMesh.vertices=vertices;visibleMesh.RecalculateNormals();visibleMesh.RecalculateBounds();
         // Keep unused leaf vertices out of the collider as well as its index
         // list. Otherwise its broadphase bounds still span the whole crown.

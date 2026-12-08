@@ -33,7 +33,8 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool RetryPressed { get; private set; }
     public bool ContactPressed { get; private set; }
     public bool FirePressed { get; private set; }
-    internal bool AcceptsWeaponMotion => focused && canMove && !ChapterVRMenuPointer.OwnsRightTrigger;
+    bool InputFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : focused;
+    internal bool AcceptsWeaponMotion => InputFocused && canMove && !ChapterVRMenuPointer.OwnsRightTrigger;
     public bool ReloadPressed { get; private set; }
     public bool AimHeld { get; private set; }
     public bool IsGrounded => motor && motor.enabled && motor.isGrounded;
@@ -53,8 +54,9 @@ public sealed class Chapter4Player : MonoBehaviour
     public float CurrentSpeed => speed * (Evacuation ? 1.15f : 1) * (IsBracing ? .55f : 1);
 
     CharacterController motor;
+    ChapterPlayerCrouch crouch;
     Vector3 desktopEyePosition;
-    float pitch, verticalSpeed, nextSnapTime, collapseWeight, braceWeight;
+    float pitch, verticalSpeed, nextSnapTime, collapseWeight;
     bool focused = true, previousMenu, previousTrigger;
     int ignoreLookThroughFrame;
     UnityEngine.XR.InputDevice head;
@@ -65,6 +67,7 @@ public sealed class Chapter4Player : MonoBehaviour
     void Awake()
     {
         motor = GetComponent<CharacterController>();
+        crouch = new ChapterPlayerCrouch(motor);
         if (!view) view = GetComponentInChildren<Camera>();
         if (view)
         {
@@ -99,7 +102,6 @@ public sealed class Chapter4Player : MonoBehaviour
             if (!IsVR && view)
                 view.transform.SetLocalPositionAndRotation(desktopEyePosition, Quaternion.Euler(pitch, 0, 0));
         }
-        ApplyHeadPose();
     }
 
     void ResetOrigin(XRInputSubsystem subsystem) => calibratedOrigin = TrackingOriginModeFlags.Unknown;
@@ -124,7 +126,7 @@ public sealed class Chapter4Player : MonoBehaviour
                 trackingHeightOffset = Mathf.Max(0, trackingHeightOffset);
             calibratedOrigin = origin;
         }
-        view.transform.localPosition = position + Vector3.up * trackingHeightOffset;
+        view.transform.localPosition = position + Vector3.up * (trackingHeightOffset - crouch.Drop);
     }
 
     public bool TryGetHandPose(XRNode node, out Pose pose)
@@ -137,16 +139,13 @@ public sealed class Chapter4Player : MonoBehaviour
             (device.TryGetFeatureValue(XRUsages.trackingState, out var state) && (state & required) != required) ||
             !device.TryGetFeatureValue(XRUsages.devicePosition, out var p) ||
             !device.TryGetFeatureValue(XRUsages.deviceRotation, out var r)) return false;
-        pose = new Pose(transform.TransformPoint(p + Vector3.up * trackingHeightOffset), transform.rotation * r);
+        pose = new Pose(transform.TransformPoint(p + Vector3.up * (trackingHeightOffset - crouch.Drop)), transform.rotation * r);
         return true;
     }
 
     void Update()
     {
         RefreshHead();
-        if (!IsVR && view)
-            view.transform.localPosition = desktopEyePosition - Vector3.up * (desktopEyePosition.y * .62f * collapseWeight + .36f * braceWeight);
-
         var left = XRInputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         var right = XRInputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var keyboard = Keyboard.current;
@@ -154,22 +153,27 @@ public sealed class Chapter4Player : MonoBehaviour
         right.TryGetFeatureValue(XRUsages.menuButton, out bool rightMenu);
         right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger);
         bool menu = leftMenu || rightMenu;
-        MenuPressed = focused && (Keyboard.current?.escapeKey.wasPressedThisFrame == true || (menu && !previousMenu));
-        SubmitPressed = focused && trigger && !previousTrigger && !ChapterVRMenuPointer.OwnsRightTrigger;
-        Buttons.Read(IsVR && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused, left, right);
+        MenuPressed = (focused && keyboard?.escapeKey.wasPressedThisFrame == true) || (InputFocused && menu && !previousMenu);
+        SubmitPressed = InputFocused && trigger && !previousTrigger && !ChapterVRMenuPointer.OwnsRightTrigger;
+        Buttons.Read(IsVR && InputFocused, left, right);
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;
         MoveStonePressed = canMove && (IsVR ? Buttons.XPressed : focused && keyboard?.xKey.wasPressedThisFrame == true);
-        FirePressed = focused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
-        ReloadPressed = canMove && (IsVR ? Buttons.BPressed : focused && keyboard != null &&
+        FirePressed = InputFocused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
+        ReloadPressed = canMove && !MenuPressed && (IsVR ? Buttons.XPressed : focused && keyboard != null &&
             (keyboard.bKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame));
-        AimHeld = focused && canMove && !IsVR && Mouse.current?.rightButton.isPressed == true;
+        AimHeld = InputFocused && canMove && !MenuPressed && (IsVR ? Buttons.AHeld : Mouse.current?.rightButton.isPressed == true);
+        crouch.Tick(InputFocused && canMove && !MenuPressed,
+            IsVR && Buttons.BPressed, !IsVR && keyboard?.ctrlKey.isPressed == true);
+        IsBracing = crouch.Lowered;
+        if (IsVR) ApplyHeadPose();
+        else if (view) view.transform.localPosition = desktopEyePosition - Vector3.up * (desktopEyePosition.y * .62f * collapseWeight + crouch.Drop);
         RetryPressed = focused && Keyboard.current?.rKey.wasPressedThisFrame == true;
         ContactPressed = canMove && (IsVR ? Buttons.YPressed : focused &&
             (Gamepad.current?.buttonNorth.wasPressedThisFrame == true || keyboard?.yKey.wasPressedThisFrame == true));
         previousMenu = menu;
         previousTrigger = trigger;
-        if (!focused || !view) return;
+        if (!InputFocused || !view) return;
 
         // Escape releases the pointer before the controller opens its menu.
         if (MenuPressed) ReleasePointer();
@@ -205,9 +209,6 @@ public sealed class Chapter4Player : MonoBehaviour
         }
         if (!canMove) return;
         Vector2 input = Vector2.zero;
-        right.TryGetFeatureValue(XRUsages.gripButton, out bool grip);
-        IsBracing = keyboard?.leftCtrlKey.isPressed == true || keyboard?.rightCtrlKey.isPressed == true || IsVR && grip;
-        braceWeight = Mathf.MoveTowards(braceWeight, IsBracing ? 1 : 0, Time.deltaTime * 5);
         if (keyboard != null)
             input = new Vector2((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
                 (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0));

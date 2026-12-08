@@ -26,6 +26,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
     Chapter4RearGuard owner;
     Transform knife;
     Chapter3RifleSleeve rightSleeve, leftSleeve;
+    Chapter3AimView aimView;
     Chapter3Player.ControllerSwing knifeMotion;
     UnityEngine.XR.InputDevice sampledHand;
     float swingClock;
@@ -81,7 +82,11 @@ public sealed class Chapter4Rifle : MonoBehaviour
             if (!Reloading) { Reserve--; Loaded = true; Reloads++; Notice("已裝入一發"); }
         }
         Aiming = p.AimHeld && !Reloading;
-        if (p.ReloadPressed) Reload();
+        if (p.ReloadPressed)
+        {
+            if (p.IsVR && owner.NearSupply) Refill();
+            Reload();
+        }
         if (p.FirePressed) Fire();
     }
     bool TrackGrip()
@@ -146,6 +151,21 @@ public sealed class Chapter4Rifle : MonoBehaviour
         bool leftTracked = p.TryGetHandPose(XRNode.LeftHand, out var leftPose);
         Transform stone = owner.Chapter.evacuation.CaveExit?.HeldStone;
         owner.Chapter.presentation.SetAim(owner, AimRay, !UsesKnife && rightTracked && CanUse);
+        if (p.IsVR && !UsesKnife && rightTracked && visible && CanUse && !stone)
+        {
+            aim = Mathf.MoveTowards(aim, Aiming ? 1 : 0, Time.deltaTime / (Aiming ? .50f : .375f));
+            var ui = owner.Chapter.presentation;
+            var marker = ui.AimMarker;
+            if (aim > 0)
+            {
+                if (!aimView && !p.view.TryGetComponent(out aimView)) aimView = p.view.gameObject.AddComponent<Chapter3AimView>();
+                Vector3 focus = marker && marker.gameObject.activeSelf ? marker.position :
+                    p.view.transform.position + p.view.transform.forward * Chapter4RearGuard.AimRange;
+                aimView.Show(p.view, true, transform, ui.canvas, marker, focus, Mathf.SmoothStep(0, 1, aim));
+            }
+            else if (aimView) aimView.Release();
+        }
+        else if (aimView) { aimView.Release(); if (p.IsVR) aim = 0; }
         rifle.gameObject.SetActive(!UsesKnife && visible && rightTracked && !stone);
         if (knife) knife.gameObject.SetActive(visible && rightTracked && !stone);
         rightHand.gameObject.SetActive(visible && rightTracked);
@@ -176,8 +196,11 @@ public sealed class Chapter4Rifle : MonoBehaviour
             return;
         }
         float dt = owner.Frozen ? 0 : Time.deltaTime;
-        aim = Mathf.MoveTowards(aim, Aiming ? 1 : 0, dt * 6);
-        if (!p.IsVR) p.view.fieldOfView = Mathf.Lerp(60, 46, aim);
+        if (!p.IsVR)
+        {
+            aim = Mathf.MoveTowards(aim, Aiming ? 1 : 0, dt * 6);
+            p.view.fieldOfView = Mathf.Lerp(60, 46, aim);
+        }
         float progress = Reloading ? 1 - reloadClock / ReloadSeconds : 0;
         float tilt = Mathf.Sin(progress * Mathf.PI), kick = recoil / .24f;
         rifle.localRotation = Quaternion.Euler(-kick * 3, -tilt * 13, tilt * 18);
@@ -224,6 +247,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
         rightHand.position += knife.TransformPoint(ChapterHuntingKnife.Grip) - rightHand.TransformPoint(ChapterHuntingKnife.PalmGrip);
     }
 
+    void OnDisable() { if (aimView) aimView.Release(); }
     [Serializable] public sealed class Snapshot { public bool loaded; public int reserve, shots, reloads, slashes; public float reload, busy; }
     public Snapshot Capture() => new Snapshot { loaded = Loaded, reserve = Reserve, shots = Shots, reloads = Reloads, slashes = Slashes, reload = reloadClock, busy = busy };
     public void Restore(Snapshot s)

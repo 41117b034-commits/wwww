@@ -16,6 +16,9 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
     MeshFilter valley;
     Mesh originalValley,cutValley;
     MeshCollider trailSurface,ridgeSurface;
+    MeshCollider valleySurface;
+    readonly List<Collider> plantingSurfaces=new List<Collider>();
+    readonly List<(Transform root,MeshFilter trunk)> forest=new List<(Transform,MeshFilter)>();
     Material earth,road;
     static readonly Vector3[] roadFootprint={Vector3.zero,Vector3.left*.32f,Vector3.right*.32f,Vector3.forward*.32f,Vector3.back*.32f};
     Chapter3Flow flow;
@@ -35,8 +38,49 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
         if(!road)road=earth;
         TrimValley();
         BuildFloor();BuildTrail();BuildRidge();OpenEntrance();
+        plantingSurfaces.AddRange(Root.GetComponentsInChildren<MeshCollider>());
+        if(valley)
+        {
+            if(!valley.TryGetComponent(out valleySurface))valleySurface=valley.gameObject.AddComponent<MeshCollider>();
+            valleySurface.sharedMesh=cutValley?cutValley:valley.sharedMesh;
+            plantingSurfaces.Add(valleySurface);
+        }
+        foreach(var region in new[]{flow.stationRegion,flow.combatRegion,flow.schoolRegion})
+            foreach(var c in region.GetComponentsInChildren<Collider>(true))
+                if(c.name=="Station mountain ground"||c.name=="School mountain terrain"||c.name=="山路地面"||c.name=="庭院可行走地面")
+                    plantingSurfaces.Add(c);
         Physics.SyncTransforms();PlantForest();ClearEntrancePlants();
+        CollectForest(flow.stationRegion.transform,"駐在所林木 ");
+        CollectForest(flow.combatRegion.transform,"交戰道路林木 ");
+        CollectForest(flow.schoolRegion.transform,"林木 ","場邊遮蔭樹 ");
+        CollectForest(Root,"林路樹木 ");
         SetVisible(false);
+    }
+    void CollectForest(Transform region,string prefix,string alternate=null)
+    {
+        foreach(var tree in region.GetComponentsInChildren<Transform>(true))
+        {
+            if(!tree.name.StartsWith(prefix,System.StringComparison.Ordinal)&&
+                (alternate==null||!tree.name.StartsWith(alternate,System.StringComparison.Ordinal)))continue;
+            var trunk=tree.GetComponentInChildren<MeshFilter>(true);
+            if(trunk)forest.Add((tree,trunk));
+        }
+    }
+    public void SeatForest()
+    {
+        Physics.SyncTransforms();
+        foreach(var entry in forest)
+            if(entry.root.gameObject.activeInHierarchy)Chapter3NaturalCover.Seat(entry.root,entry.trunk,SurfaceHeight);
+        Physics.SyncTransforms();
+    }
+    public float SurfaceHeight(Vector3 p)
+    {
+        var ray=new Ray(new Vector3(p.x,110,p.z),Vector3.down);
+        float y=float.NegativeInfinity;
+        foreach(var c in plantingSurfaces)
+            if(c && c.enabled && c.gameObject.activeInHierarchy && c.Raycast(ray,out var hit,180))
+                y=Mathf.Max(y,hit.point.y);
+        return float.IsNegativeInfinity(y)?float.NaN:y;
     }
     void TrimValley()
     {
@@ -120,7 +164,6 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
             for(int j=0;j<2;j++)foreach(int sign in new[]{-1,1})
             {
                 Vector3 p=Vector3.Lerp(Waypoints[i],Waypoints[i+1],.18f+j*.50f)+side*(sign*(7.5f+(i%2)*.8f));
-                p.y=PlantGround(p);
                 if(trees.Count>0)Plant(trees[number%trees.Count],p,"林路樹木 "+number,true);
                 if(shrubs.Count>0)Plant(shrubs[number%shrubs.Count],p-side*(sign*1.25f),"林路蕨草 "+number,false);
                 number++;
@@ -231,6 +274,7 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
     {
         if(Root)Root.gameObject.SetActive(visible);
         if(valley&&originalValley)valley.sharedMesh=visible?cutValley:originalValley;
+        if(valleySurface&&valleySurface.sharedMesh!=valley.sharedMesh)valleySurface.sharedMesh=valley.sharedMesh;
         foreach(var plant in clearedPlants)if(plant)plant.SetActive(!visible);
         foreach(var pair in entranceColliders)if(pair.Key)pair.Key.enabled=visible?false:pair.Value;
         foreach(var entry in entranceMeshes)if(entry.filter)entry.filter.sharedMesh=visible?entry.open:entry.original;
@@ -243,11 +287,8 @@ public sealed class Chapter3ApproachEnvironment : MonoBehaviour
     }
     float PlantGround(Vector3 position)
     {
-        float height=-.08f;
-        foreach(var c in Root.GetComponentsInChildren<MeshCollider>())
-            if(c.Raycast(new Ray(new Vector3(position.x,24,position.z),Vector3.down),out var hit,30))
-                height=Mathf.Max(height,hit.point.y);
-        return height;
+        float height=SurfaceHeight(position);
+        return float.IsNaN(height)?-.08f:height;
     }
     public Vector3 Constrain(Vector3 current,Vector3 desired)
     {

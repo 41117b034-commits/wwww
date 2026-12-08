@@ -24,6 +24,7 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
     readonly List<Vector3> trail=new List<Vector3>();
     readonly Dictionary<Renderer,bool> hidden=new Dictionary<Renderer,bool>();
     readonly Dictionary<Collider,bool> hiddenBodies=new Dictionary<Collider,bool>();
+    readonly List<GameObject> distantActors=new List<GameObject>();
     AudioSource schoolForest;
     Chapter3SchoolAmbient schoolCrowd;
     float forestVolume, began, lineUntil;
@@ -52,18 +53,25 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
         CurrentWaypoint=0;rearIndex=0;trail.Clear();rallyLeader.Reset();rallyRear.Reset();
         environment.SetVisible(true);
         flow.schoolRegion.SetActive(true);
+        environment.SeatForest();
         flow.school.PrepareApproach();
         schoolCrowd=flow.school.Battle.CampusAmbient;
         if(schoolCrowd)schoolCrowd.SetDistantPreview(true);
+        // The school is visible as scenery from the mountain. Its standing cast and
+        // their rig updates are only needed when the player approaches the wooded bend.
+        foreach(var actor in flow.schoolRegion.GetComponentsInChildren<Chapter2Actor>())
+            if(actor.gameObject.activeInHierarchy)distantActors.Add(actor.gameObject);
         foreach(var actor in new[]{flow.school.bawan,flow.school.pihu})
         {
             foreach(var r in actor.GetComponentsInChildren<Renderer>(true)){hidden[r]=r.enabled;r.enabled=false;}
             foreach(var c in actor.GetComponentsInChildren<Collider>(true)){hiddenBodies[c]=c.enabled;c.enabled=false;}
         }
+        foreach(var actor in distantActors)if(actor)actor.SetActive(false);
         schoolForest=flow.schoolRegion.GetComponent<AudioSource>();
         if(schoolForest){forestVolume=schoolForest.volume;schoolForest.volume=0;}
         prepared=true;
     }
+    public void SeatVisibleForest() => environment.SeatForest();
     public void BeginWalk()
     {
         if(!prepared||Active)return;
@@ -114,8 +122,8 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
         var player=flow.player;
         // The sports field is behind the wooded bend. Wake its people before
         // the entrance becomes visible, after the station and hill encounter.
-        if(schoolCrowd && !schoolCrowd.gameObject.activeSelf && player.InteractionPosition.z>=-59f)
-            schoolCrowd.SetDistantPreview(false);
+        if(player.InteractionPosition.z>=-59f && distantActors.Count>0)WakeSchoolActors();
+        if(schoolCrowd && !schoolCrowd.gameObject.activeSelf && player.InteractionPosition.z>=-59f)schoolCrowd.SetDistantPreview(false);
         flow.school.ApplyApproachLighting(player.transform.position.z);
         if(lineUntil>0&&Time.time>=lineUntil&&!flow.ui.VoiceBusy)
         {
@@ -302,12 +310,18 @@ public sealed class Chapter3SchoolApproach : MonoBehaviour
     }
     void RestoreSchool()
     {
+        WakeSchoolActors();
         if(schoolCrowd)schoolCrowd.SetDistantPreview(false);
         foreach(var pair in hidden)if(pair.Key)pair.Key.enabled=pair.Value;
         foreach(var pair in hiddenBodies)if(pair.Key)pair.Key.enabled=pair.Value;
         hidden.Clear();hiddenBodies.Clear();
         if(prepared&&schoolForest)schoolForest.volume=forestVolume;
         prepared=false;
+    }
+    void WakeSchoolActors()
+    {
+        foreach(var actor in distantActors)if(actor)actor.SetActive(true);
+        distantActors.Clear();
     }
     public void Suspend()
     {

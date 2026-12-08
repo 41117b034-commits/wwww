@@ -38,10 +38,10 @@ public sealed partial class Chapter3Combat
     void UpdateCompanionCover()
     {
         if(SchoolEncounter)return;
-        var actors=new[]{bawan,pihu};CompanionsInCover=true;
-        for(int i=0;i<actors.Length;i++)
+        CompanionsInCover=true;
+        for(int i=0;i<2;i++)
         {
-            var actor=actors[i];if(!actor)continue;
+            var actor=i==0?bawan:pihu;if(!actor)continue;
             if(!coverPoses[i])coverPoses[i]=actor.GetComponent<Chapter3SchoolCompanionPose>()??actor.gameObject.AddComponent<Chapter3SchoolCompanionPose>();
             coverPoses[i].SetListener(player.view.transform);
             var destination=CompanionCoverPoint(i);

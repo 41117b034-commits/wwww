@@ -36,9 +36,11 @@ public sealed class Chapter3Player : MonoBehaviour
     readonly ChapterVRButtons buttons = new ChapterVRButtons();
     int menuFrame = -1;
     bool holdingAction;
+    bool usedAimPress;
     public bool RightAPressed => buttons.APressed && menuFrame != Time.frameCount;
     public bool RightAHeld => buttons.AHeld;
     public bool RightBPressed => buttons.BPressed && menuFrame != Time.frameCount;
+    public bool LeftXPressed => buttons.XPressed && menuFrame != Time.frameCount;
     public bool LeftXHeld => buttons.XHeld;
     public bool RifleAimHeld { get; private set; }
     public bool ChoiceHeld => buttons.XHeld || buttons.AHeld;
@@ -53,7 +55,7 @@ public sealed class Chapter3Player : MonoBehaviour
         if (buttons.XPressed || keys?.digit1Key.wasPressedThisFrame == true) choice = 1;
         else if (buttons.APressed || keys?.digit2Key.wasPressedThisFrame == true) choice = 2;
         else if (count == 3 && (buttons.BPressed || keys?.digit3Key.wasPressedThisFrame == true)) choice = 3;
-        if (choice != 0) menuFrame = Time.frameCount;
+        if (choice != 0) { menuFrame = Time.frameCount; usedAimPress=buttons.AHeld; }
         return choice;
     }
 
@@ -61,6 +63,8 @@ public sealed class Chapter3Player : MonoBehaviour
     {
         if (menuFrame == Time.frameCount || !(RightAPressed || Keyboard.current?.rKey.wasPressedThisFrame == true)) return false;
         menuFrame = Time.frameCount;
+        usedAimPress=buttons.AHeld;
+        RifleAimHeld=false;
         return true;
     }
 
@@ -71,6 +75,7 @@ public sealed class Chapter3Player : MonoBehaviour
         return available && (holdingAction || Keyboard.current?.eKey.isPressed == true);
     }
     CharacterController motor;
+    ChapterPlayerCrouch crouch;
     UnityEngine.XR.InputDevice head;
     Vector3 desktopEye;
     float pitch, gravity, nextSnap;
@@ -82,6 +87,7 @@ public sealed class Chapter3Player : MonoBehaviour
     void Awake()
     {
         motor = GetComponent<CharacterController>();
+        crouch = new ChapterPlayerCrouch(motor);
         speed = WalkSpeed;
         if (!view) view = GetComponentInChildren<Camera>();
         if (view) desktopEye = view.transform.localPosition;
@@ -95,6 +101,7 @@ public sealed class Chapter3Player : MonoBehaviour
         XRDevice.DisableAutoXRCameraTracking(view, true);
         Application.onBeforeRender += ApplyHeadPose;
         RefreshHead();
+        ApplyHeadPose();
     }
     void OnDisable()
     {
@@ -163,7 +170,6 @@ public sealed class Chapter3Player : MonoBehaviour
             view.transform.localPosition = IsVR ? desktopEye + Vector3.up * vrEyeHeightOffset : desktopEye;
             view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
-        ApplyHeadPose();
     }
     void RecenterEyes(XRInputSubsystem _) => eyeOrigin = TrackingOriginModeFlags.Unknown;
     void ApplyHeadPose()
@@ -189,7 +195,7 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     Vector3 TrackingPosition(Vector3 position)
     {
-        position.y += calibratedEyeOffset;
+        position.y += calibratedEyeOffset - crouch.Drop;
         return position;
     }
     public bool TryGetHandPose(XRNode node, out Pose pose)
@@ -218,6 +224,11 @@ public sealed class Chapter3Player : MonoBehaviour
         var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         ReadControllerActions(right, left);
+        var keys = Keyboard.current;
+        crouch.Tick(canMove && !DialogueFraming && ControlsFocused && Time.timeScale > 0,
+            IsVR && RightBPressed, !IsVR && keys?.ctrlKey.isPressed == true);
+        if (IsVR) ApplyHeadPose();
+        else if (!DialogueFraming) view.transform.localPosition = desktopEye - Vector3.up * crouch.Drop;
         if (!IsVR && !DialogueFraming && canLook && (Mouse.current?.rightButton.isPressed == true || ((combat || (school&&school.Battle&&school.Battle.CombatActive)) && Cursor.lockState==CursorLockMode.Locked)))
         {
             var encounter = combat ? combat : school && school.flow ? school.flow.combat : null;
@@ -234,7 +245,7 @@ public sealed class Chapter3Player : MonoBehaviour
         if (IsVR && right.TryGetFeatureValue(CommonUsages.primary2DAxis, out Vector2 turn) && Mathf.Abs(turn.x) > .75f && Time.unscaledTime > nextSnap)
         { transform.Rotate(0, Mathf.Sign(turn.x) * 30, 0); nextSnap = Time.unscaledTime + .35f; }
         Vector3 forward = Vector3.ProjectOnPlane(view.transform.forward, Vector3.up).normalized;
-        Vector3 velocity = Vector3.ClampMagnitude(forward * move.y + Vector3.Cross(Vector3.up, forward) * move.x, 1) * speed;
+        Vector3 velocity = Vector3.ClampMagnitude(forward * move.y + Vector3.Cross(Vector3.up, forward) * move.x, 1) * (crouch.Lowered ? .6f * speed : speed);
         gravity = motor.isGrounded ? -1 : Mathf.Max(-15, gravity - 15 * Time.deltaTime);
         velocity.y = gravity;
         Move(velocity * Time.deltaTime);
@@ -243,7 +254,8 @@ public sealed class Chapter3Player : MonoBehaviour
     {
         bool vrInput = IsVR && ControlsFocused;
         buttons.Read(vrInput, left, right);
-        RifleAimHeld = vrInput && (LeftXHeld || (left.TryGetFeatureValue(CommonUsages.gripButton, out bool grip) && grip));
+        if(!buttons.AHeld)usedAimPress=false;
+        RifleAimHeld = vrInput && canMove && !DialogueFraming && buttons.AHeld && !usedAimPress;
         if (!buttons.AHeld) holdingAction = false;
         RifleTriggerPressed = false;
         ActionPressed = ControlsFocused && Keyboard.current?.eKey.wasPressedThisFrame == true;

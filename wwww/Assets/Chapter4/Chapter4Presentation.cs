@@ -32,6 +32,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     Text healthText;
     Chapter4Crosshair desktopCrosshair;
     Canvas aimCanvas;
+    internal Transform AimMarker => aimCanvas ? aimCanvas.transform : null;
     string lastObjective;
     int displayedHealth = -1, displayedReserve = -1;
     AmmoDisplay displayedAmmo;
@@ -150,14 +151,14 @@ public sealed class Chapter4Presentation : MonoBehaviour
         SetVisible(rifleStatus.transform.parent, state != AmmoDisplay.Hidden);
         switch (state)
         {
-            case AmmoDisplay.Knife: rifleStatus.text = vr ? "揮動右手　揮刀" : HighlightKeys("滑鼠左鍵　揮刀"); break;
+            case AmmoDisplay.Knife: rifleStatus.text = vr ? "揮動右手　揮刀　B 蹲下" : HighlightKeys("滑鼠左鍵　揮刀"); break;
             case AmmoDisplay.Reloading: rifleStatus.text = "換彈中　備彈 " + gun.Reserve; break;
-            case AmmoDisplay.Reload: rifleStatus.text = HighlightKeys(vr ? "右手 B　換彈" : "B　換彈"); break;
-            case AmmoDisplay.Supply: rifleStatus.text = HighlightKeys(vr ? "右手 A　補充備彈" : "E　補充備彈"); break;
+            case AmmoDisplay.Reload: rifleStatus.text = HighlightKeys(vr ? "左手 X　換彈" : "R　換彈"); break;
+            case AmmoDisplay.Supply: rifleStatus.text = HighlightKeys(vr ? "左手 X　補充備彈" : "E　補充備彈"); break;
             case AmmoDisplay.Empty: rifleStatus.text = "備彈用盡"; break;
             case AmmoDisplay.Shoot:
             case AmmoDisplay.Aiming:
-                rifleStatus.text = HighlightKeys(vr ? "右手扳機　射擊" : "滑鼠左鍵　射擊");
+                rifleStatus.text = HighlightKeys(vr ? "A 開鏡　B 蹲下　右扳機射擊" : "滑鼠左鍵　射擊");
                 if (state == AmmoDisplay.Aiming) rifleStatus.text += "　備彈 " + gun.Reserve;
                 break;
         }

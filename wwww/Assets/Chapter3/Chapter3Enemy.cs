@@ -203,7 +203,22 @@ public sealed class Chapter3Enemy : MonoBehaviour
             }
         }
         foreach(var c in GetComponentsInChildren<Collider>())c.enabled=false;
-        actor.BeginFall(from);
+        actor.BeginFall(from,FloorAt);
+        if(weaponRenderers!=null)fallenWeaponPosition.y=FloorAt(fallenWeaponPosition);
+    }
+    float FloorAt(Vector3 point)
+    {
+        // Start close to the walking surface so roofs and tree crowns cannot become the floor.
+        var ray=new Ray(new Vector3(point.x,actor.GroundHeight+.65f,point.z),Vector3.down);
+        int count=Physics.RaycastNonAlloc(ray,advanceHits,3f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+        float top=float.NegativeInfinity;
+        for(int i=0;i<count;i++)
+        {
+            var hit=advanceHits[i];
+            if(hit.normal.y<.55f || hit.collider is CharacterController || hit.collider.GetComponentInParent<Chapter2Actor>())continue;
+            top=Mathf.Max(top,hit.point.y);
+        }
+        return float.IsNegativeInfinity(top)?actor.GroundHeight:top;
     }
     void LateUpdate()
     {
@@ -216,7 +231,8 @@ public sealed class Chapter3Enemy : MonoBehaviour
                 Quaternion.Slerp(hips.rotation*fallRotation,fallenWeaponRotation,settle));
             float low=float.PositiveInfinity;
             foreach(var renderer in weaponRenderers)if(renderer.enabled&&renderer.gameObject.activeInHierarchy)low=Mathf.Min(low,renderer.bounds.min.y);
-            if(!float.IsInfinity(low))rifle.weapon.position+=Vector3.up*(settle>=1?.035f-low:Mathf.Max(0,.035f-low));
+            float floor=fallenWeaponPosition.y+.025f;
+            if(!float.IsInfinity(low))rifle.weapon.position+=Vector3.up*(settle>=1?floor-low:Mathf.Max(0,floor-low));
         }
         if(!Defeated&&!LegWounded&&actor.Rig&&actor.Rig.Hips)
         {

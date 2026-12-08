@@ -22,23 +22,27 @@ public sealed class Chapter3AimView : MonoBehaviour
     readonly List<(GameObject item, int layer)> originalLayers = new List<(GameObject, int)>(128);
 
     internal void Show(Chapter3Combat combat, Vector3 point, float weight)
+        => Show(combat.player.view, combat.player.IsVR, combat.weapons.transform, combat.ui.canvas, null, point, weight);
+
+    internal void Show(Camera camera, bool vr, Transform equipment, Canvas canvas, Transform marker, Vector3 point, float weight)
     {
-        if (active && desktop == combat.player.IsVR) Release();
+        if (active && desktop == vr) Release();
         if (weight <= 0) { Release(); return; }
         if (!active)
         {
-            world = combat.player.view;
+            world = camera;
             worldData = world.GetUniversalAdditionalCameraData();
             if (!foreground)
             {
                 layer = LayerMask.NameToLayer("Chapter3Foreground");
-                var child = new GameObject("第三章持槍與介面攝影機");
+                var child = new GameObject("持槍與介面攝影機");
                 child.transform.SetParent(world.transform, false);
                 foreground = child.AddComponent<Camera>();
                 foreground.enabled = false;
             }
-            MoveToForeground(combat.weapons.transform);
-            hud = combat.ui.canvas;
+            MoveToForeground(equipment);
+            if (marker) MoveToForeground(marker);
+            hud = canvas;
             MoveToForeground(hud.transform);
             savedMask = world.cullingMask;
             restFov = world.fieldOfView;
@@ -54,7 +58,7 @@ public sealed class Chapter3AimView : MonoBehaviour
             frontData.requiresDepthTexture = false;
             frontData.requiresColorTexture = false;
             XRDevice.DisableAutoXRCameraTracking(foreground, true);
-            desktop = !combat.player.IsVR;
+            desktop = !vr;
             if (desktop && hud.renderMode == RenderMode.ScreenSpaceCamera) hud.worldCamera = foreground;
             DrawSky = !desktop && restClear == CameraClearFlags.Skybox &&
                 (RenderSettings.skybox || (world.TryGetComponent<Skybox>(out var sky) && sky.material));

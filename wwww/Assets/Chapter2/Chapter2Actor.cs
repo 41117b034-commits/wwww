@@ -44,6 +44,9 @@ public sealed class Chapter2Actor : MonoBehaviour
     bool fallSettled;
     float fallRootY;
     int fallGeometry;
+    Vector3 floorAnchor;
+    float floorSlopeX,floorSlopeZ;
+    bool settleRig;
     Vector3 previous;
     Transform leftThigh, rightThigh, leftKnee, rightKnee, leftFoot, rightFoot;
     Transform fallLeftArm, fallRightArm, fallLeftElbow, fallRightElbow;
@@ -149,24 +152,45 @@ public sealed class Chapter2Actor : MonoBehaviour
         standStarted = -1; sitOrigin = transform.position; sitStarted = Time.time; sitDuration = Mathf.Max(.1f, duration);
         seated = false;
     }
-    public void BeginFall(Vector3 source)
+    public void BeginFall(Vector3 source, System.Func<Vector3,float> floor = null)
     {
         if (fallen) return;
         fallDirection = Vector3.ProjectOnPlane(transform.position - source, Vector3.up).normalized;
+        if(fallDirection.sqrMagnitude<.01f)fallDirection=Vector3.ProjectOnPlane(transform.forward,Vector3.up).normalized;
         fallen = true; speaking = false; fallStarted = Time.time;
         fallRootY = transform.position.y;
+        floorAnchor=transform.position+fallDirection*.45f;
+        floorAnchor.y=GroundHeight;
+        settleRig=floor!=null;
+        if(settleRig)
+        {
+            floorAnchor.y=floor(floorAnchor);
+            const float reach=1f;
+            floorSlopeX=(floor(floorAnchor+Vector3.right*reach)-floor(floorAnchor-Vector3.right*reach))/(2*reach);
+            floorSlopeZ=(floor(floorAnchor+Vector3.forward*reach)-floor(floorAnchor-Vector3.forward*reach))/(2*reach);
+        }
         Rig.pointTarget = null; Rig.conversationTarget = null;
         fallMesh = new Mesh();
     }
     void PoseFall()
     {
+        int geometry = 0;
+        foreach(var skin in skins)
+            if(skin && skin.enabled && skin.gameObject.activeInHierarchy && skin.sharedMesh)
+                geometry=unchecked(geometry*31+skin.sharedMesh.GetInstanceID());
+        if(settleRig && fallSettled)
+        {
+            if(geometry!=fallGeometry)SeatFallenSkin(geometry);
+            return;
+        }
         var rootPosition = transform.position; rootPosition.y = fallRootY; transform.position = rootPosition;
         FallProgress = Mathf.Clamp01((Time.time - fallStarted) / 1.9f);
         float drop = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.1f, 1, FallProgress));
         Vector3 axis = Vector3.Cross(Vector3.up, fallDirection);
         float flinch = Mathf.Sin(Mathf.Clamp01(FallProgress / .24f) * Mathf.PI) * 10;
-        Rig.Hips.position += fallDirection * (.48f * drop) + Vector3.down * (.72f * drop);
-        Rig.Hips.rotation = Quaternion.AngleAxis(90 * drop + flinch, axis) * Rig.Hips.rotation;
+        Transform body = settleRig && seatedRoot ? seatedRoot : Rig.Hips;
+        body.position += fallDirection * (.48f * drop) + Vector3.down * (.72f * drop);
+        body.rotation = Quaternion.AngleAxis(90 * drop + flinch, axis) * body.rotation;
         // Bend knees during the collapse, then keep the whole skin above the floor.
         float bend = Mathf.Sin(drop * Mathf.PI);
         if (leftKnee) leftKnee.rotation = Quaternion.AngleAxis(-20 * bend, axis) * leftKnee.rotation;
@@ -176,28 +200,44 @@ public sealed class Chapter2Actor : MonoBehaviour
         Vector3 side = Vector3.Cross(Vector3.up, fallDirection);
         RelaxFallenArm(fallLeftArm, fallLeftElbow, Rig.LeftHand, -side, drop);
         RelaxFallenArm(fallRightArm, fallRightElbow, Rig.RightHand, side, drop);
-        int geometry = 0; foreach (var skin in skins) if (skin && skin.sharedMesh) geometry = unchecked(geometry * 31 + skin.sharedMesh.GetInstanceID());
         if (fallSettled && geometry == fallGeometry) { transform.position += Vector3.up * finalLift; return; }
+        SeatFallenSkin(geometry);
+    }
+    void SeatFallenSkin(int geometry)
+    {
         if (!fallMesh) fallMesh = new Mesh();
         float low = float.PositiveInfinity;
+        float clearance=float.PositiveInfinity;
         foreach (var skin in skins)
         {
-            skin.BakeMesh(fallMesh);
+            if(!skin || !skin.enabled || !skin.gameObject.activeInHierarchy || !skin.sharedMesh)continue;
+            // The renderer matrix below supplies the imported actor's non-uniform scale.
+            // Compensate when baking so a scaled officer is measured in world space only once.
+            skin.BakeMesh(fallMesh, settleRig);
             fallMesh.GetVertices(fallVertices);
             var matrix = skin.transform.localToWorldMatrix;
+            Vector4 plane=matrix.GetRow(1)-floorSlopeX*matrix.GetRow(0)-floorSlopeZ*matrix.GetRow(2);
+            plane.w+=floorSlopeX*floorAnchor.x+floorSlopeZ*floorAnchor.z-floorAnchor.y;
             foreach (var v in fallVertices)
+            {
                 low = Mathf.Min(low, matrix.m10*v.x + matrix.m11*v.y + matrix.m12*v.z + matrix.m13);
+                clearance=Mathf.Min(clearance,plane.x*v.x+plane.y*v.y+plane.z*v.z+plane.w);
+            }
         }
         if (float.IsPositiveInfinity(low)) return;
         // Settle onto the floor in either direction. Up-only correction left
         // horizontal bodies hanging above it when their pose was too high.
-        float correction = GroundHeight + .025f - low;
+        float correction = .025f - clearance;
         float lift = correction >= 0 ? correction : correction * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.7f, 1, FallProgress));
         // Translate the entire imported skeleton, including vertices weighted
         // to siblings of Hips. Moving Hips alone only partly moved those skins.
         transform.position += Vector3.up * lift;
         FallenLowestPoint = low + lift;
-        if (FallProgress >= 1) { finalLift = lift; fallSettled = true; fallGeometry = geometry; }
+        if (FallProgress >= 1)
+        {
+            finalLift = lift; fallSettled = true; fallGeometry = geometry;
+            if(settleRig)Rig.enabled=false;
+        }
     }
     void RelaxFallenArm(Transform upper, Transform elbow, Transform hand, Vector3 side, float weight)
     {

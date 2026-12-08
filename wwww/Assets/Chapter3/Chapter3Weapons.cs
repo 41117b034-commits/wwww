@@ -96,7 +96,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         Initialize(); StopReloadAudio(); StopAllCoroutines(); ClearInputBuffer(); Loaded = true; Reserve = 8; Reloading = false; Aiming = false; aimWeight = 0;
         // Debug jumps choose a rifle only when no story choice has been made.
         if (combat.flow && !combat.flow.CarriedWeapon.HasValue) combat.flow.Carry(Weapon.Rifle);
-        Selected = combat.flow ? combat.flow.CarriedWeapon.Value : Weapon.Rifle; busyUntil = 0; firedAt = swingAt = -10; Feedback = ""; ReloadProgress = 0;
+        Selected = combat.flow ? combat.flow.CarriedWeapon ?? Weapon.Rifle : Weapon.Rifle; busyUntil = 0; firedAt = swingAt = -10; Feedback = ""; ReloadProgress = 0;
         Shots = Slashes = Reloads = 0; gameObject.SetActive(true); if (flash) flash.SetActive(false);
         if (bolt) bolt.localPosition = boltHome;
         if (cartridge) cartridge.gameObject.SetActive(false); if (spentCase) spentCase.gameObject.SetActive(false);
@@ -118,8 +118,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (k?.digit2Key.wasPressedThisFrame == true) Select(Weapon.Rifle);
         Pose rightHandPose = default;
         bool rightTracked = !player.IsVR || player.TryGetHandPose(XRNode.RightHand, out rightHandPose);
-        Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld : m?.rightButton.isPressed == true);
-        if (player.IsVR ? player.RightBPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
+        Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld && !HandNeededForInteraction() : m?.rightButton.isPressed == true);
+        if (player.IsVR ? player.LeftXPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
             if (!rightTracked || HandNeededForInteraction())
@@ -383,7 +383,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             if (!combat.player.IsVR) return Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶";
             if (!combat.player.TryGetHandPose(XRNode.RightHand, out _)) return "等待右手手把恢復追蹤";
-            return Selected == Weapon.Knife ? "揮動右手手把出刀 · 收回再揮" : "右手指向 · 按住左手 X 或握把瞄準 · 右手 R2 扳機射擊";
+            return Selected == Weapon.Knife ? "揮動右手手把出刀 · B 蹲下／起身" : "按住 A 開鏡 · X 換彈 · B 蹲下／起身 · 右手扳機射擊";
         }
     }
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }

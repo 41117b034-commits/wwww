@@ -142,7 +142,7 @@ public sealed partial class Chapter3SchoolBattle
             ui.hint.text="擊倒與族人交戰的兩名男教師後，再吹哨集合 · "+combat.weapons.Controls;
             combat.combatText.text="警察已清除 · 教師支援  "+ambient.TeacherSupportDefeatedCount+" / "+Chapter3SchoolAmbient.RequiredTeacherSupportCount;
             school.tado.Face(ambient.PendingTeacherSupportPosition);
-            if((player.IsVR ? player.RightAPressed : player.ActionPressed)||Time.time>=nextAssaultCall)
+            if((!player.IsVR && player.ActionPressed)||Time.time>=nextAssaultCall)
             {
                 nextAssaultCall=Time.time+12;
                 Notice(school.tado.DisplayName,"還有族人在和教師交戰，先過去幫忙，再吹哨集合！",4);

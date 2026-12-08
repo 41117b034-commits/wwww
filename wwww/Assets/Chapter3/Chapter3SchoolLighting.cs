@@ -7,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 // Only runtime light values change; serialized lighting is restored on reset.
 public sealed class Chapter3SchoolLighting : MonoBehaviour
 {
-    const float SchoolFogDensity=.0048f;
+    const float SchoolFogDensity=.0036f;
     readonly List<Light> previousLights=new List<Light>();
     Light schoolSun,previousSun;
     SunState schoolState,approachState;
@@ -109,26 +109,96 @@ public sealed class Chapter3SchoolLighting : MonoBehaviour
 // settings to its lifetime, including direct entry and a return to the menu.
 internal sealed class Chapter3RenderQuality
 {
-    RenderPipelineAsset previous;
     UniversalRenderPipelineAsset pipeline;
+    float oldFog, oldScale, oldShadowDistance;
+    int oldSamples, oldCascades;
 
     public void Apply()
     {
         if (pipeline || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)) return;
-        previous = QualitySettings.renderPipeline;
-        pipeline = Object.Instantiate(source);
-        pipeline.name = "Chapter 3 scene detail";
-        pipeline.hideFlags = HideFlags.DontSave;
-        pipeline.renderScale = Mathf.Max(1.12f, source.renderScale);
-        pipeline.msaaSampleCount = Mathf.Max(2, source.msaaSampleCount);
-        QualitySettings.renderPipeline = pipeline;
+        // Replacing the pipeline restarts the XR display during a scene change.
+        pipeline = source;
+        oldScale = pipeline.renderScale;
+        oldSamples = pipeline.msaaSampleCount;
+        oldShadowDistance = pipeline.shadowDistance;
+        oldCascades = pipeline.shadowCascadeCount;
+        SetSampling(Mathf.Max(1.16f, oldScale), Mathf.Max(2, oldSamples));
+        pipeline.shadowDistance = Mathf.Min(oldShadowDistance, 28f);
+        pipeline.shadowCascadeCount = 1;
+        oldFog = RenderSettings.fogDensity;
+        RenderSettings.fogDensity = Mathf.Min(oldFog,.0055f);
     }
 
     public void Restore()
     {
         if (!pipeline) return;
-        if (QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previous;
-        Object.Destroy(pipeline);
+        SetSampling(oldScale, oldSamples);
+        pipeline.shadowDistance = oldShadowDistance;
+        pipeline.shadowCascadeCount = oldCascades;
+        RenderSettings.fogDensity = oldFog;
         pipeline = null;
+    }
+
+    void SetSampling(float scale, int samples)
+    {
+        bool resizing = !Mathf.Approximately(pipeline.renderScale, scale);
+        pipeline.renderScale = scale;
+        pipeline.msaaSampleCount = samples;
+        if (!UnityEngine.XR.XRSettings.isDeviceActive) return;
+        UnityEngine.Experimental.Rendering.XRSystem.SetDisplayMSAASamples((MSAASamples)samples);
+        if (resizing) Chapter3XRRenderScale.Change(scale);
+    }
+}
+
+// A live OpenXR display momentarily has no usable render pass when its eye
+// textures change size. Let the compositor retain the last stereo frame while
+// the new targets are allocated, then resume the incoming scene's cameras.
+internal static class Chapter3XRRenderScale
+{
+    static readonly List<UniversalAdditionalCameraData> camerasToRestore = new List<UniversalAdditionalCameraData>();
+    static float nextScale;
+    static int firstFrame;
+
+    public static void Change(float scale)
+    {
+        nextScale = scale;
+        firstFrame = -1;
+        RenderPipelineManager.beginContextRendering -= PrepareCameras;
+        RenderPipelineManager.beginContextRendering += PrepareCameras;
+        Application.quitting -= RestoreCameras;
+        Application.quitting += RestoreCameras;
+    }
+
+    static void PrepareCameras(ScriptableRenderContext context, List<Camera> cameras)
+    {
+        if (!Application.isPlaying || firstFrame >= 0 && Time.frameCount - firstFrame >= 2)
+        {
+            RestoreCameras();
+            return;
+        }
+        foreach (var camera in cameras)
+        {
+            if (!camera || camera.cameraType != CameraType.Game) continue;
+            var data = camera.GetUniversalAdditionalCameraData();
+            if (data.renderType != CameraRenderType.Base) continue;
+            if (data.allowXRRendering)
+            {
+                data.allowXRRendering = false;
+                camerasToRestore.Add(data);
+            }
+            if (firstFrame >= 0) continue;
+            firstFrame = Time.frameCount;
+            UnityEngine.Experimental.Rendering.XRSystem.SetRenderScale(nextScale);
+        }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void RestoreCameras()
+    {
+        RenderPipelineManager.beginContextRendering -= PrepareCameras;
+        Application.quitting -= RestoreCameras;
+        foreach (var data in camerasToRestore)
+            if (data) data.allowXRRendering = true;
+        camerasToRestore.Clear();
     }
 }

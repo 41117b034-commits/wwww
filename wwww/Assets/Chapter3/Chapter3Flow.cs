@@ -54,6 +54,7 @@ public sealed class Chapter3Flow : MonoBehaviour
 
     void Start()
     {
+        gameObject.AddComponent<Chapter3ForestDetail>();
         combat.ShowHealth(combat.Health);
         StartCoroutine(Chapter3CrowdDetail.LoadForChapter(this));
         StartCoroutine(Chapter3ActorDetail.LoadForChapter(this));
@@ -118,6 +119,7 @@ public sealed class Chapter3Flow : MonoBehaviour
         Vector3 leaderFacing=combat.bawan.facing,rearFacing=combat.pihu.facing;
         Region="School";Transitions++;
         combat.Suspend();combatRegion.SetActive(false);stationRegion.SetActive(false);
+        Approach.SeatVisibleForest();
         school.BeginFromApproach(leader,rear,leaderFacing,rearFacing);
         Approach.Finish();
     }
@@ -125,7 +127,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     {
         if(station.RefusalCommitted||combat.CurrentStage==Chapter3Combat.Stage.Fallen)return;
         if(!school||!schoolRegion)return;
-        LeaveCurrent();Region="School";Transitions++;schoolRegion.SetActive(true);school.Begin();
+        LeaveCurrent();Region="School";Transitions++;schoolRegion.SetActive(true);if(Approach)Approach.SeatVisibleForest();school.Begin();
     }
     void OnDestroy(){if(activeFlow==this)activeFlow=null;}
     public static IEnumerator WaitForLine(float seconds)

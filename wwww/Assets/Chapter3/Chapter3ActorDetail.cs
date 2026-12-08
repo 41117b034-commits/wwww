@@ -2,8 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-// Native story/combat bodies are extremely dense. Keep the original near the
-// player, and use authored, bone-compatible derivatives at gameplay distances.
+// Use original close-ups in dialogue and bone-compatible detail meshes in a crowd or fight.
 // Separate face renderers, transforms, poses and colliders are untouched.
 [DefaultExecutionOrder(4950)]
 public sealed class Chapter3ActorDetail : MonoBehaviour
@@ -12,7 +11,7 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
     {
         public SkinnedMeshRenderer skin;
         public MeshFilter filter;
-        public Mesh original,distant;
+        public Mesh original,distant,farMesh;
         public bool far;
         public int id;
         float[] weights;
@@ -57,20 +56,24 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
         nextDistanceCheck=Time.unscaledTime+.09f;
         Vector3 eye=flow.player.view.transform.position;
         bool inAction=flow.combat && flow.combat.Fighting;
+        float zoom=flow.combat && flow.combat.weapons ? flow.combat.weapons.ScopeZoom : 1f;
         for(int i=bindings.Count-1;i>=0;i--)
         {
             var b=bindings[i];
             if(!b.skin&&!b.filter){known.Remove(b.id);bindings.RemoveAt(i);continue;}
-            if(b.Current!=b.original&&b.Current!=b.distant)continue;
+            Mesh current=b.Current;
+            if(current!=b.original&&current!=b.distant&&current!=b.farMesh)continue;
             float limit=b.far?catalog.leaveDistance:catalog.enterDistance;
-            if(inAction)limit=Mathf.Min(limit,b.far?1.7f:2.4f);
             var owner=b.skin?b.skin.transform:b.filter.transform;
             if(!owner.gameObject.activeInHierarchy)continue;
             Vector3 centre=b.skin?b.skin.bounds.center:owner.position;
-            bool far=(centre-eye).sqrMagnitude>limit*limit;
-            if(far==b.far)continue;
+            float distanceSquared=(centre-eye).sqrMagnitude;
+            bool far=inAction || distanceSquared>limit*limit;
+            float farLimit=(current==b.farMesh?8f:10f)*zoom;
+            Mesh next=far ? (b.farMesh && distanceSquared>farLimit*farLimit ? b.farMesh : b.distant) : b.original;
+            if(current==next)continue;
             // localBounds and the bone array belong to the pose system.
-            b.Set(far?b.distant:b.original);b.far=far;
+            b.Set(next);b.far=far;
         }
     }
     void Discover()
@@ -95,7 +98,8 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
                 {
                     Mesh distant=posed?e.posedDistant:e.distant;
                     if(!distant||skin.sharedMesh!=(posed?posed:source)||distant.blendShapeCount!=skin.sharedMesh.blendShapeCount)continue;
-                    bindings.Add(new Binding{skin=skin,original=skin.sharedMesh,distant=distant,id=skin.GetInstanceID()});known.Add(skin.GetInstanceID());break;
+                    Mesh farMesh=posed && e.posedFar && e.posedFar.blendShapeCount==distant.blendShapeCount ? e.posedFar : null;
+                    bindings.Add(new Binding{skin=skin,original=skin.sharedMesh,distant=distant,farMesh=farMesh,id=skin.GetInstanceID()});known.Add(skin.GetInstanceID());break;
                 }
         }
         var rifle=actor.GetComponent<Chapter2Rifle>();
@@ -109,7 +113,7 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
     void OnDisable()
     {
         Chapter2Actor.RigReady-=Register;
-        foreach(var b in bindings){if((b.skin||b.filter)&&b.Current==b.distant)b.Set(b.original);b.far=false;}
+        foreach(var b in bindings){if((b.skin||b.filter)&&(b.Current==b.distant||b.farMesh&&b.Current==b.farMesh))b.Set(b.original);b.far=false;}
         nextDistanceCheck=0;
     }
 }

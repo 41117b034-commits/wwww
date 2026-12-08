@@ -7,7 +7,7 @@ public sealed class Chapter3CrowdDetailCatalog : ScriptableObject
     [Serializable]
     public sealed class Entry
     {
-        public Mesh source, distant, posedDistant;
+        public Mesh source, distant, posedDistant, posedFar;
         public int sourceVertices, sourceBones;
     }
     public bool automatic;

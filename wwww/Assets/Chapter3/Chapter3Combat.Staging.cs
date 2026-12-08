@@ -4,7 +4,15 @@ using UnityEngine;
 public sealed partial class Chapter3Combat
 {
     readonly Transform[] stagedRocks=new Transform[4];
-    readonly Transform[] stagedTrees=new Transform[6];
+    static readonly Vector3[] trunkSites = {
+        new Vector3(-3,0,-7), new Vector3(-4.8f,0,1.3f), new Vector3(-6.2f,0,11.4f),
+        new Vector3(5.2f,0,18.8f), new Vector3(-9.2f,0,-4.5f), new Vector3(9.7f,0,5.1f),
+        new Vector3(4.4f,0,-1.8f), new Vector3(-1.3f,0,5.9f), new Vector3(4.9f,0,12.8f),
+        new Vector3(-5.4f,0,22.1f), new Vector3(5.1f,0,25.6f)
+    };
+    readonly Transform[] stagedTrees=new Transform[trunkSites.Length];
+    const float OpeningArrivalZ = -9.5f, OpeningFrontZ = -5f;
+    bool reachedOpening;
     Chapter3RouteGuide coverGuide;
     int guidedOfficer=-1;
     public bool OpeningPrepared {get;private set;}
@@ -42,13 +50,13 @@ public sealed partial class Chapter3Combat
             FitCoverStone(rock,WorldPoint(centers[i]),sizes[i]);
             stagedRocks[i]=rock;
         }
-        // One tree near the opening, then unevenly spaced trees at the road
-        // margins. The outer two blend with the existing forest instead of
-        // forming three identical trunks in front of the player's face.
-        Vector3[] trunks={new Vector3(-3,0,-7),new Vector3(-4.8f,0,1.3f),
-            new Vector3(-6.2f,0,11.4f),new Vector3(5.2f,0,18.8f),
-            new Vector3(-9.2f,0,-4.5f),new Vector3(9.7f,0,5.1f)};
-        for(int i=0;i<trunks.Length;i++)stagedTrees[i]=Chapter3NaturalCover.Tree(transform,WorldPoint(trunks[i]),i);
+        var ground=flow?flow.GetComponent<Chapter3ApproachEnvironment>():null;
+        for(int i=0;i<trunkSites.Length;i++)
+        {
+            var tree=Chapter3NaturalCover.Tree(transform,WorldPoint(trunkSites[i]),i,i>=6);
+            stagedTrees[i]=tree;
+            if(ground&&tree)Chapter3NaturalCover.Seat(tree,tree.GetComponent<MeshFilter>(),ground.SurfaceHeight);
+        }
         if(!coverGuide)coverGuide=gameObject.AddComponent<Chapter3RouteGuide>();
     }
     static void FitCoverStone(Transform stone,Vector3 basePoint,Vector3 size)
@@ -67,32 +75,29 @@ public sealed partial class Chapter3Combat
     }
     IEnumerator CoveredIntroduction()
     {
-        OpeningPrepared=false;guidedOfficer=-1;
+        OpeningPrepared=false;reachedOpening=false;guidedOfficer=-1;
         ui.fade.color=Color.clear;ui.Say("",null);
         ui.objective.text="先到前方岩石後，與巴萬、比胡會合";
         ui.hint.text="沿黃色箭頭走到岩石後方";
         player.canMove=player.canLook=true;weapons.gameObject.SetActive(true);
         if(coverGuide)coverGuide.ShowAhead(player.transform.position,new[]{OpeningPosition},player.transform);
-        while(true)
+        while(!reachedOpening)
         {
-            UpdateCompanionCover();
-            if(CompanionsInCover&&Flat(player.transform.position,OpeningPosition)<1.25f&&OpeningShielded())break;
-            yield return null;
+            // Arrival spans both shoulders. Latch a crossed line, including a large frame step.
+            reachedOpening=Mathf.Max(player.InteractionPosition.z,player.transform.position.z)>=transform.position.z+OpeningArrivalZ;
+            if(!reachedOpening)yield return null;
         }
-        OpeningPrepared=true;if(coverGuide)coverGuide.Hide();
         player.canMove=false;ui.objective.text="躲在岩石後，確認前往學校的路線";
+        if(coverGuide)coverGuide.Hide();
+        // The player or a prop can occupy an actor's exact mark. The conversation can play from nearby.
+        float until=Time.time+2f;
+        while(!CompanionsInCover&&Time.time<until)yield return null;
+        OpeningPrepared=true;
         yield return Say(bawan,"先別露頭。等他轉身，我們再靠近。",lineSeconds);
         yield return Say(pihu,weapons.Selected==Chapter3Weapons.Weapon.Knife?
             "沿著左邊的岩石和木箱靠近。後面還有掩體，別迎著槍口衝。":
             "槍打完一發，就要再裝一發。裝填時躲好。",lineSeconds);
         StartFighting();
-    }
-    bool OpeningShielded()
-    {
-        Vector3 target=player.TorsoPosition;
-        foreach(var enemy in localEnemies)
-            if(enemy&&!enemy.Defeated&&ClearLine(enemy.AimPoint,target,enemy))return false;
-        return localEnemies.Count>0;
     }
     public Vector3[] CoverRoute(int officer)
     {

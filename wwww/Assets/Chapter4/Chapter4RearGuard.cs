@@ -30,7 +30,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     {
         get
         {
-            if (NearSupply) return Chapter.player.IsVR ? "右手 A 補充備彈・右手 B 裝填" : "在木箱旁補充備彈";
+            if (NearSupply) return Chapter.player.IsVR ? "在木箱旁按左手 X 補充備彈與換彈" : "在木箱旁補充備彈";
             if (NearestDistance < 18) return Gun.UsesKnife ? "追兵已接近，跟著隊伍撤離" : "追兵就在後方！沿岩壁轉彎甩開；需要時可回身射擊爭取時間";
             return "";
         }
@@ -84,6 +84,23 @@ public sealed class Chapter4RearGuard : MonoBehaviour
             var box = Instantiate(supply, world).transform; box.name = "備彈木箱";
             box.position = Ground(At(distance, distance == 3f ? 3.65f : 1.8f)); box.rotation = Quaternion.identity; box.gameObject.SetActive(true); supplies.Add(box);
         }
+        var treeDistances = new[] { 14f, 31f, 55f, 62f, 98f };
+        for (int i=0; i<treeDistances.Length; i++)
+        {
+            float side=i%2==0 ? -1 : 1;
+            foreach(float edge in new[]{3.8f,-4.1f,4.9f,-5.2f,6f})
+            {
+                var point=At(treeDistances[i],side*edge);
+                float y=TerrainHeight(point);
+                if(float.IsNaN(y))continue;
+                point.y=y;
+                if(Physics.CheckCapsule(point+Vector3.up*.8f,point+Vector3.up*2.3f,.55f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))continue;
+                var tree=Chapter3NaturalCover.Tree(world,point,i,true);
+                if(tree)Chapter3NaturalCover.Seat(tree,tree.GetComponent<MeshFilter>(),TerrainHeight);
+                break;
+            }
+        }
         tracerMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")); tracerMaterial.color = new Color(.67f, .65f, .53f);
         tracer = new GameObject("短促彈道").AddComponent<LineRenderer>(); tracer.transform.SetParent(world, false);
         tracer.sharedMaterial = tracerMaterial; tracer.positionCount = 2; tracer.startWidth = .012f; tracer.endWidth = .005f; tracer.enabled = false;
@@ -104,9 +121,12 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     }
     Vector3 Ground(Vector3 point)
     {
-        if (Chapter.evacuation.terrain.Raycast(new Ray(point + Vector3.up * 40, Vector3.down), out var hit, 80)) point.y = hit.point.y + .02f;
+        float y=TerrainHeight(point);
+        if (!float.IsNaN(y)) point.y = y + .02f;
         return point;
     }
+    float TerrainHeight(Vector3 point) => Chapter.evacuation.terrain.Raycast(
+        new Ray(point + Vector3.up * 40, Vector3.down), out var hit, 80) ? hit.point.y : float.NaN;
     void Update()
     {
         if (!Chapter) return;
@@ -137,7 +157,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
                 CurrentPhase = Phase.FinalRetreat;
                 Gun.Notice("隊伍已通過・沿山路撤離，別再逗留", 5);
             }
-            if (Chapter.player.InteractPressed && NearSupply) Gun.Refill();
+            if (!Chapter.player.IsVR && Chapter.player.InteractPressed && NearSupply) Gun.Refill();
         }
         tracer.enabled = tracerClock > 0 && !Frozen;
         Chapter.presentation.SetCombatStatus(Gun, !Frozen, Gun.Reserve < 10 && NearSupply);
