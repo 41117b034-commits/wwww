@@ -221982,6 +221982,9 @@ MonoBehaviour:
   shotClip: {fileID: 8300000, guid: f665b2ffefbd6ec4c93c6759326c8140, type: 3}
   reloadClip: {fileID: 8300000, guid: 8887ae07d682f8d44a3b423c504b874b, type: 3}
   reloadVolume: 0.7
+  sleeveFabric: {fileID: 2100000, guid: a4feb38c2b20458b984b05b1cef1eab0, type: 2}
+  rifleWood: {fileID: 2100000, guid: b76f0c363e6a40548318680d953e4c59, type: 2}
+  rifleSteel: {fileID: 2100000, guid: 7caab26e773644d2bf6d83399f00c719, type: 2}
 --- !u!82 &1980934641
 AudioSource:
   m_ObjectHideFlags: 0

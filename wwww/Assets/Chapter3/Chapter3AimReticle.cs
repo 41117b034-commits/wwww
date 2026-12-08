@@ -8,6 +8,7 @@ public sealed class Chapter3AimReticle : MaskableGraphic
     static readonly Color32 Outline = new Color32(32, 27, 23, 255);
     static readonly Color32 Ivory = new Color32(255, 247, 217, 255);
     static readonly Color32 Amber = new Color32(255, 206, 103, 255);
+    static readonly Color32 Brass = new Color32(202, 157, 91, 255);
     Chapter3Weapons.Weapon weapon;
     float focus;
     Canvas worldCanvas;
@@ -20,6 +21,9 @@ public sealed class Chapter3AimReticle : MaskableGraphic
         if (Vector3.Dot(offset, view.transform.forward) <= view.nearClipPlane + .015f) return false;
         if (!worldCanvas)
         {
+            // The reticle can leave the HUD before its first visible frame.
+            // Give the tracked graphic the same depth-independent material here.
+            if (!TryGetComponent<GameDialogueOverlayGraphic>(out _)) gameObject.AddComponent<GameDialogueOverlayGraphic>();
             worldCanvas = new GameObject("手把準星", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
             worldCanvas.gameObject.layer = gameObject.layer;
             worldCanvas.transform.SetParent(owner, false);
@@ -71,16 +75,61 @@ public sealed class Chapter3AimReticle : MaskableGraphic
             return;
         }
 
-        float radius = Mathf.Lerp(20, 13, focus);
-        float halfArc = Mathf.Lerp(17, 29, focus);
+        if (focus < 1)
+        {
+            float radius = Mathf.Lerp(20, 13, focus);
+            for (int i = 0; i < 4; i++)
+            {
+                float angle = 45 + i * 90;
+                Arc(mesh, center, angle, 23, radius, 3.6f, Fade(Outline, 1 - focus));
+                Arc(mesh, center, angle, 17, radius, 1.7f, Fade(Ivory, 1 - focus));
+            }
+            Diamond(mesh, center, 5.8f, Fade(Outline, 1 - focus));
+            Diamond(mesh, center, 3.6f, Fade(Ivory, 1 - focus));
+        }
+        if (focus <= 0) return;
+        float gap = Mathf.Lerp(43, 16.5f, focus);
+        var border = Fade(Outline, focus);
+        var bone = Fade(Ivory, focus);
+        var brass = Fade(Brass, focus);
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        {
+            Vector2 tip = center + new Vector2(x * gap, 0);
+            Vector2 elbow = tip + new Vector2(x * 8, y * 7.4f);
+            Vector2 accent = elbow + Vector2.right * (x * 6.4f);
+            Stroke(mesh, tip, elbow, 2.5f, 2.05f, border);
+            Stroke(mesh, elbow, accent + Vector2.right * (x * 3.6f), 2.05f, 1.52f, border);
+            Stroke(mesh, tip, elbow, 1.4f, .99f, bone);
+            Stroke(mesh, elbow, accent, .99f, .65f, bone);
+            Stroke(mesh, accent, accent + Vector2.right * (x * 3.6f), .73f, .50f, brass);
+        }
+        Stroke(mesh, center + Vector2.down * 14, center + Vector2.down * 20, 1.95f, 1.48f, border);
+        Stroke(mesh, center + Vector2.down * 14, center + Vector2.down * 20, .92f, .53f, bone);
+        DiamondRing(mesh, center, 6.8f, 1.7f, border);
+        DiamondRing(mesh, center, 5.6f, 3.0f, Fade(Amber, focus));
+        Diamond(mesh, center, 1.10f, bone);
+    }
+
+    static Color32 Fade(Color32 tint, float amount)
+    {
+        tint.a = (byte)Mathf.RoundToInt(255 * amount);
+        return tint;
+    }
+    static void Stroke(VertexHelper mesh, Vector2 a, Vector2 b, float from, float to, Color32 tint)
+    {
+        Vector2 side = Vector2.Perpendicular((b - a).normalized);
+        Quad(mesh, a + side * from, b + side * to, b - side * to, a - side * from, tint);
+    }
+    static void DiamondRing(VertexHelper mesh, Vector2 center, float outer, float inner, Color32 tint)
+    {
+        Vector2 a = Vector2.up;
         for (int i = 0; i < 4; i++)
         {
-            float angle = 45 + i * 90;
-            Arc(mesh, center, angle, halfArc + 6, radius, 3.6f, Outline);
-            Arc(mesh, center, angle, halfArc, radius, 1.7f, Ivory);
+            Vector2 b = Vector2.Perpendicular(a);
+            Quad(mesh, center + a * inner, center + b * inner, center + b * outer, center + a * outer, tint);
+            a = b;
         }
-        Diamond(mesh, center, 5.8f, Outline);
-        Diamond(mesh, center, 3.6f, Color32.Lerp(Ivory, Amber, focus));
     }
 
     static void Arc(VertexHelper mesh, Vector2 center, float angle, float halfArc, float radius, float halfWidth, Color32 tint)

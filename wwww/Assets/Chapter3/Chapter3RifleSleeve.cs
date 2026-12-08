@@ -1,0 +1,132 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+
+// Chapter3ViewArm selects PlayerGripHand in XR. Its wrist rounds off at z=-.170.
+// The inner lip overlaps intact skin before the cap on either mirrored grip.
+public sealed class Chapter3RifleSleeve : MonoBehaviour
+{
+    const int Sides = 24, Rings = 14, Stride = Sides + 1;
+    static readonly Vector3[] Collar = {
+        new Vector3(.023f,-.002f,-.140f), new Vector3(.023f,-.002f,-.1405f),
+        new Vector3(.024f,-.003f,-.145f), new Vector3(.025f,-.004f,-.154f),
+        new Vector3(.027f,-.006f,-.169f), new Vector3(.029f,-.008f,-.184f)
+    };
+    static readonly Vector2[] Width = {
+        new Vector2(.018f,.026f), new Vector2(.034f,.047f), new Vector2(.035f,.048f),
+        new Vector2(.036f,.049f), new Vector2(.037f,.049f), new Vector2(.039f,.050f),
+        new Vector2(.044f,.054f), new Vector2(.051f,.059f), new Vector2(.058f,.063f),
+        new Vector2(.060f,.065f), new Vector2(.068f,.073f), new Vector2(.083f,.082f),
+        new Vector2(.083f,.082f), new Vector2(.072f,.072f)
+    };
+    readonly Vector3[] centers = new Vector3[Rings];
+    readonly Vector3[] vertices = new Vector3[Rings * Stride + 1], normals = new Vector3[Rings * Stride + 1];
+    readonly Vector2[] circle = new Vector2[Stride];
+    Transform hand;
+    Mesh mesh;
+    bool left;
+
+    internal static Chapter3RifleSleeve Create(Transform hand, bool left, Material cloth)
+    {
+        var obj = new GameObject(left ? "左臂織袖" : "右臂織袖", typeof(MeshFilter), typeof(MeshRenderer));
+        obj.layer = hand.gameObject.layer;
+        obj.transform.SetParent(hand.parent, false);
+        var sleeve = obj.AddComponent<Chapter3RifleSleeve>();
+        sleeve.hand = hand;
+        sleeve.left = left;
+        sleeve.Build(cloth);
+        return sleeve;
+    }
+
+    void Build(Material cloth)
+    {
+        mesh = new Mesh { name = left ? "左前臂與袖口" : "右前臂與袖口" };
+        mesh.MarkDynamic();
+        var uv = new Vector2[vertices.Length];
+        var fabric = new System.Collections.Generic.List<int>();
+        var edging = new System.Collections.Generic.List<int>();
+        for (int s = 0; s <= Sides; s++)
+        {
+            float angle = 2 * Mathf.PI * s / Sides;
+            circle[s] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            float u = Mathf.PingPong(4f * s / Sides, 1);
+            Vector2 near = Vector2.Lerp(new Vector2(.442f,.462f), new Vector2(.532f,.436f), u);
+            Vector2 far = Vector2.Lerp(new Vector2(.420f,.413f), new Vector2(.494f,.384f), u);
+            for (int r = 0; r < Rings; r++)
+            {
+                int i = r * Stride + s;
+                uv[i] = Vector2.Lerp(near, far, Mathf.PingPong((r - 2) * .62f, 1));
+                if (s == Sides || r == Rings - 1) continue;
+                var faces = r < 3 ? edging : fabric;
+                faces.Add(i); faces.Add(i + 1); faces.Add(i + Stride);
+                faces.Add(i + 1); faces.Add(i + 1 + Stride); faces.Add(i + Stride);
+            }
+            if (s < Sides)
+            {
+                fabric.Add((Rings - 1) * Stride + s); fabric.Add((Rings - 1) * Stride + s + 1);
+                fabric.Add(vertices.Length - 1);
+            }
+        }
+        mesh.vertices = vertices;
+        mesh.uv = uv;
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(fabric, 0);
+        mesh.SetTriangles(edging, 1);
+        GetComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = GetComponent<MeshRenderer>();
+        renderer.sharedMaterials = new[] { cloth, cloth };
+        var trim = new MaterialPropertyBlock();
+        trim.SetColor("_BaseColor", new Color(.52f, .40f, .30f));
+        renderer.SetPropertyBlock(trim, 1);
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    internal void Follow(Transform body, Transform eye)
+    {
+        var local = transform.worldToLocalMatrix;
+        var grip = hand.localToWorldMatrix;
+        for (int r = 0; r < Collar.Length; r++) centers[r] = grip.MultiplyPoint3x4(Collar[r]);
+        Vector3 backAlongArm = grip.MultiplyVector(Collar[5] - Collar[4]).normalized;
+        Vector3 end = centers[5];
+        Vector3 outward = (left ? -1 : 1) * body.right;
+        Vector3 shoulder = eye.position + .18f * outward - .235f * Vector3.up - .085f * body.forward;
+        Vector3 span = shoulder - end;
+        Vector3 pole = Vector3.ProjectOnPlane(outward * .65f - Vector3.up - body.forward * .25f, span).normalized;
+        Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f, .22f)
+                            + pole * Mathf.Min(span.magnitude * .12f, .055f);
+        centers[6] = end + backAlongArm * .025f;
+        centers[7] = Vector3.Lerp(end, elbow, .70f);
+        centers[9] = Vector3.Lerp(elbow, shoulder, .24f);
+        centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
+        centers[10] = Vector3.Lerp(elbow, shoulder, .62f);
+        centers[11] = shoulder;
+        Vector3 back = shoulder + outward * .07f - body.forward * .22f;
+        back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f);
+        centers[12] = Vector3.Lerp(shoulder, back, .50f);
+        centers[13] = back;
+        Vector3 previous = grip.MultiplyVector(Vector3.back).normalized;
+        Vector3 across = grip.MultiplyVector(Vector3.right).normalized;
+        for (int r = 0; r < Rings; r++)
+        {
+            Vector3 axis = r < 5 ? previous :
+                (centers[Mathf.Min(Rings - 1, r + 1)] - centers[r - 1]).normalized;
+            if (axis.sqrMagnitude < .5f) axis = previous;
+            across = Quaternion.FromToRotation(previous, axis) * across;
+            Vector3 around = Vector3.Cross(axis, across);
+            previous = axis;
+            for (int s = 0; s <= Sides; s++)
+            {
+                int i = r * Stride + s;
+                Vector3 wide = across * circle[s].x, narrow = around * circle[s].y;
+                vertices[i] = local.MultiplyPoint3x4(centers[r] + wide * Width[r].x + narrow * Width[r].y);
+                normals[i] = local.MultiplyVector(wide / Width[r].x + narrow / Width[r].y).normalized;
+            }
+        }
+        vertices[vertices.Length - 1] = local.MultiplyPoint3x4(back);
+        normals[normals.Length - 1] = local.MultiplyVector(previous).normalized;
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+        mesh.RecalculateBounds();
+    }
+
+    void OnDestroy() { if (mesh) Destroy(mesh); }
+}

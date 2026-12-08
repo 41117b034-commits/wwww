@@ -9,6 +9,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public Chapter3Combat combat;
     public Transform knife, rifle, rightHand, leftHand, bolt, muzzle;
     public Transform cartridge, spentCase;
+    [Header("第一人稱外觀")]
+    public Material sleeveFabric, rifleWood, rifleSteel;
     public GameObject flash;
     public AudioSource audioSource;
     public AudioClip shotClip;
@@ -51,12 +53,33 @@ public sealed class Chapter3Weapons : MonoBehaviour
     public bool ReloadQueued => queuedReload;
     Vector3 boltHome;
     bool initialized;
+    Chapter3AimView aimView;
+    Chapter3RifleSleeve rightSleeve, leftSleeve;
+    Vector3 lastAimPoint;
     void Awake() { Initialize(); }
     void Initialize()
     {
         if (initialized) return;
         initialized = true;
         if (bolt) boltHome = bolt.localPosition;
+        if (rifle && rifleWood && rifleSteel)
+        {
+            // Only the held copy gets these finishes. The stock and moving parts
+            // keep their grain in model space as the player turns the weapon.
+            foreach (var part in rifle.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var original = part.sharedMaterial;
+                if (!original) continue;
+                bool wood = original.name == "Aged cedar boards";
+                if (!wood && original.name != "Rifle dark steel") continue;
+                part.sharedMaterial = wood ? rifleWood : rifleSteel;
+                var props = new MaterialPropertyBlock();
+                props.SetMatrix("_PartToRifle", rifle.worldToLocalMatrix * part.localToWorldMatrix);
+                var filter = part.GetComponent<MeshFilter>();
+                if (filter && filter.sharedMesh && filter.sharedMesh.name == "Cylinder") props.SetFloat("_RoundCap", 1);
+                part.SetPropertyBlock(props);
+            }
+        }
         if (reloadClip && !reloadAudioSource)
         {
             reloadAudioSource = gameObject.AddComponent<AudioSource>();
@@ -162,6 +185,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
     void OnDisable()
     {
         ClearInputBuffer(); StopReloadAudio();
+        aimWeight = 0;
+        if (aimView) aimView.Release();
         if (vrReloadPrompt) vrReloadPrompt.SetActive(false);
         if (combat && combat.crosshair) combat.crosshair.enabled = false;
     }
@@ -353,23 +378,34 @@ public sealed class Chapter3Weapons : MonoBehaviour
         bool showReloadPrompt = vr && Selected == Weapon.Rifle && !Loaded && Reserve > 0 &&
             combat.Fighting && (Reloading || !combat.SchoolEncounter || !combat.SchoolEncounter.RetreatInputActive);
         if (showReloadPrompt && !vrReloadPrompt)
+        {
             vrReloadPrompt = combat.ui.CreateRifleReloadPrompt(combat.hud.transform);
+            if (aimView) aimView.Include(vrReloadPrompt.transform);
+        }
         if (vrReloadPrompt && vrReloadPrompt.activeSelf != showReloadPrompt)
             vrReloadPrompt.SetActive(showReloadPrompt);
         if (Time.time > feedbackUntil) Feedback = "";
-        float aimTarget = Aiming ? 1 : 0; aimWeight = Mathf.MoveTowards(aimWeight, aimTarget, Time.deltaTime * 6);
-        bool showReticle = rightTracked && combat.Fighting && !Supporting() && !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive)
-            && !(vr && HandNeededForInteraction()) && (Selected == Weapon.Knife || Loaded);
-        if (vr && showReticle)
+        bool canPoint = rightTracked && player.ControlsFocused && combat.Fighting && !Supporting() &&
+            !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive) && !(vr && HandNeededForInteraction());
+        bool showReticle = canPoint && (Selected == Weapon.Knife || Loaded);
+        bool canAim = canPoint && Selected == Weapon.Rifle && !Reloading;
+        if (vr && canPoint)
         {
             Ray ray = HandRay(hand);
             float range = Selected == Weapon.Knife ? KnifeRange : RifleRange;
             Vector3 point = combat.Trace(ray.origin, ray.direction, range, out var hit) ? hit.point : ray.GetPoint(range);
-            showReticle = combat.crosshair.PlaceInWorld(transform, player.view, point);
+            lastAimPoint = point;
+            bool inFront = Vector3.Dot(point - player.view.transform.position, player.view.transform.forward) > player.view.nearClipPlane;
+            canAim &= inFront;
+            if (showReticle) showReticle = combat.crosshair.PlaceInWorld(transform, player.view, point);
         }
         else if (!vr) combat.crosshair.RestoreHud();
-        combat.crosshair.SetState(showReticle, Selected, aimWeight);
-        if (combat.Fighting && !vr) player.view.fieldOfView = Mathf.Lerp(60, 43, aimWeight);
+        if (!vr) lastAimPoint = player.view.transform.position + player.view.transform.forward * RifleRange;
+        aimWeight = canAim ? Mathf.MoveTowards(aimWeight, Aiming ? 1 : 0, Time.deltaTime / (Aiming ? .50f : .375f)) : 0;
+        float focus = Mathf.SmoothStep(0, 1, aimWeight);
+        combat.crosshair.SetState(showReticle, Selected, focus);
+        if (!aimView && focus > 0) aimView = player.view.gameObject.AddComponent<Chapter3AimView>();
+        if (aimView) aimView.Show(combat, lastAimPoint, focus);
         knife.gameObject.SetActive(rightTracked && Selected == Weapon.Knife);
         rifle.gameObject.SetActive(rightTracked && Selected == Weapon.Rifle);
         float swing = Mathf.Clamp01((Time.time - swingAt) / .58f);
@@ -417,7 +453,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         {
             knife.localPosition = new Vector3(.25f - arc * .48f, -.17f + arc * .10f, .60f + arc * .12f);
             knife.localRotation = Quaternion.Euler(-12 + arc * 38, -15 - arc * 32, -20 + arc * 104);
-            rifle.localPosition = Vector3.Lerp(new Vector3(.22f, -.22f, .85f), new Vector3(0, -.115f, .95f), aimWeight)
+            rifle.localPosition = Vector3.Lerp(new Vector3(.22f, -.22f, .85f), new Vector3(.16f, -.16f, .84f), focus)
                 + new Vector3(0, -reloadTilt * .08f, -recoil * .065f);
             rifle.localRotation = rifleMotion;
         }
@@ -438,6 +474,9 @@ public sealed class Chapter3Weapons : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && ReloadProgress > .22f && ReloadProgress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f); spentCase.localRotation = Quaternion.Euler(t * 180, t * 90, 0);
         }
+        bool sleeves = vr && Selected == Weapon.Rifle && rifle.gameObject.activeInHierarchy;
+        UpdateSleeve(ref rightSleeve, rightHand, false, sleeves);
+        UpdateSleeve(ref leftSleeve, leftHand, true, vr && Selected == Weapon.Rifle);
         if (vr) return;
         if (rightHand)
         {
@@ -454,6 +493,14 @@ public sealed class Chapter3Weapons : MonoBehaviour
             if (Selected == Weapon.Rifle)
                 PlaceGrip(leftHand, PalmGrip, rifle.TransformPoint(RifleSupportGrip), rifle.rotation * LeftPalmRotation);
         }
+    }
+    void UpdateSleeve(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, bool visible)
+    {
+        visible &= hand && hand.gameObject.activeInHierarchy && sleeveFabric;
+        if (!sleeve && visible) sleeve = Chapter3RifleSleeve.Create(hand, left, sleeveFabric);
+        if (!sleeve) return;
+        if (sleeve.gameObject.activeSelf != visible) sleeve.gameObject.SetActive(visible);
+        if (visible) sleeve.Follow(combat.player.transform, combat.player.view.transform);
     }
     static void PlaceGrip(Transform model, Vector3 localGrip, Vector3 contact, Quaternion rotation)
     {

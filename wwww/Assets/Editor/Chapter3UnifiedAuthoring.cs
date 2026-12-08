@@ -140,6 +140,9 @@ public static class Chapter3UnifiedAuthoring
         w.audioSource=root.gameObject.AddComponent<AudioSource>();w.audioSource.playOnAwake=false;w.audioSource.spatialBlend=0;w.shotClip=AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Chapter2/Audio/rifle_report.wav");
         // Closed grips are local game meshes, with distinct fingers and forearm silhouette.
         w.rightHand=Hand(root,false);w.leftHand=Hand(root,true);
+        w.sleeveFabric=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Woven sleeve.mat");
+        w.rifleWood=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Rifle stock.mat");
+        w.rifleSteel=AssetDatabase.LoadAssetAtPath<Material>(Folder+"/Rifle steel.mat");
         root.gameObject.SetActive(false);
     }
     static Transform Hand(Transform parent,bool left)
