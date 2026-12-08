@@ -2,26 +2,22 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Video;
 
-// A single movie surface covers both eyes. Keep the shortcut inside their shared view.
+// The black surround covers both eyes. The complete movie sits inside their shared view.
 [DisallowMultipleComponent, RequireComponent(typeof(RawImage))]
 public sealed class Chapter2FilmViewport : BaseMeshEffect
 {
     Camera view;
     VideoPlayer player;
-    Chapter2OpeningFraming framing;
     RectTransform shortcut;
-    const float EyeEdgeMargin = .04f;
-    static readonly int PictureBounds = Shader.PropertyToID("_PictureBounds");
+    const float EyeEdgeMargin = .12f;
     Rect coverage, overlap, uv;
     Material filmMaterial, originalMaterial;
-    int firstFrame;
-    bool fullscreen;
+    bool fullscreen, wasStereo;
 
-    public void Bind(Camera camera, VideoPlayer video, Chapter2OpeningFraming layout, RectTransform skipPrompt = null)
+    public void Bind(Camera camera, VideoPlayer video, RectTransform skipPrompt = null)
     {
         view = camera;
         player = video;
-        framing = layout && layout.clip == video.clip ? layout : null;
         shortcut = skipPrompt;
         RestoreMaterial();
         graphic.SetVerticesDirty();
@@ -35,8 +31,10 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
             return;
         }
 
-        Rect both = graphic.GetPixelAdjustedRect(), shared = both;
-        if (graphic.canvas.renderMode == RenderMode.WorldSpace && view.stereoEnabled)
+        Rect screen = graphic.GetPixelAdjustedRect();
+        Rect both = screen, shared = screen;
+        bool stereo = graphic.canvas.renderMode == RenderMode.WorldSpace && view.stereoEnabled;
+        if (stereo)
         {
             var plane = new Plane(transform.forward, transform.position);
             if (!EyeBounds(Camera.MonoOrStereoscopicEye.Left, plane, out Rect left) ||
@@ -49,10 +47,8 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
             shared = new Rect(innerMin, innerMax - innerMin);
         }
         if (both.width <= 0f || both.height <= 0f || shared.width <= 0f || shared.height <= 0f) return;
-        long frame = player.frame;
-        var shot = framing ? framing.ShotAt(System.Math.Max(0L, frame)) : default;
-        Rect source = shot.PictureRect(player.clip);
-        bool sameLayout = fullscreen && firstFrame == shot.firstFrame && SameBounds(coverage, both) && SameBounds(overlap, shared);
+        if (screen.width <= 0f || screen.height <= 0f || player.clip.width == 0 || player.clip.height == 0) return;
+        if (fullscreen && wasStereo == stereo && SameBounds(coverage, both) && SameBounds(overlap, shared)) return;
         if (!fullscreen)
         {
             originalMaterial = graphic.material;
@@ -61,37 +57,31 @@ public sealed class Chapter2FilmViewport : BaseMeshEffect
             graphic.material = filmMaterial;
             fullscreen = true;
         }
-        if (sameLayout) return;
-        firstFrame = shot.firstFrame;
+        wasStereo = stereo;
         coverage = both;
         overlap = shared;
-        if (shortcut)
-        {
-            // These coordinates are on the movie plane. In a headset its visible
-            // extent is larger than the original canvas rectangle.
-            shortcut.anchorMin = shortcut.anchorMax = graphic.rectTransform.pivot;
-            shortcut.anchoredPosition = new Vector2(shared.center.x, shared.yMin + shared.height * .89f);
-            float labelWidth = shared.width * .25f;
-            shortcut.sizeDelta = new Vector2(labelWidth, Mathf.Min(shared.height * .065f, labelWidth * .24f));
-        }
-
-        // One projection for both eyes. Ordinary shots fill the view. Protect the
-        // embedded text before choosing the zoom for a captioned shot.
         float pixelAspect = player.clip.pixelAspectRatioDenominator == 0 ? 1f :
             (float)player.clip.pixelAspectRatioNumerator / player.clip.pixelAspectRatioDenominator;
-        float aspect = player.clip.width * pixelAspect * source.width / (player.clip.height * source.height);
-        float width = Mathf.Max(both.width, both.height * aspect);
-        if (shot.showWholeCard) width = Mathf.Min(shared.width, shared.height * aspect);
-        else if (shot.centeredCaptionWidth > 0f)
-            width = Mathf.Min(width, shared.width * source.width / shot.centeredCaptionWidth, shared.height * aspect);
+        float aspect = player.clip.width * pixelAspect / player.clip.height;
+        // Cap the physical screen size even when a headset has a very wide field of view.
+        float maxWidth = Mathf.Min(screen.width, shared.width);
+        float maxHeight = Mathf.Min(screen.height, shared.height * (stereo ? .78f : 1f));
+        float width = Mathf.Min(maxWidth, maxHeight * aspect);
         Vector2 size = new Vector2(width, width / aspect);
-        var center = shot.showWholeCard || shot.centeredCaptionWidth > 0f ? shared.center : both.center;
-        var picture = new Rect(center - size * .5f, size);
-        if (shot.keepBottomCaption) picture.y = shared.yMin;
-        var scale = new Vector2(source.width / picture.width, source.height / picture.height);
-        uv = new Rect(source.min + Vector2.Scale(coverage.min - picture.min, scale),
-            Vector2.Scale(coverage.size, scale));
-        filmMaterial.SetVector(PictureBounds, new Vector4(source.xMin, source.yMin, source.xMax, source.yMax));
+        var picture = new Rect(shared.center - size * .5f, size);
+        uv = new Rect((coverage.xMin - picture.xMin) / size.x, (coverage.yMin - picture.yMin) / size.y,
+            coverage.width / size.x, coverage.height / size.y);
+        if (shortcut)
+        {
+            shortcut.anchorMin = shortcut.anchorMax = graphic.rectTransform.pivot;
+            float labelWidth = shared.width * .25f;
+            float labelHeight = Mathf.Min(shared.height * .065f, labelWidth * .24f);
+            shortcut.sizeDelta = new Vector2(labelWidth, labelHeight);
+            float labelY = stereo
+                ? Mathf.Min(shared.yMax - labelHeight * .5f, picture.yMax + shared.height * .025f + labelHeight * .5f)
+                : shared.yMin + shared.height * .89f;
+            shortcut.anchoredPosition = new Vector2(shared.center.x, labelY);
+        }
         graphic.SetVerticesDirty();
     }
 

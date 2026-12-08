@@ -23,7 +23,8 @@ public sealed class Chapter2Presentation : MonoBehaviour
     float desktopPixelsPerUnit;
     bool worldAnchored, readyToAnchor;
     const float PanelDistance = 2.7f;
-    const float FilmDistance = 6.5f;
+    const float FilmDistance = 10f;
+    const float FilmCanvasScale = .0055f; // The 1600 x 900 movie canvas stays 8.8 x 4.95 metres.
     bool filmViewActive, restoreFilmPointer;
     int previousMask, previousCanvasLayer, previousVideoLayer;
     CameraClearFlags previousClearFlags;
@@ -190,7 +191,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
             panel.SetParent(eye, false);
             panel.SetLocalPositionAndRotation(Vector3.forward * (filmViewActive ? FilmDistance : PanelDistance), Quaternion.identity);
         }
-        panel.localScale = Vector3.one * (.0023f * (filmViewActive ? FilmDistance / PanelDistance : 1f));
+        panel.localScale = Vector3.one * (filmViewActive ? FilmCanvasScale : .0023f);
     }
     public void Line(string name, string text)
     {

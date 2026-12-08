@@ -374,7 +374,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             var viewport = ui.videoImage.GetComponent<Chapter2FilmViewport>();
             if (!viewport) viewport = ui.videoImage.gameObject.AddComponent<Chapter2FilmViewport>();
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
-            viewport.Bind(player.view, video, openingFraming, ShowOpeningControls());
+            viewport.Bind(player.view, video, ShowOpeningControls());
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd;
             video.Prepare(); float began = Time.realtimeSinceStartup;
             while (!video.isPrepared && !videoError && Time.realtimeSinceStartup - began < videoPrepareTimeout && !skip) yield return null;
