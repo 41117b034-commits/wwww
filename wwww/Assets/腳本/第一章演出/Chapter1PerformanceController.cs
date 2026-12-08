@@ -1066,6 +1066,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         // Keep sampling between panels so a held button cannot choose the next option.
         UpdateVRChoiceInput();
+        UpdateDanceRhythm();
 
         physicalDeliveryInputConsumed = false;
         UpdatePhysicalWeddingDelivery();
@@ -1427,6 +1428,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         GameLanguageSettings.Changed -= ClearGuestSpeech;
         ClearGuestSpeech();
+        StopDanceRhythm();
+        if (danceJoinButton) danceJoinButton.gameObject.SetActive(false);
         if (chapterObjective) chapterObjective.transform.parent.gameObject.SetActive(false);
         if (weddingDirection) weddingDirection.gameObject.SetActive(false);
         if (foodDirection) foodDirection.gameObject.SetActive(false);
@@ -1838,7 +1841,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void UpdateCenterInteractionInput()
     {
-        if (!ShouldAllowCenterInteractionInput())
+        if (danceRoutineRunning || !ShouldAllowCenterInteractionInput())
         {
             return;
         }
@@ -1852,7 +1855,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         bool clickToDance = danceJoinButton && danceJoinButton.gameObject.activeInHierarchy
             && chapterCanvas.renderMode == RenderMode.ScreenSpaceOverlay
             && Cursor.lockState == CursorLockMode.Locked && Input.GetMouseButtonDown(0);
-        if ((clickToDance || weddingPrimaryPressed || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey)) && CanUseDanceInteraction())
+        bool gamepadJoin = UnityEngine.InputSystem.Gamepad.current?.buttonSouth.wasPressedThisFrame == true;
+        if ((clickToDance || gamepadJoin || weddingPrimaryPressed || IsCenterActionPressed(GetDanceInteractionKey(), centerDanceAltKey, centerDanceGamepadKey)) && CanUseDanceInteraction())
         {
             JoinDance(null, playerRoot);
             return;
@@ -1898,7 +1902,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void UpdatePhysicalWeddingDelivery()
     {
-        if (!usePhysicalWeddingDelivery || !IsFreeExplorationActive() || policeSequenceStarted || waitingForChoice)
+        if (danceRoutineRunning || !usePhysicalWeddingDelivery || !IsFreeExplorationActive() || policeSequenceStarted || waitingForChoice)
         {
             return;
         }
@@ -3519,7 +3523,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private bool ShouldShowCenterInteractionMenu()
     {
-        if (!showCenterInteractionMenu || !IsFreeExplorationActive())
+        if (danceRoutineRunning || !showCenterInteractionMenu || !IsFreeExplorationActive())
         {
             return false;
         }
@@ -3665,7 +3669,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             {
                 return danceFinished
                     ? ""
-                    : "右手 A　加入舞蹈";
+                    : (CanUseDanceInteraction() ? DanceJoinPrompt : "前往舞圈");
             }
 
             Transform wineSource = ResolvePhysicalPickupPoint(true);
@@ -3725,7 +3729,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         if (AreWineAndFoodTasksComplete() && !danceFinished)
         {
-            return "右手 A　加入舞蹈";
+            return CanUseDanceInteraction() ? DanceJoinPrompt : "前往舞圈";
         }
 
         return "";
@@ -3809,7 +3813,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
         else
         {
-            danceText = "右手 A  加入舞蹈";
+            danceText = CanUseDanceInteraction() ? DanceJoinPrompt : "前往舞圈";
         }
 
         if (usePhysicalWeddingDelivery)
@@ -7413,7 +7417,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        danceFinished = true;
         StartCoroutine(PlayDanceRoutine(centerOverride, playerOverride));
     }
 
@@ -7423,7 +7426,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         SetPlayerControl(false);
         ApplyDancePlayerHandsScale();
         ApplyDancePlayerViewHeight();
-        SetMission("跟著鼓聲，與族人一起跳舞");
+        SetMission(DanceSwingPrompt + "\n" + DanceTapPrompt);
         Chapter1CircleDancer greeter = null;
         float nearest = float.MaxValue;
         foreach (var dancer in weddingCrowdDancers)
@@ -7436,6 +7439,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
         ShowCharacterLine(greeter ? greeter.transform : null, "族人", "來，跟著鼓聲一起踏步。今晚讓祖靈聽見我們的歌。", 3f);
         SetWeddingPlayerSlotActive(true);
+        StartDanceRhythm();
         yield return new WaitForSeconds(1f);
 
         PlayDirector(danceTimeline);
@@ -7465,6 +7469,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield return WaitForDirector(danceTimeline, danceDuration);
         }
 
+        StopDanceRhythm();
+        danceFinished = true;
+        SetMission(DanceCompletePrompt);
+        yield return new WaitForSeconds(2f);
+
         bool cutFromDance = IsNewPoliceScene() && requireAllWeddingTasksBeforePolice
             && autoStartPoliceAfterWeddingTasks && AreWineAndFoodTasksComplete();
         if (!cutFromDance) SetWeddingPlayerSlotActive(false, center);
@@ -7472,15 +7481,12 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         RestoreDancePlayerViewHeight();
         danceRoutineRunning = false;
         if (!cutFromDance) SetPlayerControl(true);
+        SetMission("");
         UpdateWeddingQuestMission();
 
         if (requireAllWeddingTasksBeforePolice)
         {
             TryStartPoliceAfterWeddingTasks();
-            if (!policeStartQueued && !policeSequenceStarted)
-            {
-                SetTemporaryMission("舞蹈完成。還有婚禮任務尚未完成。", 4f, true);
-            }
             yield break;
         }
 
@@ -7492,10 +7498,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         else if (startPoliceAfterDance && !useExplorationTimer)
         {
             StartPoliceSequence();
-        }
-        else
-        {
-            SetTemporaryMission("舞蹈結束。你可以繼續自由探索。", 4f, true);
         }
     }
 
@@ -7583,6 +7585,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         PlayChapterUiClick();
 
+        StopDanceRhythm();
         // The skip is a clean story transition. Stop any delivery/dance coroutine
         // before changing the quest state so it cannot move an actor afterwards.
         if (groomPose) groomPose.FinishInvitation();
@@ -7752,7 +7755,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void UpdateWeddingQuestMission()
     {
-        if (!showWeddingQuestProgress || policeSequenceStarted || chapterCompleted)
+        if (!showWeddingQuestProgress || danceRoutineRunning || policeSequenceStarted || chapterCompleted)
         {
             return;
         }

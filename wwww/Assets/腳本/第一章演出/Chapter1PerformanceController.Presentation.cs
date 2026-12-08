@@ -14,7 +14,7 @@ public partial class Chapter1PerformanceController
     private Text foodDirection;
     private Text brideName, groomName;
     private Button danceJoinButton;
-    private Text danceJoinLabel;
+    private Text danceJoinLabel, danceTapLabel;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
     private SpriteRenderer wineWorldHint, foodWorldHint;
@@ -68,9 +68,23 @@ public partial class Chapter1PerformanceController
             danceJoinLabel.rectTransform.anchorMin = Vector2.zero;
             danceJoinLabel.rectTransform.anchorMax = Vector2.one;
             danceJoinLabel.rectTransform.sizeDelta = Vector2.zero;
-            danceJoinLabel.fontSize = 24;
+            danceJoinLabel.rectTransform.offsetMin = new Vector2(12f, 0f);
+            danceJoinLabel.rectTransform.offsetMax = new Vector2(-12f, 0f);
+            danceJoinLabel.fontStyle = FontStyle.Bold;
+            danceJoinLabel.resizeTextForBestFit = true;
+            danceJoinLabel.resizeTextMinSize = 18;
+            danceJoinLabel.resizeTextMaxSize = 32;
             danceJoinLabel.color = new Color(1f, .92f, .74f);
+            danceJoinLabel.text = DanceJoinPrompt;
             danceJoinLabel.gameObject.SetActive(true);
+
+            danceTapLabel = Instantiate(danceJoinLabel, rect, false);
+            danceTapLabel.name = "DanceButtonAlternative";
+            danceTapLabel.rectTransform.anchorMax = new Vector2(1f, .47f);
+            danceTapLabel.fontStyle = FontStyle.Normal;
+            danceTapLabel.resizeTextMaxSize = 26;
+            danceTapLabel.text = DanceTapPrompt;
+            danceTapLabel.gameObject.SetActive(false);
             buttonObject.SetActive(false);
             wineActionBadge = CreateActionBadge(weddingDirection);
             foodActionBadge = CreateActionBadge(foodDirection);
@@ -134,7 +148,7 @@ public partial class Chapter1PerformanceController
         if (xrActive && Camera.main) chapterViewCamera = Camera.main;
         ConfigureChapterCanvas(xrActive);
         if (!weddingDirection) return;
-        bool exploring = IsFreeExplorationActive() && !openingStoryPlaying
+        bool exploring = IsFreeExplorationActive() && !openingStoryPlaying && !danceRoutineRunning
             && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic)
             && !(interactionAnimationRunning || physicalDeliveryAnimating);
         var quest = chapterObjective.transform.parent.gameObject;
@@ -144,14 +158,45 @@ public partial class Chapter1PerformanceController
             string task = string.IsNullOrEmpty(missionText) ? GetWeddingQuestMissionText() : missionText;
             if (chapterObjective.text != task) chapterObjective.text = task;
         }
-        bool canJoin = exploring && CanUseDanceInteraction();
-        if (danceJoinButton.gameObject.activeSelf != canJoin) danceJoinButton.gameObject.SetActive(canJoin);
-        if (canJoin) danceJoinLabel.text = "加入舞蹈　［A］";
+        UpdateDancePrompt(exploring && CanUseDanceInteraction());
         bool introducing = !policeSequenceStarted && ((openingStoryPlaying && (!fadeCanvas || fadeCanvas.alpha < .15f))
             || (exploring && Time.time < greetingUntil && !WeddingActionPlaying));
         UpdateWeddingName(groomName, groomPose, introducing);
         UpdateWeddingName(brideName, bridePose, introducing);
         UpdateWeddingDirection(exploring);
+    }
+
+    private void UpdateDancePrompt(bool canJoin)
+    {
+        bool dancing = danceRoutineRunning && !policeSequenceStarted && !chapterCompleted;
+        bool visible = canJoin || dancing;
+        if (danceJoinButton.gameObject.activeSelf != visible) danceJoinButton.gameObject.SetActive(visible);
+        if (!visible) return;
+
+        // During the dance this same panel presents instructions. It must not catch another click.
+        if (danceJoinButton.enabled != canJoin)
+        {
+            danceJoinButton.enabled = canJoin;
+            danceJoinButton.targetGraphic.raycastTarget = canJoin;
+            RectTransform panel = (RectTransform)danceJoinButton.transform;
+            panel.anchorMin = dancing ? new Vector2(.13f, .71f) : new Vector2(.5f, .22f);
+            panel.anchorMax = dancing ? new Vector2(.87f, .85f) : panel.anchorMin;
+            panel.sizeDelta = dancing ? Vector2.zero : new Vector2(326f, 56f);
+            panel.anchoredPosition = Vector2.zero;
+        }
+        bool showAlternative = dancing && !danceFinished;
+        if (danceTapLabel.gameObject.activeSelf != showAlternative)
+        {
+            danceTapLabel.gameObject.SetActive(showAlternative);
+            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, showAlternative ? .47f : 0f);
+        }
+        string prompt = DanceJoinPrompt;
+        if (dancing)
+        {
+            prompt = danceFinished ? DanceCompletePrompt : DanceSwingPrompt;
+            if (!danceFinished && Time.time < danceHitVisibleUntil) prompt = DanceHitPrompt;
+        }
+        if (danceJoinLabel.text != prompt) danceJoinLabel.text = prompt;
     }
 
     private void ConfigureChapterCanvas(bool vr)
