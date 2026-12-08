@@ -37,16 +37,21 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     Chapter2QuestionInput input;
     float deadline, answerVisibleUntil;
     int conversationVersion;
-    string pendingQuestion;
+    string pendingQuestion, pendingAnswer;
     Keyboard imeKeyboard;
     bool imeComposing;
     int lastCompositionFrame = -10;
 
+    public void PrepareDialogue()
+    {
+        if (client) return;
+        client = GetComponent<Chapter2LocalDialogue>();
+        if (!client) client = gameObject.AddComponent<Chapter2LocalDialogue>();
+        client.StartCoroutine(client.PrepareForest());
+    }
     void EnsureUI()
     {
         if (panel) return;
-        client = GetComponent<Chapter2LocalDialogue>();
-        if (!client) client = gameObject.AddComponent<Chapter2LocalDialogue>();
         var parent = chapter.ui.canvas.transform;
         var statusArea = chapter.ui.StatusArea;
         var timerBox = Box(statusArea, "Exploration timer", new Vector2(.68f, .89f), new Vector2(.98f, .975f), new Color(.025f, .04f, .035f, .90f));
@@ -95,6 +100,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
 
     public IEnumerator Explore(float seconds)
     {
+        PrepareDialogue();
         EnsureUI();
         zhuyin.Prepare();
         chapter.forestEscort.BeginExploration();
@@ -107,7 +113,6 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         chapter.ui.hint.text = "";
         chapter.player.canMove = true; chapter.player.canLook = true;
         ShowExplorationControls(true);
-        client.StartCoroutine(client.Prepare());
         while (Active && !skipRequested && RemainingSeconds > 0) yield return null;
         if (!Active) yield break;
         HideGreetings();
@@ -260,17 +265,22 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         if (question.Length > 240) question = question.Substring(0, 240);
         if (keyboardOpen) SetKeyboardVisible(false);
         current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
-        LastError = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
+        LastError = null; pendingAnswer = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
         var speaker = current; int version = conversationVersion;
         client.StartCoroutine(client.Ask(speaker, histories[speaker], question, (answer, error) =>
         {
             if (!Active || current != speaker || version != conversationVersion) return;
-            pendingQuestion = null; LastReply = answer; LastError = error;
+            pendingQuestion = null; pendingAnswer = null; LastReply = answer; LastError = error;
             float seconds = Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
             answerVisibleUntil = Time.unscaledTime + seconds;
             if (!string.IsNullOrWhiteSpace(answer)) speaker.GetComponent<Chapter2Actor>().BeginSpeech(answer, seconds);
             RefreshTranscript();
             StartCoroutine(RefocusQuestionInput());
+        }, partial =>
+        {
+            if (!Active || current != speaker || version != conversationVersion) return;
+            pendingAnswer = partial;
+            RefreshTranscript();
         }));
         return true;
     }
@@ -280,7 +290,11 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         var text = new StringBuilder();
         foreach (var message in histories[current])
         { text.Append(message.role == "user" ? "你：" : DisplayName(current) + "："); text.AppendLine(message.content); text.AppendLine(); }
-        if (pendingQuestion != null) { text.AppendLine("你：" + pendingQuestion); text.AppendLine("……"); }
+        if (pendingQuestion != null)
+        {
+            text.AppendLine("你：" + pendingQuestion);
+            text.AppendLine(string.IsNullOrEmpty(pendingAnswer) ? "……" : DisplayName(current) + "：" + pendingAnswer);
+        }
         if (LastError != null) text.AppendLine("（" + LastError + "）");
         if (text.Length == 0) text.Append("你可以詢問眼前的環境、生活，或任何想聊的事情。");
         transcript.text = text.ToString(); Canvas.ForceUpdateCanvases(); scroll.verticalNormalizedPosition = 0;
@@ -298,7 +312,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
             current.GetComponent<Chapter2Actor>().speaking = false;
             current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
         }
-        current = null; pendingQuestion = null; answerVisibleUntil = 0;
+        current = null; pendingQuestion = null; pendingAnswer = null; answerVisibleUntil = 0;
         if (client && client.Busy) client.CancelRequest();
         if (panel) { panel.SetActive(false); input.ClearDraft(); }
         if (timer) timer.transform.parent.gameObject.SetActive(Active);

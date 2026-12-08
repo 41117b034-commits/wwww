@@ -249,6 +249,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     IEnumerator Run()
     {
         SetStage(Stage.Intro); ui.objective.text = "新規定"; ui.hint.text = "";
+        exploration.PrepareDialogue();
         yield return Intro();
         ui.videoImage.gameObject.SetActive(false); ui.fade.color = Color.black;
         player.Warp(new Vector3(0, .08f, -17), sacredTree.position);
