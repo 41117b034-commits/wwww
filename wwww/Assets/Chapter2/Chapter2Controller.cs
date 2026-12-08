@@ -70,6 +70,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     Chapter2Axe choppingAxe;
     bool choppingInVR;
+    float chopMarkHeight = 1.82f;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
     GameObject openingSkipPrompt;
@@ -182,8 +183,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     bool TryGetChopContact(Vector3 origin, out RaycastHit contact)
     {
         contact = default;
-        origin.y = sacredTree.position.y + 1.15f;
-        Vector3 inward = sacredTree.position + Vector3.up * 1.15f - origin;
+        origin.y = sacredTree.position.y + chopMarkHeight;
+        Vector3 inward = Vector3.ProjectOnPlane(sacredTree.position - origin, Vector3.up);
         return trunkSurface && trunkSurface.Raycast(new Ray(origin, inward.normalized), out contact, 2.9f);
     }
     public void Choose(int choice)
@@ -201,12 +202,11 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (!tool || tool.IsSwinging) return false;
         if (!AtTree)
         { ui.hint.text = "靠近巨木前的斧痕，再進行砍伐。"; return false; }
-        Vector3 direction = sacredTree.position + Vector3.up * 1.2f - player.view.transform.position;
-        if (Vector3.Angle(player.view.transform.forward, direction) > 40)
+        if (!TryGetChopContact(out RaycastHit contact))
+        { ui.hint.text = "靠近樹幹上的斧痕再落斧。"; return false; }
+        if (Vector3.Angle(player.view.transform.forward, contact.point - player.view.transform.position) > 40)
         { ui.hint.text = "面向巨木的樹幹再落斧。"; return false; }
         ui.hint.text = DesktopChopHint;
-        if (!TryGetChopContact(out RaycastHit contact))
-        { ui.hint.text = "再靠近樹幹正面的黃色位置，讓斧刃能碰到木頭。"; return false; }
         nextCut = Time.time + .85f;
         StartCoroutine(SwingAxe(tool, contact, ui.InChopWindow(RhythmPhase)));
         return true;
@@ -214,6 +214,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     void ConfigureChoppingMode()
     {
         choppingInVR = player.IsVR;
+        if (choppingAxe && TryGetChopContact(out var mark)) choppingAxe.PlaceCutMark(mark);
         // Room-scale head and hand poses keep updating while the virtual stance stays put.
         player.canMove = !choppingInVR && (!choppingAxe || !choppingAxe.IsSwinging);
         ui.objective.text = choppingInVR ? "在綠色區間砍中樹幹五次" : "對準樹幹，小心落斧";

@@ -224,20 +224,41 @@ public sealed class Chapter2Axe : MonoBehaviour
         }
         transform.localPosition = homePosition; transform.localRotation = homeRotation; IsSwinging = false;
     }
-    void ShowImpact(RaycastHit hit)
+    public void PlaceCutMark(RaycastHit hit)
     {
         if (!scar)
         {
-            scar = GameObject.CreatePrimitive(PrimitiveType.Cube).transform; scar.name = "Fresh axe notch"; Destroy(scar.GetComponent<Collider>());
+            scar = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+            scar.name = "Fresh axe notch";
+            var shape = scar.GetComponent<Collider>(); shape.enabled = false; Destroy(shape);
             scar.GetComponent<Renderer>().sharedMaterial = cutWood;
+        }
+        scar.SetParent(hit.collider.transform, true);
+        scar.SetPositionAndRotation(hit.point + hit.normal * .012f,
+            Quaternion.LookRotation(hit.normal, Vector3.up) * Quaternion.Euler(0, 0, -12));
+        SizeCutMark();
+    }
+
+    void SizeCutMark()
+    {
+        float cuts = Mathf.Min(Impacts, 10);
+        // Compensate for the authored tree's vertical scaling.
+        var scale = scar.parent.lossyScale;
+        scar.localScale = new Vector3((.20f + cuts * .025f) / scale.x,
+            (.045f + cuts * .004f) / scale.y, .012f / scale.z);
+    }
+
+    void ShowImpact(RaycastHit hit)
+    {
+        if (!scar) PlaceCutMark(hit);
+        else SizeCutMark();
+        if (!chips)
+        {
             var debris = new GameObject("Flying wood chips"); chips = debris.AddComponent<ParticleSystem>();
             var main = chips.main; main.playOnAwake = false; main.loop = false; main.startLifetime = .5f; main.startSpeed = 1.8f; main.startSize = .035f; main.gravityModifier = 1; main.maxParticles = 80; main.simulationSpace = ParticleSystemSimulationSpace.World;
             var emission = chips.emission; emission.enabled = false; var shape = chips.shape; shape.shapeType = ParticleSystemShapeType.Cone; shape.angle = 40; shape.radius = .07f;
             var renderer = chips.GetComponent<ParticleSystemRenderer>(); renderer.renderMode = ParticleSystemRenderMode.Mesh; renderer.mesh = scar.GetComponent<MeshFilter>().sharedMesh; renderer.sharedMaterial = cutWood;
         }
-        scar.SetParent(hit.collider.transform, true); scar.position = hit.point + hit.normal * .012f;
-        scar.rotation = Quaternion.LookRotation(hit.normal, Vector3.up) * Quaternion.Euler(0, 0, -12);
-        scar.localScale = new Vector3(.12f + Mathf.Min(Impacts, 10) * .03f, .035f + Mathf.Min(Impacts, 10) * .006f, .012f);
         chips.transform.SetPositionAndRotation(hit.point + hit.normal * .04f, Quaternion.LookRotation(hit.normal + Vector3.up * .5f)); chips.Emit(14);
     }
     void OnDestroy() { if (scar) Destroy(scar.gameObject); if (chips) Destroy(chips.gameObject); }

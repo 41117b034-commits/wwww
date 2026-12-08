@@ -152,8 +152,8 @@ public sealed class Chapter2Presentation : MonoBehaviour
             r.sizeDelta = new Vector2(1600, 900);
             PlaceVRCanvas(anchor, meterTarget);
             // Keep status text in the binocular centre without shrinking its glyphs or the film.
-            status.anchorMin = new Vector2(.22f, .06f);
-            status.anchorMax = new Vector2(.78f, .84f);
+            status.anchorMin = new Vector2(.22f, .20f);
+            status.anchorMax = new Vector2(.78f, .98f);
             desktopMeterMin = progress.anchorMin;
             progress.anchorMin = new Vector2(.65f, desktopMeterMin.y);
         }

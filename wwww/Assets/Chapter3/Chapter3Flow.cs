@@ -48,6 +48,10 @@ public sealed class Chapter3Flow : MonoBehaviour
             Approach.Initialize(this);
         }
     }
+    readonly Chapter3RenderQuality renderQuality = new Chapter3RenderQuality();
+    void OnEnable() => renderQuality.Apply();
+    void OnDisable() => renderQuality.Restore();
+
     void Start()
     {
         combat.ShowHealth(combat.Health);

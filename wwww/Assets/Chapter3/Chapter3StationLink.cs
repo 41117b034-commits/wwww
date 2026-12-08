@@ -104,10 +104,12 @@ public sealed class Chapter3StationLink : MonoBehaviour
         var original=filter.sharedMesh;var source=original.vertices;var uv=original.uv;
         var verts=new List<Vector3>();var tex=new List<Vector2>();var triangles=new List<int>();
         var indices=original.triangles;
+        bool road=filter.name=="山路地面";
         for(int i=0;i<indices.Length;i+=3)
         {
             var polygon=new List<(Vector3 p,Vector2 uv)>();
             for(int j=0;j<3;j++){int n=indices[i+j];polygon.Add((filter.transform.TransformPoint(source[n]),uv.Length==source.Length?uv[n]:Vector2.zero));}
+            bool roadTop=road && Vector3.Cross(polygon[1].p-polygon[0].p,polygon[2].p-polygon[0].p).y>0;
             var clipped=new List<(Vector3 p,Vector2 uv)>();
             for(int j=0;j<polygon.Count;j++)
             {
@@ -121,7 +123,10 @@ public sealed class Chapter3StationLink : MonoBehaviour
             {
                 var point=v.p;
                 if(keepNorth&&filter.name=="交戰山谷地形")point.y=JoinedValleyHeight(point);
-                verts.Add(filter.transform.InverseTransformPoint(point));tex.Add(v.uv);
+                verts.Add(filter.transform.InverseTransformPoint(point));
+                // Continue the courtyard's eight-metre dirt tiles along the 49 m road.
+                Vector3 stationPoint=point-Origin;
+                tex.Add(roadTop ? new Vector2(stationPoint.x,stationPoint.z)/8f : v.uv);
             }
             for(int n=1;n+1<clipped.Count;n++)triangles.AddRange(new[]{start,start+n,start+n+1});
         }

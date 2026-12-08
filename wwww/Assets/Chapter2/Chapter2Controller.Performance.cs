@@ -163,6 +163,9 @@ public sealed partial class Chapter2Controller
         bool fade = player.IsVR;
         if (fade) yield return Fade(1, .18f);
         Vector3 approach = treeApproach.position;
+        // Set the height once per stance so a head turn or a small crouch cannot move the mark.
+        chopMarkHeight = player.IsVR && player.TryGetTrackedHeadPosition(out var head)
+            ? Mathf.Clamp(head.y - .08f, 1.15f, 2.15f) : 1.70f;
         if (player.IsVR)
         {
             // Locate the bark from the scene marker, independently of where the

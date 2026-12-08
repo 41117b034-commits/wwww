@@ -172,12 +172,7 @@ public sealed partial class Chapter2Exploration
     void RefreshKeyboard()
     {
         if (!zhuyin.Composing && zhuyin.Predict(input.text, input.InsertionIndex)) candidatePage = 0;
-        if (zhuyin.Composing)
-            keyboardHint = zhuyin.Display + (zhuyin.Candidates.Count == 0 ? "　請繼續拼音或退格。" : "　可以繼續拼音，或點選字詞。");
-        else if (zhuyin.Candidates.Count > 0)
-            keyboardHint = "接下來可能想打的字詞，點選即可接在游標處。";
-        else
-            keyboardHint = layoutVR ? "用任一手對準按鍵，扣放扳機可連打注音，再選整個詞。聲調可省略。" : "可連打多字注音，再點選整個詞。聲調可省略。";
+        keyboardHint = zhuyin.Composing ? zhuyin.Display : "";
         int first = candidatePage * CandidatesPerPage;
         previousPage.interactable = first > 0;
         nextPage.interactable = first + CandidatesPerPage < zhuyin.Candidates.Count;

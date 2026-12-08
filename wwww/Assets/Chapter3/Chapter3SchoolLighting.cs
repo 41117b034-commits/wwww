@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 // The connector and school share one daylight state before the gate handoff.
 // Only runtime light values change; serialized lighting is restored on reset.
 public sealed class Chapter3SchoolLighting : MonoBehaviour
 {
-    const float SchoolFogDensity=.0065f;
+    const float SchoolFogDensity=.0048f;
     readonly List<Light> previousLights=new List<Light>();
     Light schoolSun,previousSun;
     SunState schoolState,approachState;
@@ -101,4 +103,32 @@ public sealed class Chapter3SchoolLighting : MonoBehaviour
         captured=approaching=false;
     }
     void OnDisable(){Restore();}
+}
+
+// The same scene camera draws the station, road and school. Scope the sampling
+// settings to its lifetime, including direct entry and a return to the menu.
+internal sealed class Chapter3RenderQuality
+{
+    RenderPipelineAsset previous;
+    UniversalRenderPipelineAsset pipeline;
+
+    public void Apply()
+    {
+        if (pipeline || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)) return;
+        previous = QualitySettings.renderPipeline;
+        pipeline = Object.Instantiate(source);
+        pipeline.name = "Chapter 3 scene detail";
+        pipeline.hideFlags = HideFlags.DontSave;
+        pipeline.renderScale = Mathf.Max(1.12f, source.renderScale);
+        pipeline.msaaSampleCount = Mathf.Max(2, source.msaaSampleCount);
+        QualitySettings.renderPipeline = pipeline;
+    }
+
+    public void Restore()
+    {
+        if (!pipeline) return;
+        if (QualitySettings.renderPipeline == pipeline) QualitySettings.renderPipeline = previous;
+        Object.Destroy(pipeline);
+        pipeline = null;
+    }
 }
