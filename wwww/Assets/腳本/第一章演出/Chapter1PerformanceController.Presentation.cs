@@ -15,12 +15,9 @@ public partial class Chapter1PerformanceController
     private Text brideName, groomName;
     private Button danceJoinButton;
     private Text danceJoinLabel, danceTapLabel;
-    private enum DanceCard { Unset, Join, Instructions, Hit, Counts, Complete }
+    private enum DanceCard { Unset, Join, Playing, Complete }
     private DanceCard shownDanceCard;
-    private RectTransform danceBeatGuide;
-    private readonly Image[] danceCounts = new Image[4];
-    private int paintedDanceBeat, paintedDanceHit;
-    private bool paintedPickup;
+    private RectTransform danceBeatGuide, danceTimingCursor;
     private Image wineActionBadge, foodActionBadge;
     private Sprite actionBadgeSprite;
     private WeddingHintBoard wineHint, foodHint, danceHint;
@@ -92,6 +89,7 @@ public partial class Chapter1PerformanceController
             danceTapLabel.text = DanceTapPrompt;
             danceTapLabel.gameObject.SetActive(false);
             CreateDanceBeatGuide(rect);
+            if (dialogueUI) dialogueUI.PrepareDanceCaption(rect, chapterObjective.font);
             buttonObject.SetActive(false);
             wineActionBadge = CreateActionBadge(weddingDirection);
             foodActionBadge = CreateActionBadge(foodDirection);
@@ -171,17 +169,22 @@ public partial class Chapter1PerformanceController
         UpdateWeddingDirection(exploring);
     }
 
+    const float DanceTimingPanelWidth = 560f;
+    float danceTimingScale;
+    Vector3 danceTimingOffset;
+
     private void UpdateDancePrompt(bool canJoin)
     {
         bool dancing = danceRoutineRunning && !policeSequenceStarted && !chapterCompleted;
         var guide = dancing && dancePartner ? dancePartner : canJoin || dancing ? FindDanceGuide() : null;
         Transform host = guide ? guide.transform : (canJoin || dancing ? groomActor : null);
         float height = WeddingHintHeight;
-        // Hang the card above the inner shoulder. It stays with this dancer as
-        // the circle moves and clears their head during the invitation.
+        // The wider meter sits just inside the circle, clear of the caller's face.
         Vector3 inward = host && danceCenter ? Vector3.ProjectOnPlane(danceCenter.position - host.position, Vector3.up).normalized : Vector3.zero;
-        danceHint.Place(this, host, true, height * .00088f, height * (dancing ? .105f : .20f),
-            inward * (height * (dancing ? .27f : .08f)));
+        bool seated = dancing && danceTimingScale > 0f;
+        Vector3 offset = seated ? danceTimingOffset : inward * (height * (dancing ? .27f : .08f));
+        danceHint.Place(this, host, true, seated ? danceTimingScale : height * .00088f,
+            height * (dancing ? -.045f : .20f), offset);
         bool visible = host && danceHint.canvas.gameObject.activeSelf;
         if (danceJoinButton.gameObject.activeSelf != visible) danceJoinButton.gameObject.SetActive(visible);
         if (!visible) return;
@@ -195,71 +198,62 @@ public partial class Chapter1PerformanceController
             danceJoinButton.enabled = canJoin;
             danceJoinButton.targetGraphic.raycastTarget = canJoin;
         }
-        bool activeDance = dancing && !danceFinished;
-        bool hit = activeDance && Time.time < danceHitVisibleUntil;
-        bool following = activeDance && DanceBeatPosition >= 4f && lastDanceHit >= 0 && DanceBeatPosition - lastDanceHit < 4f;
-        DanceCard card = !dancing ? DanceCard.Join : danceFinished ? DanceCard.Complete
-            : hit ? DanceCard.Hit : following ? DanceCard.Counts : DanceCard.Instructions;
+        bool playing = dancing && !danceFinished;
+        DanceCard card = !dancing ? DanceCard.Join : playing ? DanceCard.Playing : DanceCard.Complete;
         if (card != shownDanceCard)
         {
             shownDanceCard = card;
-            bool instructions = card == DanceCard.Instructions;
-            bool compact = card == DanceCard.Hit || card == DanceCard.Counts;
+            bool showScore = card == DanceCard.Complete && danceFeedback != null;
             var panel = (RectTransform)danceJoinButton.transform;
-            panel.sizeDelta = instructions ? new Vector2(560f, 96f)
-                : compact ? new Vector2(210f, 48f) : new Vector2(dancing ? 410f : 262f, 56f);
-            panel.anchoredPosition = Vector2.zero;
-            danceJoinButton.targetGraphic.color = new Color(.14f, .10f, .065f, card == DanceCard.Counts ? 0f : dancing ? .72f : .95f);
-            danceJoinLabel.gameObject.SetActive(card != DanceCard.Counts);
-            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, instructions ? .47f : 0f);
-            danceTapLabel.gameObject.SetActive(instructions);
-            danceBeatGuide.anchoredPosition = new Vector2(0f, card == DanceCard.Counts ? 24f : -12f);
+            panel.sizeDelta = playing ? new Vector2(DanceTimingPanelWidth, 126f)
+                : card == DanceCard.Join ? new Vector2(262f, 56f) : new Vector2(420f, showScore ? 88f : 56f);
+            danceJoinButton.targetGraphic.color = new Color(.14f, .10f, .065f, .93f);
+            danceJoinLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .57f : showScore ? .43f : 0f);
+            danceTapLabel.rectTransform.anchorMin = new Vector2(0f, playing ? .26f : 0f);
+            danceTapLabel.rectTransform.anchorMax = new Vector2(1f, playing ? .59f : .45f);
+            danceTapLabel.gameObject.SetActive(playing || showScore);
+            danceBeatGuide.gameObject.SetActive(playing);
+            if (playing) danceTapLabel.text = danceUsesHeadset ? DanceTapPrompt : "也可以用遊戲手把向前推搖桿。";
+            else if (showScore) danceTapLabel.text = $"跟上 {danceHitCount} / {DancePhraseBeats} 拍";
         }
-        string prompt = !dancing ? DanceJoinPrompt : danceFinished ? DanceCompletePrompt : hit ? DanceHitPrompt : DanceSwingPrompt;
-        if (danceJoinLabel.text != prompt) danceJoinLabel.text = prompt;
-        UpdateDanceBeatGuide(activeDance && danceBeatPeriod > 0d);
+
+        string prompt = card == DanceCard.Join ? DanceJoinPrompt : DanceCompletePrompt;
+        bool feedback = playing && danceFeedback != null && DanceBeatPosition < danceFeedbackUntilBeat;
+        if (playing)
+        {
+            prompt = feedback ? danceFeedback : danceUsesHeadset ? DanceSwingPrompt : DesktopDancePrompt;
+            danceTimingCursor.anchoredPosition = new Vector2(danceBeatGuide.rect.width * DanceCursorAt(DanceBeatPosition), 0f);
+        }
+        if (danceJoinLabel.text != prompt)
+        {
+            danceJoinLabel.text = prompt;
+            danceJoinLabel.color = !feedback ? new Color(1f, .92f, .74f)
+                : prompt == DanceHitPrompt ? new Color(.77f, 1f, .65f) : new Color(1f, .76f, .47f);
+        }
     }
 
     private void CreateDanceBeatGuide(RectTransform panel)
     {
-        danceBeatGuide = new GameObject("Four drum beats", typeof(RectTransform)).GetComponent<RectTransform>();
-        danceBeatGuide.SetParent(panel, false);
-        danceBeatGuide.anchorMin = danceBeatGuide.anchorMax = new Vector2(.5f, 0f);
-        danceBeatGuide.anchoredPosition = new Vector2(0f, -14f);
-        danceBeatGuide.sizeDelta = new Vector2(132f, 18f);
-        for (int i = 0; i < danceCounts.Length; i++)
-        {
-            var mark = new GameObject("Beat " + (i + 1), typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            mark.rectTransform.SetParent(danceBeatGuide, false);
-            mark.rectTransform.anchoredPosition = new Vector2((i - 1.5f) * 31f, 0f);
-            mark.rectTransform.sizeDelta = new Vector2(13f, 13f);
-            mark.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            mark.raycastTarget = false;
-            danceCounts[i] = mark;
-        }
+        danceBeatGuide = DanceMeterStrip(panel, "Drum timing", new Vector2(.08f, .09f), new Vector2(.92f, .21f),
+            new Color(.32f, .29f, .25f));
+        DanceMeterStrip(danceBeatGuide, "On beat", new Vector2(DanceWindowStart, 0f),
+            new Vector2(DanceWindowEnd, 1f), new Color(.42f, .76f, .36f));
+        danceTimingCursor = DanceMeterStrip(danceBeatGuide, "Timing cursor", Vector2.zero, Vector2.up, Color.white);
+        danceTimingCursor.sizeDelta = new Vector2(7f, 8f);
         danceBeatGuide.gameObject.SetActive(false);
     }
 
-    private void UpdateDanceBeatGuide(bool visible)
+    private static RectTransform DanceMeterStrip(RectTransform parent, string label, Vector2 min, Vector2 max, Color color)
     {
-        bool wasVisible = danceBeatGuide.gameObject.activeSelf;
-        if (visible != wasVisible) danceBeatGuide.gameObject.SetActive(visible);
-        if (!visible) return;
-        int beat = Mathf.Max(-1, Mathf.FloorToInt(DanceBeatPosition));
-        bool pickup = beat < 0 || DanceBeatPosition - beat >= .65f;
-        if (wasVisible && beat == paintedDanceBeat && pickup == paintedPickup && lastDanceHit == paintedDanceHit) return;
-        paintedDanceBeat = beat;
-        paintedPickup = pickup;
-        paintedDanceHit = lastDanceHit;
-        for (int i = 0; i < danceCounts.Length; i++)
-        {
-            bool current = beat >= 0 && i == (beat & 3);
-            bool next = pickup && i == ((beat + 1) & 3);
-            var mark = danceCounts[i];
-            mark.color = current ? (lastDanceHit == beat ? new Color(1f,.78f,.33f) : new Color(1f,.94f,.79f))
-                : next ? new Color(.97f,.70f,.39f) : new Color(.42f,.32f,.21f,.95f);
-            mark.rectTransform.localScale = Vector3.one * (current ? 1.4f : next ? 1.15f : 1f);
-        }
+        var strip = new GameObject(label, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        strip.raycastTarget = false;
+        strip.color = color;
+        var rect = strip.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = min;
+        rect.anchorMax = max;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        return rect;
     }
 
     private void ConfigureChapterCanvas(bool vr)

@@ -11,6 +11,8 @@ public class Chapter1DialogueUI : MonoBehaviour
 
     private Coroutine hideRoutine;
     private Text chapterSpeaker, chapterBody;
+    private RectTransform danceCaptionPanel;
+    private Text danceCaptionBody;
 
     public static Chapter1DialogueUI Create(Canvas canvas, Font font)
     {
@@ -21,6 +23,25 @@ public class Chapter1DialogueUI : MonoBehaviour
         ui.chapterSpeaker = speaker;
         ui.chapterBody = body;
         return ui;
+    }
+
+    internal void PrepareDanceCaption(RectTransform guide, Font font)
+    {
+        danceCaptionPanel = Chapter3Presentation.CreateSubtitlePanel(guide, font, out Text speaker, out danceCaptionBody);
+        danceCaptionPanel.name = "Dance partner subtitle";
+        danceCaptionPanel.GetComponent<Image>().raycastTarget = false;
+        danceCaptionPanel.anchorMin = Vector2.zero;
+        danceCaptionPanel.anchorMax = Vector2.right;
+        danceCaptionPanel.pivot = new Vector2(.5f, 1f);
+        danceCaptionPanel.sizeDelta = new Vector2(0f, 66f);
+        danceCaptionPanel.anchoredPosition = new Vector2(0f, -5f);
+        speaker.gameObject.SetActive(false);
+        danceCaptionBody.rectTransform.anchorMax = new Vector2(.965f, .92f);
+        danceCaptionBody.alignment = TextAnchor.MiddleCenter;
+        danceCaptionBody.resizeTextForBestFit = true;
+        danceCaptionBody.resizeTextMinSize = 15;
+        danceCaptionBody.resizeTextMaxSize = 23;
+        danceCaptionPanel.gameObject.SetActive(false);
     }
 
     private void Awake()
@@ -39,18 +60,23 @@ public class Chapter1DialogueUI : MonoBehaviour
             StopCoroutine(hideRoutine);
         }
 
-        if (!GameLanguageSettings.SubtitlesEnabled)
-        {
-            HideInstant();
-            return;
-        }
+        HideInstant();
+        if (!GameLanguageSettings.SubtitlesEnabled) return;
 
         bool showSpeaker = !ShouldHideNarrationLabel(speaker);
+        string name = showSpeaker ? GameLanguageSettings.LocalizeSpeaker(speaker) : "";
+        string subtitle = GameLanguageSettings.LocalizeSubtitle(line);
+        string caption = danceInvitation && showSpeaker ? name + "　" + subtitle : subtitle;
+        if (danceInvitation && danceCaptionPanel && UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid)
+        {
+            danceCaptionBody.text = caption;
+            danceCaptionPanel.gameObject.SetActive(true);
+            hideRoutine = StartCoroutine(HideAfter(seconds));
+            return;
+        }
         if (chapterBody)
         {
-            string name = showSpeaker ? GameLanguageSettings.LocalizeSpeaker(speaker) : "";
-            string subtitle = GameLanguageSettings.LocalizeSubtitle(line);
-            chapterBody.text = danceInvitation && showSpeaker ? name + "　" + subtitle : subtitle;
+            chapterBody.text = caption;
             chapterSpeaker.text = danceInvitation ? "" : name;
             chapterBody.alignment = danceInvitation ? TextAnchor.MiddleCenter : TextAnchor.MiddleLeft;
             chapterBody.rectTransform.anchorMax = new Vector2(.965f, showSpeaker && !danceInvitation ? .67f : .92f);
@@ -66,14 +92,12 @@ public class Chapter1DialogueUI : MonoBehaviour
         if (speakerText != null)
         {
             speakerText.gameObject.SetActive(showSpeaker);
-            speakerText.text = showSpeaker
-                ? GameLanguageSettings.LocalizeSpeaker(speaker)
-                : string.Empty;
+            speakerText.text = name;
         }
 
         if (bodyText != null)
         {
-            bodyText.text = GameLanguageSettings.LocalizeSubtitle(line);
+            bodyText.text = subtitle;
         }
 
         ShowInstant();
@@ -107,6 +131,7 @@ public class Chapter1DialogueUI : MonoBehaviour
 
     public void HideInstant()
     {
+        if (danceCaptionPanel && danceCaptionPanel.gameObject.activeSelf) danceCaptionPanel.gameObject.SetActive(false);
         if (canvasGroup != null)
         {
             canvasGroup.alpha = 0f;
