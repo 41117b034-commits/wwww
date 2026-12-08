@@ -33,14 +33,7 @@ public partial class Chapter1PerformanceController
         chapterCanvas = chapterObjective.GetComponentInParent<Canvas>(true);
         chapterViewCamera = chapterCanvas && chapterCanvas.worldCamera ? chapterCanvas.worldCamera : Camera.main;
         if (chapterCanvas && !dialogueUI) dialogueUI = Chapter1DialogueUI.Create(chapterCanvas, chapterObjective.font);
-        RectTransform quest = (RectTransform)chapterObjective.transform.parent;
-        quest.anchorMin = new Vector2(.23f,.79f);
-        quest.anchorMax = new Vector2(.77f,.93f);
-        chapterObjective.resizeTextForBestFit = true;
-        chapterObjective.resizeTextMinSize = 23;
-        chapterObjective.resizeTextMaxSize = 32;
-        chapterObjective.fontStyle = FontStyle.Bold;
-        quest.gameObject.SetActive(false);
+        chapterObjective.transform.parent.gameObject.SetActive(false);
         if (weddingElder && chapterCanvas)
         {
             weddingDirection = new GameObject("WeddingDirection", typeof(RectTransform), typeof(Text), typeof(Outline)).GetComponent<Text>();
@@ -158,13 +151,6 @@ public partial class Chapter1PerformanceController
         bool exploring = IsFreeExplorationActive() && !openingStoryPlaying && !danceRoutineRunning
             && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic)
             && !(interactionAnimationRunning || physicalDeliveryAnimating);
-        var quest = chapterObjective.transform.parent.gameObject;
-        if (quest.activeSelf != exploring) quest.SetActive(exploring);
-        if (exploring)
-        {
-            string task = string.IsNullOrEmpty(missionText) ? GetWeddingQuestMissionText() : missionText;
-            if (chapterObjective.text != task) chapterObjective.text = task;
-        }
         UpdateDancePrompt(exploring && CanUseDanceInteraction());
         bool introducing = !policeSequenceStarted && ((openingStoryPlaying && (!fadeCanvas || fadeCanvas.alpha < .15f))
             || (exploring && Time.time < greetingUntil && !WeddingActionPlaying));

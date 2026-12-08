@@ -189,7 +189,8 @@ public sealed class Chapter4Player : MonoBehaviour
             if (Time.frameCount > ignoreLookThroughFrame &&
                 (Cursor.lockState == CursorLockMode.Locked || mouse.rightButton.isPressed))
             {
-                Vector2 delta = mouse.delta.ReadValue() * mouseSensitivity;
+                float lookScale = AimHeld ? Mathf.Clamp01(Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) / Mathf.Tan(30f * Mathf.Deg2Rad)) : 1f;
+                Vector2 delta = mouse.delta.ReadValue() * (mouseSensitivity * lookScale);
                 transform.Rotate(0, delta.x, 0);
                 pitch = Mathf.Clamp(pitch - delta.y, -75, 75);
                 view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);

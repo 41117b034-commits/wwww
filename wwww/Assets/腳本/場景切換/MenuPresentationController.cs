@@ -260,6 +260,8 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
         }
         Camera view = canvas && canvas.worldCamera ? canvas.worldCamera : Camera.main;
+        Rect previousViewport = view ? view.rect : default;
+        if (view) view.rect = new Rect(0, 0, 1, 1);
         var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
         Canvas loading = ShowChapterLoading(view, title, chapterIndex);
@@ -286,6 +288,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
             if (loading) Destroy(loading.gameObject);
+            if (view) view.rect = previousViewport;
             if (pointers) pointers.RestoreAfterLoading();
             foreach (var child in hidden) if (child) child.SetActive(true);
         }
@@ -298,7 +301,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         var canvas = root.GetComponent<Canvas>();
         var rect = (RectTransform)root.transform;
         canvas.sortingOrder = 1000;
-        if (view && HeadsetConnected)
+        if (view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive))
         {
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.worldCamera = view;
@@ -315,16 +318,28 @@ public sealed class MenuPresentationController : MonoBehaviour
             scaler.referenceResolution = new Vector2(160f, 90f);
             scaler.matchWidthOrHeight = .5f;
         }
-        Image background = CreateDialogImage("Chapter Entry", rect, new Color(.075f, .055f, .042f, .68f));
+        var shade = new GameObject("Chapter Entry", typeof(RectTransform), typeof(RawImage));
+        shade.layer = root.layer;
+        shade.transform.SetParent(rect, false);
+        var background = shade.GetComponent<RawImage>();
+        background.material = Resources.Load<Material>("DialogueUI/ChapterLoadingShade");
+        background.color = new Color(.075f, .055f, .042f, .46f);
+        background.raycastTarget = false;
         var full = background.rectTransform;
         full.anchorMin = Vector2.zero;
         full.anchorMax = Vector2.one;
         full.offsetMin = full.offsetMax = Vector2.zero;
-        GameViewFade.Attach(background);
-        CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
-            new Vector2(0, 4), new Vector2(120, 16), 6.5f, new Color(1f, .9f, .68f));
-        CreateDialogText("Status", rect, title, "載入中…",
-            new Vector2(0, -7), new Vector2(65, 8), 4f, new Color(.94f, .9f, .83f));
+        var heading = CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
+            new Vector2(0, 4), new Vector2(0, 16), 6.5f, new Color(1f, .9f, .68f));
+        var status = CreateDialogText("Status", rect, title, "載入中…",
+            new Vector2(0, -7), new Vector2(0, 8), 4f, new Color(.94f, .9f, .83f));
+        foreach (var label in new[] { heading, status })
+        {
+            label.rectTransform.anchorMin = new Vector2(.05f, .5f);
+            label.rectTransform.anchorMax = new Vector2(.95f, .5f);
+            label.fontSizeMin = 2;
+            label.textWrappingMode = TextWrappingModes.Normal;
+        }
         if (canvas.renderMode == RenderMode.WorldSpace) GameDialogueOverlay.Ensure(canvas);
         Canvas.ForceUpdateCanvases();
         return canvas;

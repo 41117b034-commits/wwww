@@ -19,11 +19,19 @@ public sealed class Chapter3StationLink : MonoBehaviour
         station.departurePath=new Vector3[local.Length];
         for(int i=0;i<local.Length;i++)station.departurePath[i]=Origin+local[i];
         AlignRoadSign(root,station.departurePath);
+        var roadSlabs=new List<BoxCollider>();
+        MeshFilter surface=null;
         Material road=null;
         foreach(var t in root.GetComponentsInChildren<Transform>(true))
         {
             if(t.name.StartsWith("前往霧社的土路 "))
             {road=t.GetComponent<Renderer>().sharedMaterial;t.gameObject.SetActive(false);}
+            if(t.name=="庭院可行走地面")
+            {
+                roadSlabs.Add(t.GetComponent<BoxCollider>());
+                t.GetComponent<Renderer>().enabled=false;
+            }
+            if(t.name=="駐在所連續路面")surface=t.GetComponent<MeshFilter>();
             // Remove the old path's far scenery, and stones inside the new
             // physical connector. Keep the courtyard and building intact.
             // This side of the old station hillside is cut away below. Its
@@ -44,8 +52,16 @@ public sealed class Chapter3StationLink : MonoBehaviour
                 for(int key=0;key<stationSeam.length;key++)stationSeam.SmoothTangents(key,0);
             }
         }
-        for(int i=1;i<local.Length;i++)Road(root,station.departurePath[i-1],station.departurePath[i],road,i);
-        Road(root,station.departurePath[local.Length-1],flow.combat.WorldPoint(new Vector3(0,0,-8)),road,local.Length);
+        for(int i=1;i<local.Length;i++)roadSlabs.Add(Road(root,station.departurePath[i-1],station.departurePath[i],i));
+        roadSlabs.Add(Road(root,station.departurePath[local.Length-1],flow.combat.WorldPoint(new Vector3(0,0,-8)),local.Length));
+        if(!surface)
+        {
+            var go=new GameObject("駐在所連續路面",typeof(MeshFilter),typeof(MeshRenderer));
+            go.transform.SetParent(root,false);surface=go.GetComponent<MeshFilter>();go.GetComponent<MeshRenderer>().sharedMaterial=road;
+        }
+        var joined=new Mesh{name="Station courtyard and connecting road"};
+        Chapter3StationSurface.Build(joined,surface.transform,roadSlabs);
+        surface.sharedMesh=joined;meshes.Add(joined);
         foreach(var t in flow.combatRegion.GetComponentsInChildren<Transform>(true))
         {
             if(t.name=="交戰山谷地形"||t.name=="山路地面")Trim(t.GetComponent<MeshFilter>(),-93,true);
@@ -75,12 +91,12 @@ public sealed class Chapter3StationLink : MonoBehaviour
             sign.rotation=Quaternion.LookRotation(Vector3.Cross(direction,Vector3.up),Vector3.up);
         }
     }
-    void Road(Transform parent,Vector3 a,Vector3 b,Material material,int index)
+    static BoxCollider Road(Transform parent,Vector3 a,Vector3 b,int index)
     {
-        var go=GameObject.CreatePrimitive(PrimitiveType.Cube);go.name="前往霧社的土路 連接 "+index;
+        var go=new GameObject("前往霧社的土路 連接 "+index,typeof(BoxCollider));
         go.transform.SetParent(parent,true);go.transform.position=(a+b)*.5f+Vector3.down*.08f;
         go.transform.rotation=Quaternion.LookRotation(b-a);go.transform.localScale=new Vector3(4.2f,.15f,Vector3.Distance(a,b)+.12f);
-        go.GetComponent<Renderer>().sharedMaterial=material;
+        return go.GetComponent<BoxCollider>();
     }
     void Trim(MeshFilter filter,float seam,bool keepNorth)
     {

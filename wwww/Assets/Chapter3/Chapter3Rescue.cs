@@ -196,7 +196,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
         yield return Say(school.bawan,"比胡！前面還有警察。你背他，我替你看著路！",4.5f);
         yield return Say(school.tado,"我先到前面的接應棚。把他帶過來！",3.5f);
-        CurrentStage=Stage.Choice;ui.objective.text="決定是否救援比胡";ui.hint.text=player.IsVR?"左手 X 救援　｜　右手 A 留下比胡":"選擇是否救援比胡";
+        CurrentStage=Stage.Choice;ui.hint.text="";
         choicePanel.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Choose(Decision decision)
@@ -475,12 +475,9 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     void OnDestroy(){if(choicePanel)Destroy(choicePanel); if(woundMaterial)Destroy(woundMaterial);}
     void BuildChoice()
     {
-        var panel=Panel(ui.canvas.transform,"比胡救援選擇",new Vector2(.14f,.27f),new Vector2(.86f,.74f));choicePanel=panel.gameObject;
-        Label(panel,"比胡受傷，無法繼續行走",32,new Vector2(.05f,.76f),new Vector2(.95f,.97f));
-        ChoiceRescue=Button(panel,"左手 X　救援比胡",new Vector2(.05f,.46f),new Vector2(.48f,.69f));
-        ChoiceLeave=Button(panel,"右手 A　留下比胡",new Vector2(.52f,.46f),new Vector2(.95f,.69f));
-        Label(panel,"靠近後按住"+player.HoldKey+"背起，帶他到接應處。\n若途中倒下，重試仍保留救援選擇。",23,new Vector2(.055f,.10f),new Vector2(.475f,.42f));
-        Label(panel,"讓比胡留在受傷處，\n跟巴萬走向接應棚。",23,new Vector2(.535f,.10f),new Vector2(.945f,.42f));
+        var panel=Panel(ui.canvas.transform,"比胡救援選擇",new Vector2(.16f,.445f),new Vector2(.84f,.565f));choicePanel=panel.gameObject;
+        ChoiceRescue=Button(panel,player.IsVR?"左手 X　救援比胡":"救援比胡",new Vector2(.025f,.12f),new Vector2(.485f,.88f));
+        ChoiceLeave=Button(panel,player.IsVR?"右手 A　拋棄比胡":"拋棄比胡",new Vector2(.515f,.12f),new Vector2(.975f,.88f));
         ChoiceRescue.onClick.AddListener(()=>Choose(Decision.Rescue));ChoiceLeave.onClick.AddListener(()=>Choose(Decision.Leave));
     }
     RectTransform Panel(Transform parent,string label,Vector2 min,Vector2 max)
@@ -491,7 +488,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     void Label(Transform parent,string value,int size,Vector2 min,Vector2 max)
     {
         var g=new GameObject(value,typeof(RectTransform),typeof(Text));var r=(RectTransform)g.transform;r.SetParent(parent,false);r.anchorMin=min;r.anchorMax=max;r.offsetMin=r.offsetMax=Vector2.zero;
-        var t=g.GetComponent<Text>();t.font=ui.subtitle.font;t.fontSize=size;t.color=new Color(.95f,.88f,.70f);t.text=value;t.alignment=TextAnchor.MiddleLeft;t.raycastTarget=false;
+        var t=g.GetComponent<Text>();t.font=ui.subtitle.font;t.fontSize=size;t.resizeTextForBestFit=true;t.resizeTextMinSize=16;t.resizeTextMaxSize=size;t.color=new Color(.95f,.88f,.70f);t.text=value;t.alignment=TextAnchor.MiddleCenter;t.raycastTarget=false;
     }
     Button Button(Transform parent,string value,Vector2 min,Vector2 max)
     {

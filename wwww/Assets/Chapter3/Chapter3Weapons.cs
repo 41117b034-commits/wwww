@@ -54,6 +54,9 @@ public sealed class Chapter3Weapons : MonoBehaviour
     Vector3 boltHome;
     bool initialized;
     Chapter3AimView aimView;
+    internal float ScopeZoom => aimView ? aimView.Zoom : 1f;
+    Quaternion scopedDirection;
+    int scopedFrame = -1;
     Chapter3RifleSleeve rightSleeve, leftSleeve;
     Vector3 lastAimPoint;
     void Awake() { Initialize(); }
@@ -186,6 +189,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     void OnDisable()
     {
         ClearInputBuffer(); StopReloadAudio();
+        scopedFrame = -1;
         aimWeight = 0;
         if (aimView) aimView.Release();
         if (vrReloadPrompt) vrReloadPrompt.SetActive(false);
@@ -275,8 +279,26 @@ public sealed class Chapter3Weapons : MonoBehaviour
     }
     Ray HandRay(Pose hand)
     {
-        var direction = Selected == Weapon.Rifle ? combat.player.RightPointerRotation(hand.rotation) : hand.rotation;
+        var direction = Selected == Weapon.Rifle ? RifleDirection(hand) : hand.rotation;
         return new Ray(hand.position, direction * Vector3.forward);
+    }
+    Quaternion RifleDirection(Pose hand)
+    {
+        var player = combat.player;
+        Quaternion raw = player.RightPointerRotation(hand.rotation);
+        if (!Aiming) { scopedFrame = -1; return raw; }
+        Quaternion rig = player.transform.rotation;
+        Quaternion target = Quaternion.Inverse(rig) * raw;
+        if (scopedFrame < 0 || scopedFrame < Time.frameCount - 1) scopedDirection = target;
+        else if (scopedFrame != Time.frameCount)
+        {
+            float error = Quaternion.Angle(scopedDirection, target);
+            float smoothing = Mathf.Lerp(.11f, .022f, Mathf.InverseLerp(3f, 15f, error));
+            float step = Mathf.Max(0, error - .35f) * (1 - Mathf.Exp(-Time.unscaledDeltaTime / smoothing));
+            scopedDirection = Quaternion.RotateTowards(scopedDirection, target, step);
+        }
+        scopedFrame = Time.frameCount;
+        return rig * scopedDirection;
     }
     IEnumerator Slash(Ray ray, bool tracked)
     {
@@ -388,6 +410,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (Time.time > feedbackUntil) Feedback = "";
         bool canPoint = rightTracked && player.ControlsFocused && combat.Fighting && !Supporting() &&
             !(combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive) && !(vr && HandNeededForInteraction());
+        if (!vr || !canPoint || !Aiming) scopedFrame = -1;
         bool showReticle = canPoint && (Selected == Weapon.Knife || Loaded);
         bool canAim = canPoint && Selected == Weapon.Rifle && !Reloading;
         if (vr && canPoint)
@@ -421,7 +444,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 bool blade = Selected == Weapon.Knife;
                 // The imported blade points along local Y; the controller points along Z.
-                var rotation = blade ? hand.rotation * Quaternion.Euler(90, 0, 0) : player.RightPointerRotation(hand.rotation) * rifleMotion;
+                var rotation = blade ? hand.rotation * Quaternion.Euler(90, 0, 0) : (canPoint ? RifleDirection(hand) : player.RightPointerRotation(hand.rotation)) * rifleMotion;
                 PlaceGrip(blade ? knife : rifle, blade ? KnifeGrip : RifleGrip, hand.position, rotation);
                 if (rightHand)
                 {

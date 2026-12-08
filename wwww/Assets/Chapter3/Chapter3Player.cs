@@ -220,7 +220,9 @@ public sealed class Chapter3Player : MonoBehaviour
         ReadControllerActions(right, left);
         if (!IsVR && !DialogueFraming && canLook && (Mouse.current?.rightButton.isPressed == true || ((combat || (school&&school.Battle&&school.Battle.CombatActive)) && Cursor.lockState==CursorLockMode.Locked)))
         {
-            var d = Mouse.current.delta.ReadValue() * .08f;
+            var encounter = combat ? combat : school && school.flow ? school.flow.combat : null;
+            float zoom = encounter && encounter.weapons ? encounter.weapons.ScopeZoom : 1f;
+            var d = Mouse.current.delta.ReadValue() * (.08f / zoom);
             transform.Rotate(0, d.x, 0); pitch = Mathf.Clamp(pitch - d.y, -70, 70);
             view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
