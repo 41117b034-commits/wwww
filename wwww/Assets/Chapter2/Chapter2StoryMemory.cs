@@ -46,8 +46,12 @@ public static class Chapter2StoryMemory
     }
     public static string ForActor(Chapter2Actor actor)
     {
+        return ForCharacter(actor ? actor.DisplayName : null);
+    }
+    internal static string ForCharacter(string characterName)
+    {
         var asset = Resources.Load<TextAsset>("Chapter1NpcMemory");
-        if (!asset || !actor) return "第一章資料不足，不可猜測玩家做過的選擇。";
+        if (!asset || string.IsNullOrEmpty(characterName)) return "第一章資料不足，不可猜測玩家做過的選擇。";
         Background background;
         try { background = JsonUtility.FromJson<Background>(asset.text); }
         catch (ArgumentException) { return "第一章資料讀取失敗，不可猜測玩家做過的選擇。"; }
@@ -57,7 +61,7 @@ public static class Chapter2StoryMemory
         // Older saves only prove a choice, not which version of the performance ran.
         string choice = record != null ? (record.completed ? record.choice : null) : PlayerPrefs.GetString("Chapter1_ConflictChoice", "");
         bool valid = choice == "Intervene" || choice == "Watch";
-        Knowledge knowledge = Array.Find(background.characters ?? new Knowledge[0], k => k.character == actor.DisplayName);
+        Knowledge knowledge = Array.Find(background.characters ?? new Knowledge[0], k => k.character == characterName);
         string access = knowledge != null ? knowledge.access : "hearsay";
         text.AppendLine("你對婚禮事件的知情方式：" + (knowledge != null ? knowledge.perspective : "沒有確認你在場；只能說聽聞，不可自稱親眼看見。"));
         if (!valid)

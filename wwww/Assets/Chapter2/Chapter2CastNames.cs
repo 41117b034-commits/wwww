@@ -4,6 +4,10 @@ using UnityEngine;
 // Keep the four user-authored council identities and their subtitle role labels.
 public static class Chapter2CastNames
 {
+    internal const string ForestGuideName = "阿威·比胡";
+    internal const string ForestGuideRoman = "Awi Pihu";
+    internal const string ForestGuideRole = "你是熟悉林道的賽德克青年，負責帶玩家前往巨木。珍惜森林，說話沉穩，願意介紹眼前環境。";
+
     static void Set(Chapter2Actor actor,string name,string roman,string role,bool child=false)
     {
         if(!actor)return;
@@ -12,7 +16,7 @@ public static class Chapter2CastNames
     }
     public static void Apply(Chapter2Controller c)
     {
-        Set(c.workers[0],"阿威·比胡","Awi Pihu","你是熟悉林道的賽德克青年，負責帶玩家前往巨木。珍惜森林，說話沉穩，願意介紹眼前環境。");
+        Set(c.workers[0], ForestGuideName, ForestGuideRoman, ForestGuideRole);
         Set(c.workers[1],"達奇斯·諾幹","Dakis Nokan","你是在巨木附近勞作的賽德克青年。關心同伴與家人，珍惜森林。");
         Set(c.workers[2],"拉娃·塔道","Lawa Tado","你是在林間活動的賽德克女子。關心同伴、家人與糧食，說話溫和。");
         Set(c.officer,"中村正雄","Nakamura Masao","你是現場督工的日本警察。語氣簡短嚴肅，要求族人服從伐木命令，但不透露未發生的劇情。");

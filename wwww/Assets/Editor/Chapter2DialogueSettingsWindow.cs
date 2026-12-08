@@ -56,7 +56,7 @@ public sealed class Chapter2DialogueSettingsWindow : EditorWindow
             selected = EditorGUILayout.Popup("2. 試用模型", selected, Models);
             apiKey = EditorGUILayout.PasswordField("3. API key（不會上傳 Git）", apiKey);
             confirmed = EditorGUILayout.ToggleLeft("我已確認這把金鑰所屬專案是 Free Tier，未啟用計費。", confirmed);
-            EditorGUILayout.HelpBox("問題、角色背景和最近三輪對話會傳到 Google；免費服務的內容可能用於改善產品。金鑰使用 Windows 帳號加密，只存這台電腦。", MessageType.None);
+            EditorGUILayout.HelpBox("測試會送出森林嚮導阿威的角色背景、第一章劇情記憶與固定問題。遊戲問答會附上最近三輪對話。免費服務的內容可能用於改善 Google 產品。金鑰由這台電腦的 Windows 帳號加密。", MessageType.None);
             using (new EditorGUI.DisabledScope(!confirmed || string.IsNullOrWhiteSpace(apiKey)))
                 if (GUILayout.Button("4. 測試並啟用免費雲端")) StartTest();
             if (GUILayout.Button("切回原本本機 Gemma（離線）"))
@@ -83,13 +83,13 @@ public sealed class Chapter2DialogueSettingsWindow : EditorWindow
     void StartTest()
     {
         testedModel = Models[selected]; testedKey = apiKey.Trim(); answer = "";
-        string persona = "用繁體中文扮演1930年西仔希克森林的賽德克青年阿威·比胡，回答最多兩句。玩家是另一個人。未介紹過就不知道玩家姓名，不能把自己的名字或地名當成玩家姓名。";
         try
         {
+            string persona = Chapter2LocalDialogue.ForestGuideTestPersona();
             request = Chapter2CloudGemma.CreateRequest(testedModel, testedKey,
                 Chapter2CloudGemma.BuildBody(persona, new List<Chapter2LocalDialogue.Message>(), "你猜我叫甚麼名字"));
             began = EditorApplication.timeSinceStartup;
-            request.SendWebRequest(); status = "正在連線測試（最多30秒）……";
+            request.SendWebRequest(); status = $"正在測試森林 NPC 問答（最多 {request.timeout} 秒）……";
         }
         catch (Exception)
         { request?.Dispose(); request = null; testedKey = null; status = "連線測試無法啟動，請檢查金鑰格式。"; }
@@ -100,7 +100,7 @@ public sealed class Chapter2DialogueSettingsWindow : EditorWindow
         try
         {
             if (request.result != UnityWebRequest.Result.Success)
-                status = Chapter2CloudGemma.HttpError(request.responseCode) + " 原本模式未變更。";
+                status = Chapter2CloudGemma.RequestError(request, EditorApplication.timeSinceStartup - began);
             else if (Chapter2CloudGemma.TryReadAnswer(request.downloadHandler.text, out answer, out var error))
             {
                 Chapter2CloudGemma.SaveEnabled(testedModel, testedKey, confirmed);
