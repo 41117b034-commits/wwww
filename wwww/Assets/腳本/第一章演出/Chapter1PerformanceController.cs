@@ -15310,15 +15310,21 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     public void SetPlayerControl(bool enabled)
     {
-        if (playerController != null && playerController != this)
-        {
-            playerController.enabled = enabled;
-        }
-
+        SetPlayerMovementInput(enabled);
         if (characterController != null)
         {
             characterController.enabled = enabled;
         }
+    }
+
+    private void SetPlayerMovementInput(bool allow)
+    {
+        if (playerController is PCPlayerController player)
+        {
+            player.MovementInputEnabled = allow;
+            player.enabled = true;
+        }
+        else if (playerController && playerController != this) playerController.enabled = allow;
     }
 
     public bool IsChapterCompleted()

@@ -1120,6 +1120,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     {
         Vector3 target = transform.TransformPoint(ankle);
         Quaternion footRotation = transform.rotation * rotation;
+        Vector3 kneeDirection = Forward;
         if (pushing && pushWeight > 0f)
         {
             if (foot == leftFoot) target = Vector3.Lerp(target, pushRearAnkle, pushWeight);
@@ -1134,10 +1135,14 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             float recovery = RecoveryStepWeight;
             Vector3 travel = resistanceTravel.sqrMagnitude > .01f ? resistanceTravel : Forward;
             Vector3 side = Vector3.Cross(Vector3.up, Forward) * (foot == leftFoot ? -1f : 1f);
-            // Keep the planted sole moving against the root even as she braces.
-            // Only the airborne foot recoils, then rolls back onto the ground.
-            target += (travel * (WalkFootOffset(p) * .115f * strideScale * locomotionWeight)
-                + side * (.023f + .021f * recovery)
+            // The pair can travel almost sideways. Keep each foot on its side
+            // of the body while the other leg accepts her weight.
+            float stride = WalkFootOffset(p) * .115f * strideScale * locomotionWeight;
+            float sideTravel = Vector3.Dot(travel, side);
+            float sideStep = Mathf.Clamp(sideTravel * stride, -.012f, .050f);
+            kneeDirection += side * (.16f * ResistanceWeight);
+            target += ((travel - side * sideTravel) * stride
+                + side * (.037f + .014f * recovery + sideStep)
                 + ((-Forward * .080f + side * .026f) * recovery + Vector3.up * Mathf.Lerp(.060f, .084f, recovery)) * lift)
                 * (Height * ResistanceWeight);
             footRotation = Quaternion.AngleAxis(-10f * lift * ResistanceWeight, Vector3.Cross(Vector3.up, Forward)) * footRotation;
@@ -1196,7 +1201,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             float lift = cycle < 0.6f ? 0f : Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI) * Height * 0.075f;
             target += (Forward * offset + Vector3.up * lift) * stumbleWeight;
         }
-        Solve(thigh, calf, foot, target, Forward);
+        Solve(thigh, calf, foot, target, kneeDirection);
         foot.rotation = footRotation;
         if (departureWalk && locomotionWeight > 0f)
         {

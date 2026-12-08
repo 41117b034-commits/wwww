@@ -63,7 +63,8 @@ public partial class Chapter1PerformanceController
         walkingConversationGuest = actor;
         if (!motor || !motor.enabled || !eye || !actor) yield break;
         bool restoreInput = playerController && playerController.enabled;
-        if (restoreInput) playerController.enabled = false;
+        if (playerController is PCPlayerController player) restoreInput &= player.MovementInputEnabled;
+        if (restoreInput) SetPlayerMovementInput(false);
         if (!guestStandingHeights.TryGetValue(actor, out float height)) height = GetVisibleRigHeight(actor);
         Transform head = Chapter1WeddingRigBones.Resolve(actor.GetComponentInChildren<Animator>(), HumanBodyBones.Head, "Head");
         var desktop = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid ? null : playerController as PCPlayerController;
@@ -102,7 +103,7 @@ public partial class Chapter1PerformanceController
             yield return null;
         } while (physicalDeliveryAnimating || interactionAnimationRunning);
         walkingConversationGuest = null;
-        if (restoreInput && !policeSequenceStarted && IsFreeExplorationActive()) playerController.enabled = true;
+        if (restoreInput && !policeSequenceStarted && IsFreeExplorationActive()) SetPlayerMovementInput(true);
     }
 
     bool WeddingGuestBlocksView(Vector3 spot, Transform speaker)

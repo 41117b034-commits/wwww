@@ -153,7 +153,7 @@ public partial class Chapter1PerformanceController
         else
         {
             leftDanceHand = rightDanceHand = default;
-            if (dancePlaceReady && playerController is PCPlayerController desktop && !desktop.enabled)
+            if (dancePlaceReady && playerController is PCPlayerController desktop && !desktop.MovementInputEnabled)
                 desktop.Look();
             tap = Gamepad.current?.buttonSouth.wasPressedThisFrame == true
                 || Keyboard.current?.aKey.wasPressedThisFrame == true

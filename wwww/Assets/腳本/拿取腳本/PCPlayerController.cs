@@ -1,5 +1,9 @@
 using UnityEngine;
 using UnityEngine.XR;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+using InputSystemHand = UnityEngine.InputSystem.XR.XRController;
 using System.Collections.Generic;
 
 public class PCPlayerController : MonoBehaviour
@@ -39,6 +43,9 @@ public class PCPlayerController : MonoBehaviour
     [SerializeField] private Vector2 leftStickInput;
     readonly List<InputDevice> leftDevices = new List<InputDevice>();
     readonly List<InputDevice> rightDevices = new List<InputDevice>();
+    InputSystemHand rightInputHand;
+    Vector2Control rightThumbstick;
+    internal bool MovementInputEnabled { get; set; } = true;
     float nextXRScan;
     bool snapLatched;
 
@@ -70,7 +77,9 @@ public class PCPlayerController : MonoBehaviour
     void Update()
     {
         ReadXRInput();
-        if (vrActive) TurnVR(); else Look();
+        if (vrActive) TurnVR();
+        if (!MovementInputEnabled) return;
+        if (!vrActive) Look();
         Move();
 
         if (Input.GetKeyDown(KeyCode.Escape))
@@ -103,6 +112,16 @@ public class PCPlayerController : MonoBehaviour
         AccumulateRightAxis(nodeDevice);
         foreach (var device in rightDevices)
             if (device.isValid && !device.Equals(nodeDevice)) AccumulateRightAxis(device);
+        var hand = InputSystemHand.rightHand;
+        if (rightInputHand != hand)
+        {
+            rightInputHand = hand;
+            rightThumbstick = hand?.TryGetChildControl<Vector2Control>("thumbstick")
+                ?? hand?.TryGetChildControl<Vector2Control>("primary2DAxis");
+        }
+        if (rightThumbstick != null && hand.enabled && IsXRHeadActive())
+            SampleRightAxis(rightThumbstick.ReadUnprocessedValue());
+
         leftStickInput = Vector2.zero; leftStickDetected = false;
         var leftNode = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         AccumulateLeftAxis(leftNode);
@@ -115,16 +134,14 @@ public class PCPlayerController : MonoBehaviour
     {
         if (!device.isValid) return;
         Vector2 value;
-        if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out value))
-        {
-            rightStickDetected = true;
-            if (value.sqrMagnitude > rightStickInput.sqrMagnitude) rightStickInput = value;
-        }
-        if (device.TryGetFeatureValue(CommonUsages.secondary2DAxis, out value))
-        {
-            rightStickDetected = true;
-            if (value.sqrMagnitude > rightStickInput.sqrMagnitude) rightStickInput = value;
-        }
+        if (device.TryGetFeatureValue(CommonUsages.primary2DAxis, out value)) SampleRightAxis(value);
+        if (device.TryGetFeatureValue(CommonUsages.secondary2DAxis, out value)) SampleRightAxis(value);
+    }
+
+    void SampleRightAxis(Vector2 value)
+    {
+        if (!rightStickDetected || Mathf.Abs(value.x) > Mathf.Abs(rightStickInput.x)) rightStickInput = value;
+        rightStickDetected = true;
     }
     void AccumulateLeftAxis(InputDevice device)
     {
@@ -140,15 +157,20 @@ public class PCPlayerController : MonoBehaviour
 
     void TurnVR()
     {
-        if (!enableVRTurning || !rightStickDetected || Time.timeScale <= 0f)
-        { snapLatched = false; return; }
+        if (!enableVRTurning || !rightStickDetected) { snapLatched = false; return; }
+        var xr = XRGeneralSettings.Instance;
+        if (Time.timeScale <= 0f || (xr && xr.Manager && xr.Manager.activeLoader is OpenXRLoaderBase && !OpenXRUtility.IsSessionFocused))
+        {
+            snapLatched = true;
+            return;
+        }
         float x = Mathf.Clamp(rightStickInput.x, -1f, 1f);
         if (invertVRTurn) x = -x;
         float deadzone = Mathf.Clamp(vrTurnDeadzone, .05f, .8f);
         if (Mathf.Abs(x) <= deadzone) { snapLatched = false; return; }
         if (vrTurnMode == VRTurnMode.Snap)
         {
-            if (!snapLatched && Mathf.Abs(x) >= Mathf.Max(.65f, deadzone))
+            if (!snapLatched && Mathf.Abs(x) >= Mathf.Max(.5f, deadzone))
             { RotateVR(Mathf.Sign(x) * Mathf.Clamp(vrSnapAngle, 10f, 90f)); snapLatched = true; }
         }
         else
@@ -159,10 +181,18 @@ public class PCPlayerController : MonoBehaviour
     }
     void RotateVR(float degrees)
     {
-        // Turn the origin about the head without writing the tracked camera rotation.
-        if (cameraTransform && cameraTransform.IsChildOf(transform))
-            transform.RotateAround(cameraTransform.position, Vector3.up, degrees);
-        else transform.Rotate(Vector3.up, degrees, Space.World);
+        if (!cameraTransform || !cameraTransform.IsChildOf(transform))
+        {
+            transform.Rotate(Vector3.up, degrees, Space.World);
+            return;
+        }
+
+        Vector3 eye = cameraTransform.position;
+        transform.Rotate(Vector3.up, degrees, Space.World);
+        Vector3 correction = eye - cameraTransform.position;
+        // Move the capsule as well, or its next Move can undo the eye-pivot correction.
+        if (controller && controller.enabled) controller.Move(correction);
+        else transform.position += correction;
     }
     void OnDisable()
     {
@@ -173,7 +203,7 @@ public class PCPlayerController : MonoBehaviour
 
     void Move()
     {
-        if (controller == null) return;
+        if (!controller || !controller.enabled) return;
 
         if (vrActive)
         {
