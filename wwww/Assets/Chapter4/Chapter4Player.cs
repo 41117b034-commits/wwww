@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -104,7 +105,11 @@ public sealed class Chapter4Player : MonoBehaviour
         }
     }
 
-    void ResetOrigin(XRInputSubsystem subsystem) => calibratedOrigin = TrackingOriginModeFlags.Unknown;
+    void ResetOrigin(XRInputSubsystem subsystem)
+    {
+        calibratedOrigin = TrackingOriginModeFlags.Unknown;
+        ResetStoneThrow();
+    }
 
     void ApplyHeadPose()
     {
@@ -133,14 +138,73 @@ public sealed class Chapter4Player : MonoBehaviour
     {
         pose = default;
         if (!IsVR || calibratedOrigin == TrackingOriginModeFlags.Unknown) return false;
-        var device = XRInputDevices.GetDeviceAtXRNode(node);
+        if (!TryGetTrackedPose(XRInputDevices.GetDeviceAtXRNode(node), out var grip)) return false;
+        pose = new Pose(transform.TransformPoint(grip.position + Vector3.up * (trackingHeightOffset - crouch.Drop)), transform.rotation * grip.rotation);
+        return true;
+    }
+
+    static bool TryGetTrackedPose(UnityEngine.XR.InputDevice device, out Pose pose)
+    {
+        pose = default;
         const InputTrackingState required = InputTrackingState.Position | InputTrackingState.Rotation;
         if (!device.isValid || (device.TryGetFeatureValue(XRUsages.isTracked, out bool tracked) && !tracked) ||
             (device.TryGetFeatureValue(XRUsages.trackingState, out var state) && (state & required) != required) ||
             !device.TryGetFeatureValue(XRUsages.devicePosition, out var p) ||
             !device.TryGetFeatureValue(XRUsages.deviceRotation, out var r)) return false;
-        pose = new Pose(transform.TransformPoint(p + Vector3.up * (trackingHeightOffset - crouch.Drop)), transform.rotation * r);
+        pose = new Pose(p, r);
         return true;
+    }
+
+    struct ThrowSample
+    {
+        public double time;
+        public Vector3 hand, relativeToHead, forward;
+    }
+
+    readonly Queue<ThrowSample> throwSamples = new Queue<ThrowSample>(48);
+    ThrowSample lastThrowSample;
+    UnityEngine.XR.InputDevice throwHand;
+
+    internal void ResetStoneThrow() => throwSamples.Clear();
+
+    internal bool ReadStoneThrow(out Vector3 direction)
+    {
+        direction = Vector3.zero;
+        var left = XRInputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
+        if (left != throwHand) { ResetStoneThrow(); throwHand = left; }
+        if (!IsVR || !canMove || !InputFocused || MenuPressed || calibratedOrigin == TrackingOriginModeFlags.Unknown ||
+            !TryGetTrackedPose(left, out var grip) || !TryGetTrackedPose(head, out var eye))
+        {
+            ResetStoneThrow();
+            return false;
+        }
+
+        double now = Time.unscaledTimeAsDouble;
+        var sample = new ThrowSample { time = now, hand = grip.position, relativeToHead = grip.position - eye.position,
+            forward = Vector3.ProjectOnPlane(eye.rotation * Vector3.forward, Vector3.up).normalized };
+        if (now - lastThrowSample.time > .16 || (sample.hand - lastThrowSample.hand).sqrMagnitude > .32f * .32f)
+            ResetStoneThrow();
+        while (throwSamples.Count > 0 && now - throwSamples.Peek().time > .32) throwSamples.Dequeue();
+
+        // Tracking-space travel excludes stick movement. Arm extension excludes walking or leaning with the hand.
+        if (throwSamples.Count >= 2 && Vector3.Dot(sample.hand - lastThrowSample.hand, sample.forward) > .001f)
+        {
+            foreach (var start in throwSamples)
+            {
+                double elapsed = now - start.time;
+                if (elapsed < .04 || Vector3.Dot(start.forward, sample.forward) < .90f) continue;
+                Vector3 travel = sample.hand - start.hand, extension = sample.relativeToHead - start.relativeToHead;
+                float forward = Mathf.Min(Vector3.Dot(travel, start.forward), Vector3.Dot(extension, start.forward));
+                if (forward < .16f || forward < .65f * Mathf.Max(travel.magnitude, extension.magnitude) ||
+                    forward < .65f * elapsed || Vector3.Dot(lastThrowSample.hand - start.hand, start.forward) < .035f) continue;
+                direction = transform.TransformDirection(extension.normalized);
+                ResetStoneThrow();
+                return true;
+            }
+        }
+        throwSamples.Enqueue(sample);
+        lastThrowSample = sample;
+        return false;
     }
 
     void Update()
@@ -233,7 +297,7 @@ public sealed class Chapter4Player : MonoBehaviour
     {
         canMove = enabled;
         canLook = enabled || allowLooking;
-        if (!enabled) IsBracing = false;
+        if (!enabled) { IsBracing = false; ResetStoneThrow(); }
         ignoreLookThroughFrame = Time.frameCount + 1;
         if (!canLook) ReleasePointer();
     }
@@ -282,6 +346,7 @@ public sealed class Chapter4Player : MonoBehaviour
     void OnApplicationFocus(bool hasFocus)
     {
         focused = hasFocus;
+        if (!hasFocus) ResetStoneThrow();
         ReleasePointer();
     }
 
@@ -291,6 +356,7 @@ public sealed class Chapter4Player : MonoBehaviour
         if (trackingSubsystem != null) trackingSubsystem.trackingOriginUpdated -= ResetOrigin;
         trackingSubsystem = null;
         calibratedOrigin = TrackingOriginModeFlags.Unknown;
+        ResetStoneThrow();
         if (view) XRDevice.DisableAutoXRCameraTracking(view, false);
         ReleasePointer();
     }

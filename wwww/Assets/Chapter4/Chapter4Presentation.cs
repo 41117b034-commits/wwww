@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 
 public sealed class Chapter4Presentation : MonoBehaviour
@@ -41,6 +42,13 @@ public sealed class Chapter4Presentation : MonoBehaviour
     static readonly Color KeyColor = new Color(1f, .81f, .40f);
 
     bool vr;
+    Camera filmCamera;
+    int gameplayMask;
+    CameraClearFlags gameplayClear;
+    Color gameplayBackground;
+    UniversalAdditionalCameraData filmCameraData;
+    bool gameplayPostProcessing;
+    readonly List<(GameObject item, int layer)> filmLayers = new List<(GameObject, int)>();
     bool contactStyleConfigured;
     Transform desktopParent;
     Vector2 desktopAnchorMin, desktopAnchorMax, desktopPivot, desktopSize;
@@ -249,7 +257,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         endingTitle.text=title; endingBody.text=body;
         endingFooter.text=footer ?? "";
         endingFooter.gameObject.SetActive(!string.IsNullOrEmpty(footer));
-        if (vr) PlaceVRCanvas();
+        if (vr) UpdateFilmView();
     }
 
     public bool ExitFilmFinished => endingFilm && endingFilm.ExitFilmFinished;
@@ -393,6 +401,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (!fadeImage)
         {
             fadeImage = Panel(canvas.transform, "黑幕", Vector2.zero, Vector2.one, Color.clear, false).GetComponent<Image>();
+            fadeImage.gameObject.layer = canvas.gameObject.layer;
             GameViewFade.Attach(fadeImage);
         }
         fadeImage.transform.SetAsLastSibling();
@@ -466,20 +475,77 @@ public sealed class Chapter4Presentation : MonoBehaviour
             canvas.renderMode = desktopMode;
         }
         vr = useVR;
+        UpdateFilmView();
         if (fadeImage) SetFade(FadeAmount);
     }
 
     void LateUpdate()
     {
-        // HUD follows the view; an open VR menu stays in its initial world pose
-        // so the buttons do not follow the user's gaze during selection.
+        UpdateFilmView();
         if (vr && menuPanel && !menuPanel.activeSelf && (!endingPanel || !endingPanel.activeSelf)) PlaceVRCanvas();
     }
+
+    void UpdateFilmView()
+    {
+        if (!vr || !endingPanel || !endingPanel.activeInHierarchy || !canvas || !canvas.worldCamera)
+        {
+            if (filmCamera) RestoreFilmView();
+            return;
+        }
+        if (!filmCamera)
+        {
+            filmCamera = canvas.worldCamera;
+            gameplayMask = filmCamera.cullingMask;
+            gameplayClear = filmCamera.clearFlags;
+            gameplayBackground = filmCamera.backgroundColor;
+            int ui = LayerMask.NameToLayer("UI");
+            foreach (var child in canvas.GetComponentsInChildren<Transform>(true))
+            {
+                var item = child.gameObject;
+                if (item.layer == ui) continue;
+                filmLayers.Add((item, item.layer));
+                item.layer = ui;
+            }
+            filmCamera.cullingMask = 1 << ui;
+            filmCamera.clearFlags = CameraClearFlags.SolidColor;
+            filmCamera.backgroundColor = Color.black;
+            if (filmCamera.TryGetComponent(out filmCameraData))
+            {
+                gameplayPostProcessing = filmCameraData.renderPostProcessing;
+                filmCameraData.renderPostProcessing = false;
+            }
+        }
+        // Playback stays in front of both eyes. The pause menu keeps a fixed position for pointing.
+        if (!menuPanel.activeSelf && canvas.transform.parent != filmCamera.transform)
+        {
+            canvas.transform.SetParent(filmCamera.transform, true);
+            canvas.transform.SetLocalPositionAndRotation(Vector3.forward * 2.3f, Quaternion.identity);
+        }
+    }
+
+    void RestoreFilmView()
+    {
+        if (filmCamera)
+        {
+            filmCamera.cullingMask = gameplayMask;
+            filmCamera.clearFlags = gameplayClear;
+            filmCamera.backgroundColor = gameplayBackground;
+        }
+        if (filmCameraData) filmCameraData.renderPostProcessing = gameplayPostProcessing;
+        foreach (var entry in filmLayers)
+            if (entry.item) entry.item.layer = entry.layer;
+        filmLayers.Clear();
+        filmCamera = null;
+        filmCameraData = null;
+    }
+
+    void OnDisable() => RestoreFilmView();
 
     void PlaceVRCanvas()
     {
         if (!canvas || !canvas.worldCamera) return;
         Transform cameraTransform = canvas.worldCamera.transform;
+        if (canvas.transform.parent == cameraTransform) canvas.transform.SetParent(null, true);
         canvas.transform.position = cameraTransform.position + cameraTransform.forward * 2.3f;
         canvas.transform.rotation = cameraTransform.rotation;
     }
