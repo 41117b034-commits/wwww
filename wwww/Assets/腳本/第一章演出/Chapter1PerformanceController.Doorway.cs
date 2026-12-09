@@ -94,8 +94,14 @@ public partial class Chapter1PerformanceController
             actor.rotation = Quaternion.Euler(0, actor.eulerAngles.y, 0);
             Vector3 scale = actor.lossyScale;
             actor.localScale = Vector3.Scale(actor.localScale, new Vector3(scale.y / scale.x, 1f, scale.y / scale.z));
-            float current = GetVisibleRigHeight(actor);
-            if (current > 0.1f) actor.localScale *= height / current;
+            if (weddingElder && normalizeWeddingNpcProportions
+                && Chapter1PlayerScale.TryGetStandingHeight(actor.GetComponentInChildren<Animator>(), out float stature))
+                actor.localScale *= Chapter1PlayerScale.OfficerStature * Chapter1PlayerScale.UnitsPerMetre / stature;
+            else
+            {
+                float current = GetVisibleRigHeight(actor);
+                if (current > 0.1f) actor.localScale *= height / current;
+            }
             incidentPoliceScaleAdjusted.Add(actor);
             PrepareDoorwayRig(actor, true);
         }

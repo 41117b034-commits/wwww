@@ -60,6 +60,8 @@ public partial class Chapter1PerformanceController
         SetActiveIncludingParents(first);
         SetActiveIncludingParents(second);
         PreparePoliceProportions();
+        EnsureWeddingBody(first);
+        EnsureWeddingBody(second);
         var firstRig = first.GetComponent<Chapter1IncidentRig>();
         var secondRig = second.GetComponent<Chapter1IncidentRig>();
         weddingDramaCenter = danceCenter ? danceCenter.position : GetFireCenterPosition();
@@ -337,8 +339,8 @@ public partial class Chapter1PerformanceController
             if (lanes.Count == actors.Count) break;
         }
 
-        // Two reception guests share the player's side of the courtyard.
-        // Their backsteps open outwards, keeping a place between them throughout the order.
+        // Two reception guests flank the player for the entrance, then walk to
+        // their reserved positions in the same rows as the rest of the guests.
         Vector3 viewer = WeddingGuestViewGround(height);
         Vector3 towardOrder = Vector3.ProjectOnPlane(officer - viewer, Vector3.up).normalized;
         Vector3 acrossOrder = Vector3.Cross(Vector3.up, towardOrder);
@@ -406,7 +408,6 @@ public partial class Chapter1PerformanceController
                 {
                     float flank = besideViewer++ == 0 ? -1f : 1f;
                     start = viewer + (.64f * towardOrder + flank * .70f * acrossOrder) * height;
-                    member.gathered = start + (-.62f * towardOrder + flank * .37f * acrossOrder) * height;
                 }
                 lanes.RemoveAt(index);
             }

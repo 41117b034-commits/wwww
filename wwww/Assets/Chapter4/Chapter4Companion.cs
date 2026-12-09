@@ -91,7 +91,6 @@ public sealed class Chapter4Companion : MonoBehaviour
         }
         // Player and companions may share a narrow path without creating an
         // unwinnable body-block. Terrain, trees, rocks and props remain solid.
-        Physics.IgnoreCollision(Motor, flow.chapter.player.Motor);
         foreach (var other in flow.cast)
             if (other && other != this) Physics.IgnoreCollision(Motor, other.GetComponent<CharacterController>());
     }
@@ -333,7 +332,7 @@ public sealed class Chapter4Companion : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             var hit = laneHits[i];
-            if (hit == owner.terrain || hit == owner.chapter.player.Motor || hit.GetComponent<Chapter4Companion>()) continue;
+            if (hit == owner.terrain || hit.GetComponent<Chapter4Companion>()) continue;
             return false;
         }
         return true;

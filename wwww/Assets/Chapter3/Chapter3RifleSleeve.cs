@@ -24,6 +24,8 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
     Transform hand;
     Mesh mesh;
     bool left;
+    Vector3[] fittedCollar;
+    Vector2[] fittedWidth;
 
     internal static void Show(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, Material cloth,
         Transform body, Transform eye, bool visible)
@@ -90,27 +92,56 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
         renderer.shadowCastingMode = ShadowCastingMode.Off;
     }
 
-    internal void Follow(Transform body, Transform eye)
+    // A different grip can have a longer or tilted forearm. Fit the cuff to
+    // cross-sections of its actual mesh, up to the cap concealed inside it.
+    internal void FitGrip(Mesh gripMesh)
+    {
+        float wristZ = Collar[0].z;
+        float endZ = gripMesh.bounds.min.z;
+        float[] fractions = { 0f, .004f, .08f, .40f, .74f, .98f };
+        fittedCollar = new Vector3[fractions.Length];
+        fittedWidth = new Vector2[fractions.Length];
+        var skin = gripMesh.vertices;
+        for (int r = 0; r < fractions.Length; r++)
+        {
+            float z = Mathf.Lerp(wristZ, endZ, fractions[r]);
+            var section = new Bounds();
+            bool found = false;
+            foreach (var vertex in skin)
+            {
+                if (Mathf.Abs(vertex.z - z) > .006f) continue;
+                if (!found) { section = new Bounds(vertex, Vector3.zero); found = true; }
+                else section.Encapsulate(vertex);
+            }
+            if (!found) { fittedCollar = null; fittedWidth = null; return; }
+            fittedCollar[r] = new Vector3(section.center.x, section.center.y, z);
+            float ease = r == 0 ? .90f : 1.18f;
+            fittedWidth[r] = new Vector2(section.extents.x + .003f, section.extents.y + .003f) * ease;
+        }
+    }
+
+    internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f)
     {
         var local = transform.worldToLocalMatrix;
         var grip = hand.localToWorldMatrix;
-        for (int r = 0; r < Collar.Length; r++) centers[r] = grip.MultiplyPoint3x4(Collar[r]);
-        Vector3 backAlongArm = grip.MultiplyVector(Collar[5] - Collar[4]).normalized;
+        var collar = fittedCollar ?? Collar;
+        for (int r = 0; r < collar.Length; r++) centers[r] = grip.MultiplyPoint3x4(collar[r]);
+        Vector3 backAlongArm = grip.MultiplyVector(collar[5] - collar[4]).normalized;
         Vector3 end = centers[5];
         Vector3 outward = (left ? -1 : 1) * body.right;
-        Vector3 shoulder = eye.position + .18f * outward - .235f * Vector3.up - .085f * body.forward;
+        Vector3 shoulder = eye.position + (.18f * outward - .235f * Vector3.up - .085f * body.forward) * unitsPerMetre;
         Vector3 span = shoulder - end;
         Vector3 pole = Vector3.ProjectOnPlane(outward * .65f - Vector3.up - body.forward * .25f, span).normalized;
-        Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f, .22f)
-                            + pole * Mathf.Min(span.magnitude * .12f, .055f);
-        centers[6] = end + backAlongArm * .025f;
+        Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f * unitsPerMetre, .22f * unitsPerMetre)
+                            + pole * Mathf.Min(span.magnitude * .12f, .055f * unitsPerMetre);
+        centers[6] = end + backAlongArm * (.025f * unitsPerMetre);
         centers[7] = Vector3.Lerp(end, elbow, .70f);
         centers[9] = Vector3.Lerp(elbow, shoulder, .24f);
         centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
         centers[10] = Vector3.Lerp(elbow, shoulder, .62f);
         centers[11] = shoulder;
-        Vector3 back = shoulder + outward * .07f - body.forward * .22f;
-        back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f);
+        Vector3 back = shoulder + (outward * .07f - body.forward * .22f) * unitsPerMetre;
+        back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f * unitsPerMetre);
         centers[12] = Vector3.Lerp(shoulder, back, .50f);
         centers[13] = back;
         Vector3 previous = grip.MultiplyVector(Vector3.back).normalized;
@@ -123,12 +154,13 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
             across = Quaternion.FromToRotation(previous, axis) * across;
             Vector3 around = Vector3.Cross(axis, across);
             previous = axis;
+            Vector2 width = fittedWidth != null && r < fittedWidth.Length ? fittedWidth[r] : Width[r];
             for (int s = 0; s <= Sides; s++)
             {
                 int i = r * Stride + s;
                 Vector3 wide = across * circle[s].x, narrow = around * circle[s].y;
-                vertices[i] = local.MultiplyPoint3x4(centers[r] + wide * Width[r].x + narrow * Width[r].y);
-                normals[i] = local.MultiplyVector(wide / Width[r].x + narrow / Width[r].y).normalized;
+                vertices[i] = local.MultiplyPoint3x4(centers[r] + (wide * width.x + narrow * width.y) * unitsPerMetre);
+                normals[i] = local.MultiplyVector(wide / width.x + narrow / width.y).normalized;
             }
         }
         vertices[vertices.Length - 1] = local.MultiplyPoint3x4(back);

@@ -57,6 +57,7 @@ public sealed class Chapter2Actor : MonoBehaviour
         var animator = GetComponentInChildren<Animator>();
         Rig = gameObject.AddComponent<Chapter1IncidentRig>();
         Rig.Initialize(animator, police, useBindFootHeading: seated, maxSoleTilt: seated ? 15f : 90f);
+        ChapterNpcBody.Ensure(transform, animator, Rig.Height);
         Rig.batonVisible = false;
         Rig.Face(facing); Rig.Ground(0);
         leftThigh = Chapter1WeddingRigBones.Resolve(animator, HumanBodyBones.LeftUpperLeg, "L_Thigh", "LeftUpLeg");

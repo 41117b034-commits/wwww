@@ -1096,6 +1096,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         UpdatePendingGuestSpeech();
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
+        if (carrySleeve && playerCarryHand && playerCarryHand.activeInHierarchy)
+            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre);
         UpdateChapterPresentation();
         if (tensionAudioHasStarted)
         {
@@ -2249,7 +2251,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             {
                 elderPose.ReachForCup(t);
                 end = elderPose.CupGrip;
-                prop.transform.localScale = originalScale * Mathf.Lerp(1f, elderPose.HeldCupHeight / PlayerCupHeight, t);
+                prop.transform.localScale = Vector3.Lerp(originalScale, Vector3.one * (elderPose.HeldCupHeight / PlayerCupHeight), t);
             }
             else if (receivingHand) end = receivingHand.position;
             Vector3 p = Vector3.Lerp(start, end, t);
@@ -8670,6 +8672,22 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
+        if (weddingElder && normalizeWeddingNpcProportions)
+        {
+            var measured = new HashSet<Transform>();
+            foreach (Animator candidate in animators)
+            {
+                if (!candidate || !candidate.gameObject.activeInHierarchy) continue;
+                bool guest = IsDeliveryTaskNPC(candidate.transform);
+                Transform root = guest ? GetDeliveryActorRoot(candidate.transform) : GetWeddingDancerActorRoot(candidate);
+                if (!root || measured.Contains(root) || (!guest && root != groomActor && root != weddingBride
+                    && !IsWeddingCrowdActor(candidate, center))) continue;
+                Animator animator = GetBestWeddingAnimator(root, candidate);
+                if (MatchForestStature(root, animator, IsChildCharacter(animator))) measured.Add(root);
+            }
+            return;
+        }
+
         List<float> adultReferenceHeights = new List<float>();
         List<float> childReferenceHeights = new List<float>();
         List<float> allAdultHeights = new List<float>();
@@ -8807,6 +8825,19 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             + " NPCs; corrected " + correctedCount
             + ". Adult target=" + adultTargetHeight.ToString("0.00")
             + "m, child target=" + childTargetHeight.ToString("0.00") + "m.");
+    }
+
+    private bool MatchForestStature(Transform actor, Animator animator, bool child)
+    {
+        if (!Chapter1PlayerScale.TryGetStandingHeight(animator, out float height)) return false;
+        float metres = height / Chapter1PlayerScale.UnitsPerMetre;
+        float target = child ? Chapter1PlayerScale.ChildStature : Chapter1PlayerScale.AdultStature;
+        // Preserve the range of heights present among the standing forest adults.
+        if (child ? Mathf.Abs(metres - target) > .02f : metres < 1.82f || metres > 1.94f)
+            actor.localScale *= target / metres;
+        if (deliveryNpcAuthoredTransforms.TryGetValue(actor.GetInstanceID(), out var authored))
+            authored.localScale = actor.localScale;
+        return true;
     }
 
     private bool IsAdultStripedDancer(Animator animator)

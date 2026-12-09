@@ -9,7 +9,7 @@ public sealed class Chapter2Player : MonoBehaviour
 {
     [Header("VR 額外高度（公尺，可直接輸入）")]
     [Tooltip("在原本VR視角上提高的公尺數；0.15為提高15公分，0為原高度。")]
-    [Min(-.5f)] public float vrHeightOffset = .24f;
+    [Min(-.5f)] public float vrHeightOffset = DefaultVRHeightOffset;
     public Chapter2Exploration Exploration { get; set; }
     public bool LeftPrimaryPressed => Buttons.XPressed;
     public bool RightPrimaryPressed => Buttons.APressed;
@@ -53,12 +53,15 @@ public sealed class Chapter2Player : MonoBehaviour
         bool x = left.isValid && left.TryGetFeatureValue(CommonUsages.primaryButton, out bool xv) && xv;
         buttonState.Sample(a, b, x);
     }
-    const float StandingEyeHeight = 1.65f;
+    internal const float StandingEyeHeight = 1.65f;
+    internal const float DefaultVRHeightOffset = .24f;
+    internal const float WalkSpeed = 2.6f;
+    internal const float TrackingClearance = .05f;
     XRInputSubsystem trackingSubsystem;
     TrackingOriginModeFlags calibratedOrigin;
     bool hasHeightReference;
     float originLift;
-    float TrackingLift => originLift + .05f + vrHeightOffset;
+    float TrackingLift => originLift + TrackingClearance + vrHeightOffset;
 
     void SetTrackingSubsystem(XRInputSubsystem subsystem)
     {
@@ -79,13 +82,18 @@ public sealed class Chapter2Player : MonoBehaviour
     {
         var origin = trackingSubsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
         if (hasHeightReference && calibratedOrigin == origin) return true;
-        bool floor = (origin & TrackingOriginModeFlags.Floor) != 0;
-        if (floor && rawHead.y < .2f) return false;
-        originLift = StandingEyeHeight - rawHead.y;
-        if (floor) originLift = Mathf.Max(0f, originLift);
+        if (!TryGetOriginLift(origin, rawHead.y, out originLift)) return false;
         calibratedOrigin = origin;
         hasHeightReference = true;
         return true;
+    }
+
+    internal static bool TryGetOriginLift(TrackingOriginModeFlags origin, float headY, out float lift)
+    {
+        bool floor = (origin & TrackingOriginModeFlags.Floor) != 0;
+        lift = StandingEyeHeight - headY;
+        if (floor) lift = Mathf.Max(0f, lift);
+        return !floor || headY >= .2f;
     }
 
     // Local tracking-space pose: shared by the head and Chapter2Axe.TrackHands.
@@ -238,7 +246,7 @@ public sealed class Chapter2Player : MonoBehaviour
     public Camera view;
     public bool canMove;
     public bool canLook = true;
-    public float speed = 2.6f;
+    public float speed = WalkSpeed;
     public Chapter2RouteGuide routeGuide;
     public Chapter2WorldBoundary worldBoundary;
     public bool IsVR { get; private set; }
@@ -283,7 +291,7 @@ public sealed class Chapter2Player : MonoBehaviour
         {
             desktopView = new Pose(view.transform.localPosition, view.transform.localRotation);
             IsVR = true;
-            view.transform.localPosition = new Vector3(desktopView.position.x, StandingEyeHeight + .05f + vrHeightOffset, desktopView.position.z);
+            view.transform.localPosition = new Vector3(desktopView.position.x, StandingEyeHeight + TrackingClearance + vrHeightOffset, desktopView.position.z);
         }
         if (ApplyHeadPose(out Vector3 rawPosition)) RecordTrackingSample(rawPosition);
     }
@@ -404,7 +412,7 @@ public sealed class Chapter2Player : MonoBehaviour
         transform.position = position;
         Vector3 forward = Vector3.ProjectOnPlane(lookAt - position, Vector3.up);
         if (forward.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(forward);
-        if (!IsVR) { pitch = 0; view.transform.localPosition = new Vector3(0, 1.65f, 0); view.transform.localRotation = Quaternion.identity; }
+        if (!IsVR) { pitch = 0; view.transform.localPosition = new Vector3(0, StandingEyeHeight, 0); view.transform.localRotation = Quaternion.identity; }
         gravity = 0;
         if (motor) motor.enabled = true;
     }

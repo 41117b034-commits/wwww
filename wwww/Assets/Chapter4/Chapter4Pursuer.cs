@@ -59,7 +59,6 @@ public sealed class Chapter4Pursuer : MonoBehaviour
         leftThigh = B(HumanBodyBones.LeftUpperLeg,"L_Thigh","LeftUpLeg"); rightThigh = B(HumanBodyBones.RightUpperLeg,"R_Thigh","RightUpLeg");
         leftCalf = B(HumanBodyBones.LeftLowerLeg,"L_Calf","LeftLeg"); rightCalf = B(HumanBodyBones.RightLowerLeg,"R_Calf","RightLeg");
         attackClock = 2 + index * .5f;
-        Physics.IgnoreCollision(motor, combat.Chapter.player.Motor);
         foreach (var companion in combat.Chapter.evacuation.Party) Physics.IgnoreCollision(motor, companion.Motor);
     }
     public void Tick(float dt, bool engaged)

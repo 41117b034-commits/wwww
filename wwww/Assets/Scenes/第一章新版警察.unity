@@ -155,7 +155,7 @@ Transform:
   - {fileID: 1205443031}
   - {fileID: 1913783449}
   - {fileID: 898595571}
-  m_Father: {fileID: 2046250536}
+  m_Father: {fileID: 2026120902}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &24367170
 MonoBehaviour:
@@ -351,7 +351,7 @@ Camera:
     height: 1
   near clip plane: 0.01
   far clip plane: 1000
-  field of view: 60
+  field of view: 64
   orthographic: 0
   orthographic size: 5
   m_Depth: 0
@@ -7550,7 +7550,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2046250536}
+  m_Father: {fileID: 2026120902}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!135 &764324792
 SphereCollider:
@@ -9012,6 +9012,7 @@ MonoBehaviour:
   fishHandMesh: {fileID: 4300000, guid: 41a261aac4848e444a3a37bad77b7ef3, type: 2}
   weddingFishPlateModel: {fileID: 6849677600091591941, guid: f909f3efb137c3543beccb7d70700077, type: 3}
   cupHandSkin: {fileID: 2100000, guid: d7dad94f5d628e344800bdc3add50b61, type: 2}
+  carrySleeveFabric: {fileID: 2100000, guid: a4feb38c2b20458b984b05b1cef1eab0, type: 2}
   danceJoinReach: 16
   playerController: {fileID: 0}
   characterController: {fileID: 0}
@@ -9628,7 +9629,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2046250536}
+  m_Father: {fileID: 2026120902}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!135 &914841684
 SphereCollider:
@@ -12063,8 +12064,8 @@ MonoBehaviour:
   m_Camera: {fileID: 24367173}
   m_OriginBaseGameObject: {fileID: 1160666535}
   m_CameraFloorOffsetObject: {fileID: 2046250535}
-  m_RequestedTrackingOriginMode: 1
-  m_CameraYOffset: 10
+  m_RequestedTrackingOriginMode: 0
+  m_CameraYOffset: 0
 --- !u!4 &1160666538
 Transform:
   m_ObjectHideFlags: 0
@@ -12117,9 +12118,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   immediateMovementInput: 1
-  walkSpeed: 18
+  walkSpeed: 15.86
   runSpeed: 23
-  gravity: -9.81
+  gravity: -91.5
   cameraTransform: {fileID: 24367169}
   mouseSensitivity: 2
   maxLookDown: 70
@@ -12133,8 +12134,8 @@ MonoBehaviour:
   rightStickDetected: 0
   rightStickInput: {x: 0, y: 0}
   enableVRMovement: 1
-  vrMoveSpeed: 8
-  vrMoveDeadzone: 0.2
+  vrMoveSpeed: 15.86
+  vrMoveDeadzone: 0.18
   leftStickDetected: 0
   leftStickInput: {x: 0, y: 0}
 --- !u!143 &1160666541
@@ -12155,13 +12156,13 @@ CharacterController:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Height: 2
-  m_Radius: 0.35
+  m_Height: 10.492
+  m_Radius: 1.525
   m_SlopeLimit: 45
-  m_StepOffset: 0.3
-  m_SkinWidth: 0.08
-  m_MinMoveDistance: 0.001
-  m_Center: {x: 0, y: 1, z: 0}
+  m_StepOffset: 1.83
+  m_SkinWidth: 0.488
+  m_MinMoveDistance: 0.0061
+  m_Center: {x: 0, y: 5.49, z: 0}
 --- !u!114 &1160666542
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24231,6 +24232,50 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!1 &2026120901
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2026120902}
+  - component: {fileID: 2026120903}
+  m_Layer: 0
+  m_Name: Wedding tracking space
+  m_TagString: Untagged
+  m_IsActive: 1
+--- !u!4 &2026120902
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2026120901}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 10.065, z: 0}
+  m_LocalScale: {x: 6.1, y: 6.1, z: 6.1}
+  m_ConstrainProportionsScale: 1
+  m_Children:
+  - {fileID: 24367169}
+  - {fileID: 914841683}
+  - {fileID: 764324791}
+  m_Father: {fileID: 2046250536}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2026120903
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2026120901}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b569d2974d9d4e63a2126162a287f003, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!4 &2046250536
 Transform:
   m_ObjectHideFlags: 0
@@ -24240,13 +24285,11 @@ Transform:
   m_GameObject: {fileID: 2046250535}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 13, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 24367169}
-  - {fileID: 914841683}
-  - {fileID: 764324791}
+  - {fileID: 2026120902}
   m_Father: {fileID: 1160666538}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &2067189960

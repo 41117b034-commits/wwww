@@ -6,39 +6,31 @@ using UnityEngine.XR;
 public partial class Chapter1PerformanceController
 {
     readonly Dictionary<Transform,float> guestStandingHeights = new Dictionary<Transform,float>();
-    readonly List<Collider> guestBodyColliders = new List<Collider>();
     private Transform walkingConversationGuest;
     static readonly float[] RetreatAngles = { 0f, 30f, -30f, 60f, -60f, 90f, -90f };
 
     void PrepareGuestBodyColliders()
     {
-        if (guestBodyColliders.Count != 0) return;
-        foreach (var target in wineDeliveryTargets) AddGuestBodyCollider(target);
-        foreach (var target in foodDeliveryTargets) AddGuestBodyCollider(target);
+        foreach (var target in wineDeliveryTargets) AddGuestBodyCollider(GetDeliveryActorRoot(target));
+        foreach (var target in foodDeliveryTargets) AddGuestBodyCollider(GetDeliveryActorRoot(target));
         AddGuestBodyCollider(groomActor);
         AddGuestBodyCollider(weddingBride);
+        foreach (var dancer in weddingCrowdDancers)
+            if (dancer) EnsureWeddingBody(dancer.transform);
     }
 
-    void AddGuestBodyCollider(Transform target)
+    void AddGuestBodyCollider(Transform actor)
     {
-        if (!target) return;
-        Transform actor = GetDeliveryActorRoot(target);
         if (!actor || guestStandingHeights.ContainsKey(actor)) return;
-        Animator animator = actor.GetComponentInChildren<Animator>();
-        if (!animator) return;
         float height = GetVisibleRigHeight(actor);
         if (height < .5f) return;
         guestStandingHeights.Add(actor, height);
-        // Start the cylinder at ankle level even on slopes. Parenting beneath the
-        // Animator keeps the body out of the dancers' and guests' floor probes.
-        var body = new GameObject("Wedding guest personal space");
-        body.layer = 2; // Ignore Raycast
-        body.transform.position = actor.position + Vector3.up * (.45f * height);
-        body.transform.SetParent(animator.transform, true);
-        var capsule = body.AddComponent<CapsuleCollider>();
-        capsule.radius = .32f * height;
-        capsule.height = .9f * height + 2f * capsule.radius;
-        guestBodyColliders.Add(capsule);
+        ChapterNpcBody.Ensure(actor, actor.GetComponentInChildren<Animator>(), height);
+    }
+
+    void EnsureWeddingBody(Transform actor)
+    {
+        ChapterNpcBody.Ensure(actor, actor.GetComponentInChildren<Animator>(), GetVisibleRigHeight(actor));
     }
 
     void EndWeddingGuestMovement()
@@ -52,7 +44,6 @@ public partial class Chapter1PerformanceController
                 }
         foreach (var guest in guestStandingHeights)
             if (guest.Key) RememberWeddingPlace(guest.Key);
-        foreach (var body in guestBodyColliders) if (body) body.enabled = false;
     }
 
     IEnumerator HoldWeddingConversationPosition(Transform receiver, Chapter1WeddingFishPlate fishPlate)

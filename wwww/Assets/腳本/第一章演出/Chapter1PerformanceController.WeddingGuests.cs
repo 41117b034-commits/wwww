@@ -16,7 +16,9 @@ public partial class Chapter1PerformanceController
     [SerializeField] private Mesh fishHandMesh;
     [SerializeField] private Chapter1WeddingFishPlate weddingFishPlateModel;
     [SerializeField] private Material cupHandSkin;
+    [SerializeField] private Material carrySleeveFabric;
     private GameObject playerCarryHand;
+    private Chapter3RifleSleeve carrySleeve;
     private const float PlayerCupHeight = .19f;
     private const float CupGripHeight = PlayerCupHeight * .46f;
 
@@ -217,7 +219,8 @@ public partial class Chapter1PerformanceController
         if (weddingBrideAvatar) animator.avatar = weddingBrideAvatar;
         // Character imports use different units. Match the couple by their rig heights.
         Animator groomAnimator = groomActor.GetComponentInChildren<Animator>();
-        if (TryGetAnimatorRigHeight(animator, out float brideHeight) && brideHeight > .01f
+        if (!(normalizeWeddingNpcProportions && MatchForestStature(weddingBride, animator, false))
+            && TryGetAnimatorRigHeight(animator, out float brideHeight) && brideHeight > .01f
             && TryGetAnimatorRigHeight(groomAnimator, out float groomHeight))
             weddingBride.localScale *= .95f * groomHeight / brideHeight;
         animator.applyRootMotion = false;
@@ -273,12 +276,6 @@ public partial class Chapter1PerformanceController
         Vector3 palm = Quaternion.Euler(0f, -32f, 0f) * new Vector3(-.004f, 0f, -.025f);
         fish.localPosition = palm - fish.localRotation * Vector3.Scale(shaft, fish.localScale);
         AttachCarryHand(grip.transform, fishHandMesh, "握烤魚竹籤的右手", Vector3.zero);
-        if (playerCarryHand && !InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid)
-        {
-            Transform view = GetPlayerViewTransform();
-            if (view && view.TryGetComponent(out Camera camera))
-                playerCarryHand.AddComponent<Chapter3ViewArm>().view = camera;
-        }
         return grip;
     }
 
@@ -315,7 +312,6 @@ public partial class Chapter1PerformanceController
         Vector3 initialScale = fish.localScale;
         Vector3 handRelease = grip.position;
         Quaternion handRotation = grip.rotation;
-        float releaseScale = 1f;
         for (float elapsed = 0f; elapsed < .86f; elapsed += Time.deltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, elapsed / .86f);
@@ -326,15 +322,13 @@ public partial class Chapter1PerformanceController
             if (t < .84f)
             {
                 handRelease = fish.TransformPoint(skewer);
-                releaseScale = fish.localScale.x / initialScale.x;
                 grip.SetPositionAndRotation(handRelease, fish.rotation * Quaternion.Inverse(rotation) * handRotation);
-                grip.localScale = Vector3.one * releaseScale;
             }
             else if (eye)
             {
                 float withdraw = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, 1f, t));
-                grip.position = Vector3.Lerp(handRelease, eye.position + eye.forward * .65f + eye.right * .68f - eye.up * .6f, withdraw);
-                grip.localScale = Vector3.one * Mathf.Lerp(releaseScale, 1f, withdraw);
+                Vector3 rest = eye.position + (eye.forward * .65f + eye.right * .68f - eye.up * .6f) * Chapter1PlayerScale.UnitsPerMetre;
+                grip.position = Vector3.Lerp(handRelease, rest, withdraw);
             }
             yield return null;
         }
@@ -345,29 +339,41 @@ public partial class Chapter1PerformanceController
     private void AttachCarryHand(Transform prop, Mesh handMesh, string handName, Vector3 grip)
     {
         if (!handMesh || !cupHandSkin) return;
+        prop.localScale = Vector3.one * Chapter1PlayerScale.UnitsPerMetre;
         playerCarryHand = new GameObject(handName, typeof(MeshFilter), typeof(MeshRenderer));
         Transform hand = playerCarryHand.transform;
         hand.SetParent(prop, false);
         hand.localPosition = grip;
-        hand.localRotation = Quaternion.Euler(0f, -32f, 0f);
+        // Both props have a vertical grip. Turn the wrist back toward the
+        // shoulder so the woven forearm sits in view behind the fingers.
+        hand.localRotation = Quaternion.Euler(0f, 32f, 0f);
         playerCarryHand.GetComponent<MeshFilter>().sharedMesh = handMesh;
         playerCarryHand.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
+        if (carrySleeveFabric)
+        {
+            carrySleeve = Chapter3RifleSleeve.Create(hand, false, carrySleeveFabric);
+            carrySleeve.transform.SetParent(hand, false);
+            carrySleeve.FitGrip(handMesh);
+        }
     }
 
     private void PositionWeddingGrip(Transform view, Vector3 localGrip)
     {
-        Vector3 grip = view.position + view.forward * .76f + view.right * .345f - view.up * .28f;
+        float scale = Chapter1PlayerScale.UnitsPerMetre;
+        Vector3 grip = view.position + (view.forward * .62f + view.right * .26f - view.up * .23f) * scale;
         Quaternion rotation = Quaternion.Euler(0f, view.eulerAngles.y, 0f);
         var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
         var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        if (view.parent && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 handPosition)
+        if (view.parent && right.isValid && head.isValid
+            && (!right.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || tracked)
+            && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 handPosition)
             && right.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion handRotation)
             && head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 headPosition))
         {
             grip = view.position + view.parent.TransformVector(handPosition - headPosition);
             rotation = view.parent.rotation * handRotation;
         }
-        physicalCarriedProp.transform.SetPositionAndRotation(grip - rotation * localGrip, rotation);
+        physicalCarriedProp.transform.SetPositionAndRotation(grip - rotation * (localGrip * scale), rotation);
     }
 
     private GameObject CreateWeddingProp(GameObject model, Material finish, string propName, float height)

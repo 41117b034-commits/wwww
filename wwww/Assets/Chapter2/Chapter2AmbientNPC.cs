@@ -25,6 +25,7 @@ public sealed class Chapter2AmbientNPC : MonoBehaviour
         if (actor) actor.BeginSpeech(words, 1.8f);
     }
     Chapter2Actor actor;
+    CharacterController playerBody;
     float began;
     bool configured, wasMoving;
     Vector3 facingFrom;
@@ -92,7 +93,21 @@ public sealed class Chapter2AmbientNPC : MonoBehaviour
         {
             float u = Mathf.Clamp01((t - pauseSeconds - 1.2f) / travel);
             // Ease the first and last step while preserving continuous travel.
-            transform.position = Vector3.Lerp(start, end, Mathf.SmoothStep(0, 1, u));
+            Vector3 next = Vector3.Lerp(start, end, Mathf.SmoothStep(0, 1, u));
+            if (!playerBody && chapter && chapter.player) playerBody = chapter.player.GetComponent<CharacterController>();
+            if (playerBody && playerBody.enabled)
+            {
+                Vector3 toPlayer = Vector3.ProjectOnPlane(playerBody.bounds.center - transform.position, Vector3.up);
+                Vector3 step = Vector3.ProjectOnPlane(next - transform.position, Vector3.up);
+                float clearance = playerBody.radius + ChapterNpcBody.RadiusFraction * actor.Rig.Height;
+                if (Vector3.Dot(step, toPlayer) > 0f
+                    && (toPlayer - Vector3.ClampMagnitude(Vector3.Project(toPlayer, step), step.magnitude)).sqrMagnitude < clearance * clearance)
+                {
+                    began += Time.deltaTime;
+                    return;
+                }
+            }
+            transform.position = next;
             actor.Face(transform.position + direction);
         }
         if (wasMoving && !moving) transform.position = start;
