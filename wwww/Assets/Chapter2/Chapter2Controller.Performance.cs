@@ -169,7 +169,7 @@ public sealed partial class Chapter2Controller
 
     void PlaceChoppingStance()
     {
-        const float markAboveEye = .20f;
+        const float markAboveEye = .30f;
         Vector3 approach = treeApproach.position;
         Vector3 outward = Vector3.ProjectOnPlane(approach - sacredTree.position, Vector3.up).normalized;
         chopStance = approach + outward * DesktopChopSetback;

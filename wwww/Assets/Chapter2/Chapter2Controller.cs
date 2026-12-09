@@ -223,7 +223,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         // Room-scale head and hand poses keep updating while the virtual stance stays put.
         player.canMove = !choppingInVR && (!choppingAxe || !choppingAxe.IsSwinging);
         ui.objective.text = choppingInVR ? "在綠色區間砍中樹幹五次" : "對準樹幹，小心落斧";
-        ui.Line("伐木", choppingInVR ? "右手揮斧，游標進綠區時砍向前上方的橘色斧痕。收手後等下一次。" : "等白色游標進入綠區，再朝前上方的橘色斧痕落斧。");
+        ui.Line("伐木", choppingInVR ? "游標進綠區時，右手朝橘色斧痕往前輕甩手腕，再收回準備下一下。" : "等白色游標進入綠區，再朝前上方的橘色斧痕落斧。");
         ui.hint.text = choppingInVR ? "" : DesktopChopHint;
         ui.SetMeter(RhythmPhase, ValidCuts);
     }

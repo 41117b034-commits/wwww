@@ -17,11 +17,18 @@ public sealed class Chapter2Axe : MonoBehaviour
     Vector3 homePosition;
     Quaternion homeRotation;
     public static readonly Vector3 GripFromTip = new Vector3(.245f, -.47f, 0);
-    static readonly Quaternion GripRotation = Quaternion.Euler(0, 90, 0);
+    // With a neutral right controller, the haft leans forward and the edge faces slightly inward.
+    static readonly Quaternion GripRotation = Quaternion.Euler(0, 82, 18);
     Vector3 localGrip;
     HandStroke rightStroke;
     bool hiddenForTracking;
     float nextMotionHit;
+    RaycastHit cutMarkHit, swingTarget;
+    enum TrackedSwing { Idle, ToBark, Returning }
+    TrackedSwing trackedSwing;
+    Pose swingStart;
+    Quaternion barkRotation;
+    float swingStarted, swingInputTime;
     [Header("斧頭與手部外觀")]
     public bool addImprovedVisuals = true;
     void Awake()
@@ -56,7 +63,37 @@ public sealed class Chapter2Axe : MonoBehaviour
             return length < .00001f ? 0f : IndependentTravelAlong(movement, headMovement, movement / length);
         }
 
-        public bool Sample(HandSample current, Transform origin, Collider trunk, out RaycastHit contact, out float impactTime)
+        void WaitForReturn(Vector3 tip, Vector3 head, Vector3 inward)
+        {
+            impactTip = tip; impactHead = head;
+            returnAxis = (start.tip - tip).normalized;
+            outward = -inward;
+            waitingForReturn = true; movingSamples = 0;
+        }
+
+        bool FlickedTowardTree(HandSample previous, HandSample current, Vector3 forward)
+        {
+            float dt = current.time - previous.time, duration = current.time - start.time;
+            if (duration < .03f) return false;
+            Vector3 travel = current.tip - start.tip;
+            float reach = IndependentTravelAlong(travel, current.head - start.head, forward);
+            float step = IndependentTravelAlong(current.tip - previous.tip, current.head - previous.head, forward);
+            if (reach >= .10f && reach >= .5f * travel.magnitude && reach >= .5f * duration && step >= .32f * dt)
+                return true;
+
+            // When the haft is already tipped forward a wrist flick carries the edge mostly down.
+            // Measure its forward pitch about the grip independently of arm extension.
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 lever = (current.tip - current.grip).normalized;
+            Vector3 turn = Vector3.Cross((start.tip - start.grip).normalized, lever);
+            float pitch = Vector3.Dot(turn, right);
+            float pitchStep = Vector3.Dot(Vector3.Cross((previous.tip - previous.grip).normalized, lever), right);
+            return Vector3.Dot(lever, forward) > .1f && pitch >= .28f && pitch >= .70f * turn.magnitude &&
+                pitch >= 1.3f * duration && pitchStep >= dt &&
+                IndependentTravelAlong(current.grip - start.grip, current.head - start.head, forward) > -.05f;
+        }
+
+        public bool Sample(HandSample current, Transform origin, Collider trunk, RaycastHit mark, out RaycastHit contact, out float impactTime)
         {
             contact = default; impactTime = 0f;
             HandSample previous = last;
@@ -85,7 +122,7 @@ public sealed class Chapter2Axe : MonoBehaviour
                 return false;
             }
             Vector3 path = previous.tip - start.tip;
-            if (movingSamples == 0 || current.time - lastMotionTime > .09f || current.time - start.time > .50f ||
+            if (movingSamples == 0 || previous.time - lastMotionTime > .09f || current.time - start.time > .50f ||
                 Vector3.Dot(step, path) < -.2f * step.magnitude * path.magnitude)
             { start = previous; movingSamples = 0; }
             lastMotionTime = current.time;
@@ -93,6 +130,19 @@ public sealed class Chapter2Axe : MonoBehaviour
             // Two consecutive movements establish a stroke. At low frame rates
             // the second segment can already pass through the bark.
             if (!trunk || movingSamples < 2 || advance < .45f * dt) return false;
+
+            if (mark.collider == trunk)
+            {
+                Vector3 toTree = Vector3.ProjectOnPlane(origin.InverseTransformPoint(mark.point) - current.head, Vector3.up);
+                Vector3 forward = toTree.normalized;
+                if (toTree.sqrMagnitude <= 1.45f * 1.45f && FlickedTowardTree(previous, current, forward))
+                {
+                    contact = mark;
+                    impactTime = Time.time;
+                    WaitForReturn(current.tip, current.head, forward);
+                    return true;
+                }
+            }
 
             // Transform both ends with the same origin. Locomotion or a snap turn
             // cannot sweep a stationary controller through the tree.
@@ -134,26 +184,17 @@ public sealed class Chapter2Axe : MonoBehaviour
 
             contact = hit;
             impactTime = Time.time - (1f - fraction) * Time.deltaTime;
-            impactTip = tip; impactHead = head;
-            returnAxis = (start.tip - tip).normalized;
-            outward = -inward;
-            waitingForReturn = true; movingSamples = 0;
+            WaitForReturn(tip, head, inward);
             return true;
         }
     }
-
-    HandSample Hand(Pose pose, Vector3 head, float now) => new HandSample
-    {
-        grip = pose.position, head = head, time = now,
-        tip = pose.position - pose.rotation * GripRotation * Vector3.Scale(GripFromTip, transform.localScale)
-    };
 
     public bool TrackHands(Chapter2Player player, Collider trunk, out RaycastHit contact, out float impactTime)
     {
         contact = default; impactTime = 0f;
         if (!player.TryGetTrackedHeadPosition(out var head) || !player.TryGetHandPose(XRNode.RightHand, out var hand))
         {
-            rightStroke = default;
+            ResetTrackedMotion();
             SetTrackingHidden(true);
             return false;
         }
@@ -161,11 +202,70 @@ public sealed class Chapter2Axe : MonoBehaviour
         Quaternion rotation = hand.rotation * GripRotation;
         transform.SetLocalPositionAndRotation(hand.position - rotation * Vector3.Scale(localGrip, transform.localScale), rotation);
         SetTrackingHidden(false);
+        if (Time.timeScale <= 0f)
+        {
+            ResetTrackedMotion();
+            return false;
+        }
         float now = Time.unscaledTime;
-        if (!rightStroke.Sample(Hand(hand, head, now), player.transform, trunk, out contact, out impactTime)
-            || now < nextMotionHit) return false;
+        var sample = new HandSample { grip = hand.position, head = head, time = now,
+            tip = player.transform.InverseTransformPoint(bladeTip.position) };
+        // Keep sampling the real hand through the animation so its return can rearm the next stroke.
+        Collider availableTrunk = trackedSwing == TrackedSwing.Idle && now >= nextMotionHit ? trunk : null;
+        bool swung = rightStroke.Sample(sample, player.transform, availableTrunk, cutMarkHit, out var target, out float inputTime);
+        if (trackedSwing != TrackedSwing.Idle) return FollowThrough(trunk, out contact, out impactTime);
+        if (!swung) return false;
         nextMotionHit = now + .38f;
+        swingStart = new Pose(bladeTip.position, transform.rotation);
+        swingTarget = target;
+        barkRotation = Quaternion.LookRotation(Vector3.Cross(Vector3.up, -target.normal), Vector3.up)
+            * Quaternion.AngleAxis(22f, Vector3.forward);
+        swingStarted = Time.time;
+        swingInputTime = inputTime;
+        trackedSwing = TrackedSwing.ToBark;
+        return false;
+    }
+
+    bool FollowThrough(Collider trunk, out RaycastHit contact, out float impactTime)
+    {
+        contact = default; impactTime = 0f;
+        if (trackedSwing == TrackedSwing.Returning)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, (Time.time - swingStarted) / .16f);
+            SetTipPose(Vector3.Lerp(swingTarget.point, bladeTip.position, t), Quaternion.Slerp(barkRotation, transform.rotation, t));
+            if (t >= 1f) trackedSwing = TrackedSwing.Idle;
+            return false;
+        }
+        if (!trunk || swingTarget.collider != trunk)
+        {
+            ResetTrackedMotion();
+            return false;
+        }
+        float progress = Mathf.Clamp01((Time.time - swingStarted) / .10f);
+        Vector3 tip = Vector3.Lerp(swingStart.position, swingTarget.point, progress);
+        float lift = Mathf.Min(.07f, Vector3.Distance(swingStart.position, swingTarget.point) * .2f);
+        tip.y += 4f * progress * (1f - progress) * lift;
+        SetTipPose(tip, Quaternion.Slerp(swingStart.rotation, barkRotation, progress));
+        if (progress < 1f) return false;
+
+        contact = swingTarget; impactTime = swingInputTime;
+        LastContactError = Vector3.Distance(bladeTip.position, contact.point);
+        swingStarted = Time.time;
+        trackedSwing = TrackedSwing.Returning;
         return true;
+    }
+
+    void SetTipPose(Vector3 point, Quaternion rotation)
+    {
+        transform.rotation = rotation;
+        transform.position += point - bladeTip.position;
+    }
+
+    void ResetTrackedMotion()
+    {
+        rightStroke = default;
+        trackedSwing = TrackedSwing.Idle;
+        nextMotionHit = 0f;
     }
 
     void SetTrackingHidden(bool hidden)
@@ -189,8 +289,7 @@ public sealed class Chapter2Axe : MonoBehaviour
             transform.SetLocalPositionAndRotation(homePosition, homeRotation);
         }
         SetTrackingHidden(false);
-        rightStroke = default;
-        nextMotionHit = 0;
+        ResetTrackedMotion();
     }
     void OnDisable()
     {
@@ -226,6 +325,7 @@ public sealed class Chapter2Axe : MonoBehaviour
     }
     public void PlaceCutMark(RaycastHit hit)
     {
+        cutMarkHit = hit;
         if (!scar)
         {
             scar = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
