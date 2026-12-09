@@ -14,6 +14,7 @@ public sealed class Chapter3Flow : MonoBehaviour
     public Chapter3Player player;
     public Chapter3Presentation ui;
     public bool startAtStation;
+    public Material mountainTrail;
     public Chapter3Weapons.Weapon? CarriedWeapon { get; private set; }
     public void Carry(Chapter3Weapons.Weapon weapon) { CarriedWeapon=weapon; }
     public void ClearEquipment()

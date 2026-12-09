@@ -25,7 +25,7 @@ public static class Chapter3UnifiedAuthoring
         font=AssetDatabase.LoadAssetAtPath<Font>("Assets/中文字體/STKAITI.TTF");
         wood=AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Station/Aged cedar boards.mat");
         rock=AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Station/Foundation stone.mat");
-        soil=Chapter3GroundGateAuthoring.TrailMaterial;
+        soil=Chapter3GroundGateAuthoring.ValleyPreview;
         skin=AssetDatabase.LoadAssetAtPath<Material>("Assets/人/手/HandSkin.mat");
         var village=Object.FindFirstObjectByType<Chapter3Controller>();
         var player=village.player;var ui=village.ui;
@@ -51,6 +51,7 @@ public static class Chapter3UnifiedAuthoring
         }
         EditorSceneManager.CloseScene(stationScene,true);
         flow.village=village;flow.station=station;flow.player=player;flow.ui=ui;
+        flow.mountainTrail=Chapter3GroundGateAuthoring.TrailMaterial;
         village.flow=flow;station.flow=flow;
         flow.combatRegion=new GameObject("03 山路短交戰");
         var combat=flow.combatRegion.AddComponent<Chapter3Combat>();flow.combat=combat;combat.flow=flow;combat.player=player;combat.ui=ui;

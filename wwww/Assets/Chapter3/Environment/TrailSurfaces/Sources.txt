@@ -1,0 +1,9 @@
+Photographic terrain materials from Poly Haven, CC0.
+Rocky Trail — Amal Kumar — https://polyhaven.com/a/rocky_trail
+Forest Leaves 02 — Rob Tuytel — https://polyhaven.com/a/forest_leaves_02
+Forest Floor (existing forest at the outer edge) — eye-candy.xyz — https://polyhaven.com/a/forest_floor
+Mud Forest — eye-candy.xyz — https://polyhaven.com/a/mud_forest
+License: https://polyhaven.com/license
+
+Colour textures use the source diffuse maps. The corresponding linear surface textures pack OpenGL tangent-space normal X/Y, ambient occlusion and roughness in RGBA order.
+Trail layout was painted for the Chapter 3 road footprints. Red is moss and leaf litter, green is damp soil, blue blends two gravel projections and alpha feathers the forest litter into the adjacent ground. The remaining ground weight belongs to gravel.

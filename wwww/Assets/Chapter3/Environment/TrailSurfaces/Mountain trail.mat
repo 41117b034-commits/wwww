@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mountain trail
+  m_Shader: {fileID: 4800000, guid: b6a4a2ca5f775049a7365fe7bb8de584, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: c10fbd751a5f5020b307323f9e7370a9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _GravelSurface:
+        m_Texture: {fileID: 2800000, guid: aadf03fc2b7752758092403387d33837, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LitterMap:
+        m_Texture: {fileID: 2800000, guid: 6fcecd151e155ae18b135199dd931205, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _LitterSurface:
+        m_Texture: {fileID: 2800000, guid: 21df53b04afb51e2b49d54a5de6eff97, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MudMap:
+        m_Texture: {fileID: 2800000, guid: df7acda7aaec5039bc4234859b776f20, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MudSurface:
+        m_Texture: {fileID: 2800000, guid: ed066a6348945415857215fbc952013c, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ForestEdge:
+        m_Texture: {fileID: 2800000, guid: b2f20f956e4163f48aa698df45a59a68, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Layout:
+        m_Texture: {fileID: 2800000, guid: 80afd8f2c77c549286c77df8a9efff57, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _GravelMetres: 2
+    - _LitterMetres: 3
+    - _MudMetres: 2.3
+    - _NormalStrength: 0.85
+    m_Colors:
+    - _LayoutTransform: {r: 0.0078125, g: 0.00390625, b: 0.3125, a: 0.4375}
+    - _LayoutShift: {r: 0, g: 0, b: 0, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

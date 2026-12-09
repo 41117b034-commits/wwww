@@ -54,6 +54,9 @@ public sealed class Chapter3StationLink : MonoBehaviour
         }
         for(int i=1;i<local.Length;i++)roadSlabs.Add(Road(root,station.departurePath[i-1],station.departurePath[i],i));
         var mountainRoad=System.Array.Find(flow.combatRegion.GetComponentsInChildren<BoxCollider>(true),c=>c.name=="山路地面");
+        // The authored regions overlap before play. Once positioned, the roads share one world-space surface plan.
+        if(mountainRoad && flow.mountainTrail)
+            mountainRoad.GetComponent<Renderer>().sharedMaterial=flow.mountainTrail;
         roadSlabs.Add(Road(root,station.departurePath[local.Length-1],flow.combat.WorldPoint(new Vector3(0,0,-8)),local.Length));
         if(!surface)
         {
