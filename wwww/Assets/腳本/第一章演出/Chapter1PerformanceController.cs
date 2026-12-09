@@ -909,8 +909,9 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     private float fallbackLineUntil;
     private string missionText = "";
     private string choiceQuestion = "";
-    private string optionALabel = "";
-    private string optionBLabel = "";
+    private const string InterveneChoiceLabel = "左手Ｘ　上前阻止";
+    private const string WatchChoiceAction = "沉默觀望";
+    private const string WatchChoiceLabel = "右手Ａ　" + WatchChoiceAction;
     private readonly ChapterVRButtons choiceButtons = new ChapterVRButtons();
     private Coroutine clearMissionRoutine;
     private bool clearMissionWhenPlayerMoves;
@@ -1414,7 +1415,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             Rect optionB =
                 new Rect(box.x + 24f, box.y + 116f, box.width - 48f, 40f);
 
-            if (GUI.Button(optionA, "左手 X　" + optionALabel, hudButtonStyle))
+            if (GUI.Button(optionA, InterveneChoiceLabel, hudButtonStyle))
             {
                 PlayChapterUiClick();
                 ChooseIntervene();
@@ -12581,8 +12582,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         SetPlayerControl(false);
         waitingForChoice = true;
         choiceQuestion = "你要怎麼做？";
-        optionALabel = "上前阻止";
-        optionBLabel = "沉默觀望";
         SetMission("選擇上前阻止，或留在原地觀望。");
 
         if (heartbeatAudio != null)
@@ -12600,9 +12599,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         if (!waitingForChoice || !choiceUI) return;
         bool headset = chapterCanvas && chapterCanvas.renderMode == RenderMode.WorldSpace;
-        choiceUI.Show(choiceQuestion,
-            "左手 X　" + optionALabel,
-            WatchChoiceLabel,
+        choiceUI.Show(choiceQuestion, InterveneChoiceLabel, WatchChoiceLabel,
             doorwayStaged && !headset);
     }
 

@@ -13533,7 +13533,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u6C89\u9ED8\u89C0\u671B"
+  m_text: "\u53F3\u624B\uFF21\u3000\u6C89\u9ED8\u89C0\u671B"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
   m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
@@ -24772,7 +24772,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u5DE6\u624B X\u3000\u4E0A\u524D\u963B\u6B62"
+  m_text: "\u5DE6\u624B\uFF38\u3000\u4E0A\u524D\u963B\u6B62"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
   m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}

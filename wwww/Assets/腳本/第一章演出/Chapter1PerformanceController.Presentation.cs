@@ -25,7 +25,6 @@ public partial class Chapter1PerformanceController
     private WeddingHintBoard wineHint, foodHint, danceHint;
     private Chapter1CircleDancer joinGuide;
     internal bool HasWeddingWorldPrompts => wineHint != null;
-    private string WatchChoiceLabel => HasWeddingWorldPrompts ? optionBLabel : "右手 A　" + optionBLabel;
 
 
     private void PrepareChapterPresentation()
@@ -372,7 +371,7 @@ public partial class Chapter1PerformanceController
         if (waitingForChoice)
         {
             target = doorwayVictim ? doorwayVictim.transform : femaleVillagerActor ? femaleVillagerActor : groomActor;
-            label = optionBLabel;
+            label = WatchChoiceAction;
             person = canUse = true;
         }
         else if (exploring && !WeddingGuidanceQuiet)

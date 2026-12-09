@@ -585,7 +585,7 @@ public partial class Chapter1PerformanceController
                 box.y + 78 * scale,
                 box.width - 52 * scale,
                 58 * scale),
-            "左手 X　上前阻止",
+            InterveneChoiceLabel,
             buttonStyle))
         {
             PlayChapterUiClick();
