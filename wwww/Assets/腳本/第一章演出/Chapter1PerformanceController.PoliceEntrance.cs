@@ -34,12 +34,18 @@ public partial class Chapter1PerformanceController
             camera.fieldOfView = fieldOfView;
     }
 
-    private IEnumerator CutWeddingWitness(Vector3 spot, Vector3 focus, float fieldOfView, float eyeHeight = .91f)
+    private IEnumerator CutWeddingWitness(Vector3 spot, Vector3 focus, float fieldOfView, float eyeHeight = .91f,
+        System.Action onCut = null)
     {
-        if (!incidentCameraPoseLock) yield break;
+        if (!incidentCameraPoseLock)
+        {
+            onCut?.Invoke();
+            yield break;
+        }
         yield return Fade(0f, 1f, .16f);
         yield return null;
         SetWeddingWitness(spot, focus, doorwayHeight, fieldOfView, eyeHeight);
+        onCut?.Invoke();
         yield return Fade(1f, 0f, .23f);
     }
 

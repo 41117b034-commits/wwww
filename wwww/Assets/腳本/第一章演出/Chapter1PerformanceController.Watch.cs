@@ -333,7 +333,9 @@ public partial class Chapter1PerformanceController
         if (dialogueUI != null) dialogueUI.HideInstant();
         Vector3 focus = WeddingStagePoint(-5.02f, 1.17f, doorwayHeight);
         if (TryGetIncidentSurfaceY(focus, out float laneFloor)) focus.y = laneFloor;
-        yield return CutWeddingWitness(WatchFinalCameraGround(), focus + Vector3.up * (.61f * doorwayHeight), 68f);
+        Coroutine closingNarration = null;
+        yield return CutWeddingWitness(WatchFinalCameraGround(), focus + Vector3.up * (.61f * doorwayHeight), 68f,
+            onCut: () => closingNarration = StartCoroutine(NarratePoliceDeparture(first, second)));
         float departureStarted = Time.time;
         yield return WalkWatchPaths(first, firstPath, second, secondPath, crowd, .64f);
 
@@ -348,8 +350,42 @@ public partial class Chapter1PerformanceController
         second.gameObject.SetActive(false);
         SetWeddingDramaBeat("watch-departure-tableau");
         float holdUntil = Mathf.Max(Time.time + .5f, departureStarted + minimumPoliceExitSeconds);
-        yield return PlayWeddingClosingNarration();
+        yield return closingNarration;
         while (Time.time < holdUntil) yield return null;
+    }
+
+    IEnumerator NarratePoliceDeparture(Chapter1IncidentRig first, Chapter1IncidentRig second)
+    {
+        // If the player looks elsewhere throughout the walk, still play the closing line before leaving.
+        while (chapterViewCamera && first.gameObject.activeSelf)
+        {
+            bool shotVisible = !fadeCanvas || fadeCanvas.alpha < 1f;
+            if (shotVisible && (CanSeeDepartingOfficer(first) || CanSeeDepartingOfficer(second))) break;
+            yield return null;
+        }
+        yield return PlayWeddingClosingNarration();
+    }
+
+    bool CanSeeDepartingOfficer(Chapter1IncidentRig officer)
+    {
+        if (!officer.Head || !officer.Hips) return false;
+        Vector3 head = officer.Head.position;
+        Vector3 upperBack = Vector3.Lerp(officer.Hips.position, head, .65f);
+        if (Vector3.Dot(officer.Forward, upperBack - chapterViewCamera.transform.position) <= 0f) return false;
+
+        bool Visible(Vector3 point, Camera.MonoOrStereoscopicEye eye)
+        {
+            Vector3 p = chapterViewCamera.WorldToViewportPoint(point, eye);
+            if (p.z < chapterViewCamera.nearClipPlane || p.x < 0f || p.x > 1f || p.y < 0f || p.y > 1f) return false;
+            Ray sight = chapterViewCamera.ViewportPointToRay(p, eye);
+            return !Physics.Linecast(sight.origin, point, out RaycastHit hit, chapterViewCamera.cullingMask,
+                       QueryTriggerInteraction.Ignore) || hit.transform.IsChildOf(officer.transform);
+        }
+
+        bool VisibleInEye(Camera.MonoOrStereoscopicEye eye) => Visible(upperBack, eye) || Visible(head, eye);
+        return chapterViewCamera.stereoEnabled
+            ? VisibleInEye(Camera.MonoOrStereoscopicEye.Left) || VisibleInEye(Camera.MonoOrStereoscopicEye.Right)
+            : VisibleInEye(Camera.MonoOrStereoscopicEye.Mono);
     }
 
     List<Vector3> WatchLaneBehindHut(Vector3 start)
