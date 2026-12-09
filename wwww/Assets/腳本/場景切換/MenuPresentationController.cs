@@ -323,7 +323,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         shade.transform.SetParent(rect, false);
         var background = shade.GetComponent<RawImage>();
         background.material = Resources.Load<Material>("DialogueUI/ChapterLoadingShade");
-        background.color = new Color(.075f, .055f, .042f, .46f);
+        background.color = new Color(.065f, .055f, .045f, .36f);
         background.raycastTarget = false;
         var full = background.rectTransform;
         full.anchorMin = Vector2.zero;
@@ -1309,7 +1309,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private static void CenterCanvasVertically(Canvas canvas, bool horizontal = false)
     {
-        if (canvas == null)
+        if (canvas == null || canvas.GetComponent<MenuVistaFraming>())
         {
             return;
         }

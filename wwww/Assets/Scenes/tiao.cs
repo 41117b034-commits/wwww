@@ -3,10 +3,10 @@ using UnityEngine.SceneManagement;
 
 public class tiao : MonoBehaviour
 {
-    // 原有功能：跳到 Build Profiles 中編號 1 的場景
+    // 首頁的「選擇章節」
     public void Jump()
     {
-        SceneManager.LoadScene(1);
+        SceneManager.LoadScene("選擇章節ˊ", LoadSceneMode.Single);
     }
 
     // 新增：跳到第一章場景

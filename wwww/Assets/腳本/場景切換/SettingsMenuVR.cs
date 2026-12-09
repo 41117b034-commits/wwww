@@ -32,9 +32,11 @@ public sealed class SettingsMenuVR : MonoBehaviour
     readonly List<Graphic> decorativeGraphics = new List<Graphic>();
     readonly List<(Graphic graphic, Vector4 padding)> volumeTargets = new List<(Graphic, Vector4)>();
     bool inVR, needsPlacement;
+    MenuVistaFraming vista;
 
     void Awake()
     {
+        vista = menu.GetComponent<MenuVistaFraming>();
         desktopInput = GetComponent<StandaloneInputModule>();
         desktopListener = desktopCamera.GetComponent<AudioListener>();
         originalEventCamera = menu.worldCamera;
@@ -81,7 +83,7 @@ public sealed class SettingsMenuVR : MonoBehaviour
         if (!rig)
         {
             rig = Instantiate(rigPrefab, transform, false);
-            MenuPointerVisuals.Attach(rig, ViewingDistance);
+            MenuPointerVisuals.Attach(rig, vista ? vista.ViewingDistance + .5f : ViewingDistance);
             var locomotion = rig.GetComponentInChildren<LocomotionMediator>(true);
             if (locomotion) locomotion.gameObject.SetActive(false);
         }
@@ -89,7 +91,7 @@ public sealed class SettingsMenuVR : MonoBehaviour
         PrepareRayTargets();
         menu.worldCamera = rig.Camera;
         menu.enabled = false;
-        panel.localScale = originalScale * (CanvasWidth / (panel.rect.width * originalScale.x));
+        panel.localScale = vista ? originalScale : originalScale * (CanvasWidth / (panel.rect.width * originalScale.x));
         inVR = needsPlacement = true;
     }
 
@@ -130,7 +132,15 @@ public sealed class SettingsMenuVR : MonoBehaviour
         Vector3 forward = Vector3.ProjectOnPlane(space.TransformDirection(rotation * Vector3.forward), Vector3.up).normalized;
         if (forward.sqrMagnitude < .5f) return;
         // Anchor once at eye level. Turning the head then leaves the targets still for the hand rays.
-        panel.SetPositionAndRotation(space.TransformPoint(position) + forward * ViewingDistance, Quaternion.LookRotation(forward, Vector3.up));
+        if (vista)
+        {
+            vista.PlaceTrackedViewer(rig.transform, space.TransformPoint(position), forward);
+            forward = Vector3.ProjectOnPlane(space.TransformDirection(rotation * Vector3.forward), Vector3.up).normalized;
+        }
+        float distance = vista ? vista.ViewingDistance : ViewingDistance;
+        Vector3 panelPosition = space.TransformPoint(position) + forward * distance;
+        if (vista) panelPosition.y += vista.PanelHeightOffset;
+        panel.SetPositionAndRotation(panelPosition, Quaternion.LookRotation(forward, Vector3.up));
         menu.enabled = true;
         needsPlacement = false;
     }
