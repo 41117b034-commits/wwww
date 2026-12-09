@@ -16,7 +16,9 @@ public static class ChapterSelectionAuthoring
         if(EditorApplication.isPlaying)throw new InvalidOperationException("Exit Play Mode first.");
         var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
         if(!scene.name.Contains("選擇章節"))throw new InvalidOperationException("Open the chapter selection scene first.");
-        var labels=Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include,FindObjectsSortMode.None);
+        var pages=Object.FindFirstObjectByType<MenuVistaPages>();
+        var chapterPage=pages?pages.ChapterPanel:null;
+        var labels=chapterPage?chapterPage.GetComponentsInChildren<TextMeshProUGUI>(true):Object.FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include,FindObjectsSortMode.None);
         string[] oldNames={"第一章","第二章","第三章","第四章","第五章"};
         var headings=oldNames.Select(n=>labels.FirstOrDefault(t=>t.text.Trim().StartsWith(n))).ToArray();
         if(!headings[0]||!headings[1])throw new InvalidOperationException("Chapter labels missing.");
@@ -39,9 +41,9 @@ public static class ChapterSelectionAuthoring
             Object.DestroyImmediate(buttons[2].gameObject);
             headings[3].text="第三章";headings[4].text="第四章";
         }
-        MenuPresentationController.ArrangeChapterSelection();
-        var chapter2=canvas.GetComponentsInChildren<TextMeshProUGUI>(true).First(t=>t.text.Trim()=="第二章").GetComponentInParent<Button>();
-        var loader=Object.FindFirstObjectByType<tiao>();
+        MenuPresentationController.ArrangeChapterSelection(chapterPage);
+        var chapter2=headings[1].GetComponentInParent<Button>();
+        var loader=pages?pages.GetComponent<tiao>():Object.FindFirstObjectByType<tiao>();
         if(!loader)loader=canvas.gameObject.AddComponent<tiao>();
         bool linked=false;
         for(int i=0;i<chapter2.onClick.GetPersistentEventCount();i++)

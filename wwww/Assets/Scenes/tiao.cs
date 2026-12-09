@@ -6,7 +6,7 @@ public class tiao : MonoBehaviour
     // 首頁的「選擇章節」
     public void Jump()
     {
-        SceneManager.LoadScene("選擇章節ˊ", LoadSceneMode.Single);
+        MenuPresentationController.ShowPage(MenuPage.Chapters);
     }
 
     // 新增：跳到第一章場景

@@ -1,20 +1,19 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class SceneChange : MonoBehaviour
 {
     public void GoToSettingScene()
     {
-        SceneManager.LoadScene("設定內容");
+        MenuPresentationController.ShowPage(MenuPage.Settings);
     }
 
     public void GoToMenuScene()
     {
-        SceneManager.LoadScene("點選介面");
+        MenuPresentationController.ShowPage(MenuPage.Home);
     }
 
     public void GoToSubtitleScene()
     {
-        SceneManager.LoadScene("字幕選單");
+        MenuPresentationController.ShowPage(MenuPage.Language);
     }
 }

@@ -19,7 +19,8 @@ public sealed class MenuPresentationController : MonoBehaviour
     private TextMeshProUGUI volumeLabel;
     private AudioSource volumePreviewSource;
     private AudioClip volumePreviewClip;
-    private bool returningToSettings;
+    private MenuVistaPages pages;
+    private readonly HashSet<MenuPage> preparedPages = new HashSet<MenuPage>();
     private GameObject exitConfirmationOverlay;
     private bool quitPending;
     private bool enteringChapter;
@@ -124,6 +125,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (mode == LoadSceneMode.Additive && scene != SceneManager.GetActiveScene()) return;
         if (mode == LoadSceneMode.Single)
         {
             if (weaponHandoff == WeaponHandoff.ReturningToMenu && scene.name.Contains("選擇章節"))
@@ -135,7 +137,8 @@ public sealed class MenuPresentationController : MonoBehaviour
         boundVolumeButtons.Clear();
         boundExitButtons.Clear();
         volumeLabel = null;
-        returningToSettings = false;
+        pages = null;
+        preparedPages.Clear();
         exitConfirmationOverlay = null;
         quitPending = false;
         GameAudioSettings.Apply();
@@ -147,6 +150,14 @@ public sealed class MenuPresentationController : MonoBehaviour
             preparingMesh = null;
             preparedMeshes.Clear();
         }
+    }
+
+    internal static void OpenMenu(MenuVistaPages menu)
+    {
+        if (!TryGetMenuPage(menu.gameObject.scene.name, out var entry)) return;
+        if (!instance) CreateRuntimeController();
+        instance.pages = menu;
+        instance.DisplayPage(entry);
     }
 
     private void ReleasePreparedMeshes()
@@ -191,27 +202,68 @@ public sealed class MenuPresentationController : MonoBehaviour
         // Some older scene debug components set AudioListener.volume in Start().
         // Reapply the saved master volume after all scene Start methods have run.
         GameAudioSettings.Apply();
-        if (enteringChapter) yield break;
-        if (scene.name != "點選介面" && scene.name != "字幕選單"
-            && scene.name != "設定內容" && !scene.name.Contains("選擇章節"))
-            yield break;
+        if (enteringChapter || pages || !TryGetMenuPage(scene.name, out var page)) yield break;
+        DisplayPage(page);
+    }
+
+    private static bool TryGetMenuPage(string sceneName, out MenuPage page)
+    {
+        switch (sceneName)
+        {
+            case "點選介面": page = MenuPage.Home; return true;
+            case "選擇章節ˊ": page = MenuPage.Chapters; return true;
+            case "設定內容": page = MenuPage.Settings; return true;
+            case "字幕選單": page = MenuPage.Language; return true;
+            default: page = default; return false;
+        }
+    }
+
+    public static void ShowPage(MenuPage page)
+    {
+        if (instance && instance.pages)
+        {
+            if (instance.enteringChapter || instance.quitPending) return;
+            if (page != MenuPage.Chapters) instance.weaponHandoff = WeaponHandoff.None;
+            instance.DisplayPage(page);
+            return;
+        }
+        // Older standalone scenes can still enter the four public menu scenes.
+        SceneManager.LoadScene(page switch
+        {
+            MenuPage.Chapters => "選擇章節ˊ",
+            MenuPage.Settings => "設定內容",
+            MenuPage.Language => "字幕選單",
+            _ => "點選介面"
+        });
+    }
+
+    private void DisplayPage(MenuPage page)
+    {
+        if (pages)
+        {
+            pages.Show(page);
+            if (!preparedPages.Add(page))
+            {
+                if (page == MenuPage.Settings) UpdateVolumeLabel();
+                return;
+            }
+        }
         Canvas.ForceUpdateCanvases();
         EnlargeBrownMenuPanels();
-
-        if (scene.name == "點選介面")
+        if (page == MenuPage.Home)
         {
             CenterMainMenuCanvas();
             BindMainMenuExitButton();
         }
-        else if (scene.name == "字幕選單")
+        else if (page == MenuPage.Language)
         {
             BindLanguageButtons();
         }
-        else if (scene.name == "設定內容")
+        else if (page == MenuPage.Settings)
         {
             BindVolumeControls();
         }
-        else if (scene.name.Contains("選擇章節"))
+        else if (page == MenuPage.Chapters)
         {
             ArrangeChapterSelection();
         }
@@ -248,11 +300,13 @@ public sealed class MenuPresentationController : MonoBehaviour
     private IEnumerator OpenChapter(string sceneName, int chapterIndex)
     {
         TextMeshProUGUI title = FindTextStartingWith("霧社事件");
-        Canvas canvas = title ? title.GetComponentInParent<Canvas>() : null;
+        Canvas canvas = pages ? pages.GetComponentInParent<Canvas>() : title ? title.GetComponentInParent<Canvas>() : null;
+        Transform content = pages ? pages.Current : canvas ? canvas.transform : null;
+        Image board = pages ? pages.Current.Find("Panel")?.GetComponent<Image>() : null;
         var hidden = new List<GameObject>();
-        if (canvas)
+        if (content)
         {
-            foreach (Transform child in canvas.transform)
+            foreach (Transform child in content)
             {
                 if (!child.gameObject.activeSelf) continue;
                 hidden.Add(child.gameObject);
@@ -264,7 +318,9 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (view) view.rect = new Rect(0, 0, 1, 1);
         var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
-        Canvas loading = ShowChapterLoading(view, title, chapterIndex);
+        GameObject loading = board
+            ? ShowLoadingOnBoard(board, chapterIndex, title)
+            : ShowChapterLoading(view, title, chapterIndex).gameObject;
         // Present the new heading before opening the scene file. Some platforms
         // still do synchronous preparation at the start of LoadSceneAsync.
         yield return null;
@@ -287,11 +343,35 @@ public sealed class MenuPresentationController : MonoBehaviour
             Application.backgroundLoadingPriority = previousPriority;
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
-            if (loading) Destroy(loading.gameObject);
+            if (loading) Destroy(loading);
             if (view) view.rect = previousViewport;
             if (pointers) pointers.RestoreAfterLoading();
             foreach (var child in hidden) if (child) child.SetActive(true);
         }
+    }
+
+    private static GameObject ShowLoadingOnBoard(Image board, int chapterIndex, TextMeshProUGUI title)
+    {
+        var background = CreateDialogImage("Chapter Loading Panel", board.transform.parent, board.color);
+        background.sprite = board.sprite;
+        background.type = board.type;
+        background.material = board.material;
+        background.pixelsPerUnitMultiplier = board.pixelsPerUnitMultiplier;
+        var rect = background.rectTransform;
+        var source = board.rectTransform;
+        rect.anchorMin = source.anchorMin;
+        rect.anchorMax = source.anchorMax;
+        rect.pivot = source.pivot;
+        rect.sizeDelta = source.sizeDelta;
+        rect.anchoredPosition3D = source.anchoredPosition3D;
+        rect.localRotation = source.localRotation;
+        rect.localScale = source.localScale;
+        var ink = new Color(.25f, .065f, .035f);
+        var heading = CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex],
+            new Vector2(0, 6), new Vector2(96, 26), 8.5f, ink);
+        heading.textWrappingMode = TextWrappingModes.Normal;
+        CreateDialogText("Status", rect, title, "載入中…", new Vector2(0, -16), new Vector2(80, 12), 6f, ink);
+        return background.gameObject;
     }
 
     private static Canvas ShowChapterLoading(Camera view, TextMeshProUGUI title, int chapterIndex)
@@ -347,9 +427,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private static void EnlargeBrownMenuPanels()
     {
-        Image[] images = FindObjectsByType<Image>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
+        Image[] images = PageComponents<Image>();
 
         for (int i = 0; i < images.Length; i++)
         {
@@ -414,9 +492,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void BindMainMenuExitButton()
     {
-        Button[] buttons = FindObjectsByType<Button>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
+        Button[] buttons = PageComponents<Button>();
 
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -466,7 +542,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         exitConfirmationOverlay.layer = canvas.gameObject.layer;
 
         RectTransform overlayRect = exitConfirmationOverlay.GetComponent<RectTransform>();
-        overlayRect.SetParent(canvas.transform, false);
+        overlayRect.SetParent(pages ? pages.Current : canvas.transform, false);
         overlayRect.anchorMin = Vector2.zero;
         overlayRect.anchorMax = Vector2.one;
         overlayRect.pivot = new Vector2(0.5f, 0.5f);
@@ -476,7 +552,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         overlayRect.localScale = Vector3.one;
 
         Image overlayImage = exitConfirmationOverlay.GetComponent<Image>();
-        overlayImage.color = new Color(0.035f, 0.025f, 0.018f, 0.76f);
+        overlayImage.color = pages ? Color.clear : new Color(0.035f, 0.025f, 0.018f, 0.76f);
         overlayImage.raycastTarget = true;
 
         CanvasGroup overlayGroup = exitConfirmationOverlay.GetComponent<CanvasGroup>();
@@ -697,6 +773,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             return;
         }
 
+        if (pages) pages.Current.Find("Panel").gameObject.SetActive(false);
         exitConfirmationOverlay.SetActive(true);
         exitConfirmationOverlay.transform.SetAsLastSibling();
     }
@@ -706,6 +783,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (exitConfirmationOverlay != null && !quitPending)
         {
             exitConfirmationOverlay.SetActive(false);
+            if (pages) pages.Current.Find("Panel").gameObject.SetActive(true);
         }
     }
 
@@ -732,7 +810,7 @@ public sealed class MenuPresentationController : MonoBehaviour
     private void BindLanguageButtons()
     {
         var vrMenu = FindFirstObjectByType<SettingsMenuVR>();
-        Button[] buttons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Button[] buttons = PageComponents<Button>();
         for (int i = 0; i < buttons.Length; i++)
         {
             Button button = buttons[i];
@@ -763,7 +841,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             button.onClick.AddListener(() => SelectLanguage(capturedLanguage));
             if (vrMenu) vrMenu.BindLanguageButton(language, button, label);
         }
-        foreach(var label in FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+        foreach(var label in PageComponents<TextMeshProUGUI>())
         {
             if(label.name=="VoiceLanguageHint")label.gameObject.SetActive(false);
             else if(Compact(label.text)=="配音語言（字幕固定中文）")label.text="語言";
@@ -808,7 +886,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         ConfigureVolumeLayout();
         EnsureVolumePreviewAudio();
 
-        Button[] buttons = FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Button[] buttons = PageComponents<Button>();
         for (int i = 0; i < buttons.Length; i++)
         {
             Button button = buttons[i];
@@ -847,9 +925,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private static void ConfigureSettingsOptionFrames()
     {
-        Button[] buttons = FindObjectsByType<Button>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
+        Button[] buttons = PageComponents<Button>();
 
         for (int i = 0; i < buttons.Length; i++)
         {
@@ -1018,34 +1094,14 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void SelectLanguage(GameSubtitleLanguage language)
     {
-        if (returningToSettings)
-        {
-            return;
-        }
-
         GameLanguageSettings.SetLanguage(language);
-        returningToSettings = true;
-        StartCoroutine(ReturnToSettingsAfterClickSound());
+        ShowPage(MenuPage.Settings);
     }
 
-    private IEnumerator ReturnToSettingsAfterClickSound()
+    public static void ArrangeChapterSelection(RectTransform page = null)
     {
-        yield return new WaitForSecondsRealtime(0.18f);
-
-        if (Application.CanStreamedLevelBeLoaded("設定內容"))
-        {
-            SceneManager.LoadScene("設定內容");
-        }
-        else
-        {
-            returningToSettings = false;
-        }
-    }
-
-    public static void ArrangeChapterSelection()
-    {
-        TextMeshProUGUI[] allTexts =
-            FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        if (!page && instance && instance.pages) page = instance.pages.ChapterPanel;
+        TextMeshProUGUI[] allTexts = page ? page.GetComponentsInChildren<TextMeshProUGUI>(true) : PageComponents<TextMeshProUGUI>();
         TextMeshProUGUI[] chapterLabels = new TextMeshProUGUI[ChapterPrefixes.Length];
 
         for (int i = 0; i < allTexts.Length; i++)
@@ -1072,7 +1128,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             return;
         }
 
-        RectTransform canvasRect = canvas.transform as RectTransform;
+        RectTransform canvasRect = page ? page : (RectTransform)canvas.transform;
         if (canvasRect == null)
         {
             return;
@@ -1081,9 +1137,9 @@ public sealed class MenuPresentationController : MonoBehaviour
         canvasRect.sizeDelta = new Vector2(
             Mathf.Max(150f, canvasRect.sizeDelta.x),
             Mathf.Max(112f, canvasRect.sizeDelta.y));
-        EnlargeChapterSelectionPanel(canvas);
+        EnlargeChapterSelectionPanel(canvasRect);
 
-        Button[] allButtons = canvas.GetComponentsInChildren<Button>(true);
+        Button[] allButtons = canvasRect.GetComponentsInChildren<Button>(true);
         Button[] chapterButtons = new Button[ChapterPrefixes.Length];
         HashSet<Button> usedButtons = new HashSet<Button>();
 
@@ -1176,7 +1232,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
 
         CenterCanvasVertically(canvas, true);
-        ConfigureChapterBackButton(canvas, chapterLabels[0]);
+        ConfigureChapterBackButton(canvasRect, chapterLabels[0]);
         if (Application.isPlaying && canvas.worldCamera)
         {
             var view = canvas.worldCamera;
@@ -1189,7 +1245,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         Canvas.ForceUpdateCanvases();
     }
 
-    private static void ConfigureChapterBackButton(Canvas canvas, TextMeshProUGUI reference)
+    private static void ConfigureChapterBackButton(RectTransform canvas, TextMeshProUGUI reference)
     {
         Image panel=null;
         foreach(var candidate in canvas.GetComponentsInChildren<Image>(true))
@@ -1228,12 +1284,13 @@ public sealed class MenuPresentationController : MonoBehaviour
         button.onClick.RemoveAllListeners();
         button.onClick.AddListener(()=>
         {
-            button.interactable=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
-            SceneManager.LoadScene("點選介面",LoadSceneMode.Single);
+            Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+            ShowPage(MenuPage.Home);
         });
+        UIButtonSound.RegisterButton(button);
     }
 
-    private static void EnlargeChapterSelectionPanel(Canvas canvas)
+    private static void EnlargeChapterSelectionPanel(RectTransform canvas)
     {
         Image[] images = canvas.GetComponentsInChildren<Image>(true);
         for (int i = 0; i < images.Length; i++)
@@ -1347,10 +1404,16 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
     }
 
+    private static T[] PageComponents<T>() where T : Component
+    {
+        if (instance && instance.pages && instance.pages.Current)
+            return instance.pages.Current.GetComponentsInChildren<T>(true);
+        return FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+    }
+
     private static TextMeshProUGUI FindTextStartingWith(string prefix)
     {
-        TextMeshProUGUI[] texts =
-            FindObjectsByType<TextMeshProUGUI>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        TextMeshProUGUI[] texts = PageComponents<TextMeshProUGUI>();
         for (int i = 0; i < texts.Length; i++)
         {
             if (Compact(texts[i].text).StartsWith(prefix))

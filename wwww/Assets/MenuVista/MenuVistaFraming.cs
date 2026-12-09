@@ -6,6 +6,7 @@ public sealed class MenuVistaFraming : MonoBehaviour
 {
     private Camera desktop;
     private RectTransform panel;
+    private MenuVistaPages pages;
     private Vector3 standingEye;
     private Vector3 menuPosition;
     private Vector3 authoredScale;
@@ -21,6 +22,7 @@ public sealed class MenuVistaFraming : MonoBehaviour
     {
         desktop = GetComponent<Canvas>().worldCamera;
         panel = (RectTransform)transform;
+        pages = GetComponentInChildren<MenuVistaPages>(true);
         standingEye = desktop.transform.position;
         menuPosition = panel.position;
         authoredScale = panel.localScale;
@@ -56,7 +58,7 @@ public sealed class MenuVistaFraming : MonoBehaviour
         float depth = Vector3.Dot(panel.position - desktop.transform.position, desktop.transform.forward);
         float height = 2f * depth * Mathf.Tan(desktop.fieldOfView * .5f * Mathf.Deg2Rad);
         // The chapter panel and return tab extend twelve layout units on either side.
-        float width = (panel.rect.width + 24f) * authoredScale.x;
+        float width = ((pages ? pages.WidestPage : panel.rect.width) + 24f) * authoredScale.x;
         panel.localScale = authoredScale * Mathf.Min(height / referenceHeight, .9f * height * aspect / width);
         framedAspect = aspect;
     }
