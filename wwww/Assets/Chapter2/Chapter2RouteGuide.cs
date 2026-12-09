@@ -18,7 +18,7 @@ public sealed class Chapter2RouteGuide : MonoBehaviour
     Material ownedMaterial;
     Vector3[] route;
     float nextRouteUpdate;
-    public Vector3 Target => EscortArrived ? chapter.treeApproach.position : chapter.workers[0].transform.position;
+    public Vector3 Target => EscortArrived ? chapter.TreeInteractionPosition : chapter.workers[0].transform.position;
     bool Following => chapter && GuidanceEnabled && chapter.CurrentStage==Chapter2Controller.Stage.Follow;
     void Start()
     {

@@ -162,30 +162,32 @@ public sealed partial class Chapter2Controller
         player.canMove = false;
         bool fade = player.IsVR;
         if (fade) yield return Fade(1, .18f);
-        Vector3 approach = treeApproach.position;
-        // Set the height once per stance so a head turn or a small crouch cannot move the mark.
-        chopMarkHeight = player.IsVR && player.TryGetTrackedHeadPosition(out var head)
-            ? Mathf.Clamp(head.y - .08f, 1.15f, 2.15f) : 1.70f;
-        if (player.IsVR)
-        {
-            // Locate the bark from the scene marker, independently of where the
-            // headset happens to be within the player's tracking space.
-            Vector3 stance = approach;
-            if (TryGetChopContact(approach, out RaycastHit bark))
-            {
-                Vector3 outward = Vector3.ProjectOnPlane(bark.normal, Vector3.up).normalized;
-                stance = bark.point + outward * .61f;
-            }
-            var boundary = player.worldBoundary;
-            float floor = boundary && boundary.GroundHeight(stance, out float y) ? y : approach.y;
-            player.WarpViewToGround(stance, sacredTree.position, floor);
-        }
-        else
-        {
-            player.Warp(approach + Vector3.up * .08f, sacredTree.position);
-            if (TryGetChopContact(out RaycastHit bark)) player.FocusOn(bark.point);
-        }
+        PlaceChoppingStance();
         if (fade) yield return Fade(0, .25f);
         player.canLook = true; CameraBeat = "chopping";
+    }
+
+    void PlaceChoppingStance()
+    {
+        const float markAboveEye = .20f;
+        Vector3 approach = treeApproach.position;
+        Vector3 outward = Vector3.ProjectOnPlane(approach - sacredTree.position, Vector3.up).normalized;
+        chopStance = approach + outward * DesktopChopSetback;
+        if (player.IsVR)
+        {
+            float eyeHeight = player.TryGetTrackedHeadPosition(out var head) ? head.y
+                : Chapter2Player.StandingEyeHeight + Chapter2Player.TrackingClearance + player.vrHeightOffset;
+            chopMarkHeight = approach.y - sacredTree.position.y + eyeHeight + markAboveEye;
+            // Measure from the near bark so an off-centre headset still starts within axe reach.
+            if (TryGetChopContact(approach, out var bark))
+                chopStance = bark.point + outward * .88f;
+        }
+        var boundary = player.worldBoundary;
+        float floor = boundary && boundary.GroundHeight(chopStance, out float y) ? y : approach.y;
+        chopStance.y = floor + .02f;
+        if (player.IsVR) player.WarpViewToGround(chopStance, sacredTree.position, floor);
+        else player.Warp(chopStance, sacredTree.position);
+        // Keep the notch fixed on the tree after the player leans or crouches.
+        chopMarkHeight = player.view.transform.position.y - sacredTree.position.y + markAboveEye;
     }
 }

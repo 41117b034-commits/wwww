@@ -59,8 +59,7 @@ public sealed class Chapter2AxeSleeve : MonoBehaviour
     {
         if (!hand || !player || !player.view) return;
         Transform eye = player.view.transform;
-        bool left = hand.localScale.z < 0;
-        Vector3 side = player.transform.right * (left ? -1f : 1f);
+        Vector3 side = player.transform.right;
         Vector3 shoulder = eye.position + side * .18f - Vector3.up * .24f - player.transform.forward * .09f;
         centers[0] = hand.TransformPoint(new Vector3(.038f,-.024f,.006f));
         Vector3 palm = centers[0];

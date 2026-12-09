@@ -255,7 +255,7 @@ public sealed class Chapter2Presentation : MonoBehaviour
         ui.meterPanel=ui.Panel(go.transform,"Chopping progress",new Vector2(.25f,.34f),new Vector2(.75f,.48f),new Color(.02f,.04f,.03f,.9f)).gameObject;
         ui.meterLabel=ui.Label(ui.meterPanel.transform,"",25,new Vector2(.04f,.54f),new Vector2(.96f,.94f),Color.white,TextAnchor.MiddleCenter);
         var track=ui.Panel(ui.meterPanel.transform,"Rhythm",new Vector2(.06f,.2f),new Vector2(.94f,.43f),new Color(.25f,.25f,.22f,1));
-        ui.safeZone=ui.Panel(track,"Safe band",new Vector2(.32f,0),new Vector2(.68f,1),new Color(.58f,.74f,.36f,1));
+        ui.safeZone=ui.Panel(track,"Safe band",new Vector2(.22f,0),new Vector2(.78f,1),new Color(.58f,.74f,.36f,1));
         ui.cursor=ui.Panel(track,"Timing cursor",new Vector2(0,0),new Vector2(0,1),Color.white).GetComponent<Image>(); ui.cursor.rectTransform.sizeDelta=new Vector2(5,8);
         ui.meter=ui.Panel(ui.meterPanel.transform,"Completed cuts",new Vector2(.06f,.07f),new Vector2(.94f,.12f),new Color(.87f,.72f,.42f)).GetComponent<Image>();ui.meter.type=Image.Type.Filled;ui.meter.fillMethod=Image.FillMethod.Horizontal;
         var videoPanel=ui.Panel(go.transform,"Video",Vector2.zero,Vector2.one,Color.black).gameObject;Object.DestroyImmediate(videoPanel.GetComponent<Image>());

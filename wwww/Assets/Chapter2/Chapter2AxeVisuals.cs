@@ -19,18 +19,12 @@ public sealed class Chapter2AxeVisuals : MonoBehaviour
     public Vector3 customAxePosition, customAxeEuler;
     public Vector3 customAxeScale = Vector3.one;
     public Vector3 customHandEuler;
-    Transform generated, grippingHand;
+    Transform generated;
     readonly List<Renderer> originals = new List<Renderer>();
     readonly List<bool> originalEnabled = new List<bool>();
     readonly List<Object> owned = new List<Object>();
     Material timber, steel, edge, skin, cloth, leather;
-    bool built, heldLeft;
-
-    public void SetHeldLeft(bool left)
-    {
-        heldLeft = left;
-        if (grippingHand) grippingHand.localScale = new Vector3(handSize, handSize, left ? -handSize : handSize);
-    }
+    bool built;
 
     void Start(){Rebuild();}
     [ContextMenu("重建斧頭與右手（播放時）")]
@@ -78,13 +72,12 @@ public sealed class Chapter2AxeVisuals : MonoBehaviour
             {
                 var hand=Instantiate(customRightHandPrefab,generated).transform;
                 hand.localPosition=grip;hand.localRotation=Quaternion.Euler(customHandEuler);hand.localScale=Vector3.one*handSize;
-                grippingHand=hand;
                 RemoveColliders(hand.gameObject);
             }
             else Hand(grip);
-            SetHeldLeft(heldLeft);
         }
         built=true;
+        axe.RefreshTrackingVisibility();
     }
     void Head(Vector3 t)
     {
@@ -125,7 +118,6 @@ public sealed class Chapter2AxeVisuals : MonoBehaviour
     void Hand(Vector3 grip)
     {
         var root=new GameObject("Procedural gripping right hand").transform;root.SetParent(generated,false);root.localPosition=grip;root.localScale=Vector3.one*handSize;
-        grippingHand=root;
         // Closed fingers wrap a vertical handle; all points are in hand-local metres.
         HandPart(root,PrimitiveType.Sphere,"Palm",new Vector3(.035f,0,.008f),new Vector3(.057f,.098f,.042f),skin);
         for(int f=0;f<4;f++)

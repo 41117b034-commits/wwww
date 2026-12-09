@@ -16,12 +16,11 @@ public sealed class Chapter2Axe : MonoBehaviour
     Transform homeParent;
     Vector3 homePosition;
     Quaternion homeRotation;
-    Chapter2AxeVisuals visuals;
     public static readonly Vector3 GripFromTip = new Vector3(.245f, -.47f, 0);
     static readonly Quaternion GripRotation = Quaternion.Euler(0, 90, 0);
     Vector3 localGrip;
-    HandStroke leftStroke, rightStroke;
-    bool heldLeft;
+    HandStroke rightStroke;
+    bool hiddenForTracking;
     float nextMotionHit;
     [Header("斧頭與手部外觀")]
     public bool addImprovedVisuals = true;
@@ -29,8 +28,7 @@ public sealed class Chapter2Axe : MonoBehaviour
     {
         homeParent = transform.parent; homePosition = transform.localPosition; homeRotation = transform.localRotation;
         localGrip = transform.InverseTransformPoint(bladeTip.position) + GripFromTip;
-        visuals = GetComponent<Chapter2AxeVisuals>();
-        if (addImprovedVisuals && !visuals) visuals = gameObject.AddComponent<Chapter2AxeVisuals>();
+        if (addImprovedVisuals && !GetComponent<Chapter2AxeVisuals>()) gameObject.AddComponent<Chapter2AxeVisuals>();
     }
     struct HandSample
     {
@@ -46,7 +44,6 @@ public sealed class Chapter2Axe : MonoBehaviour
         float lastMotionTime;
         int movingSamples;
         bool sampled, waitingForReturn;
-        public float Travel => movingSamples > 0 ? Vector3.Distance(last.tip, start.tip) : 0f;
 
         // Use motion present both in tracking space and relative to the head.
         static float IndependentTravelAlong(Vector3 movement, Vector3 headMovement, Vector3 direction)
@@ -154,43 +151,46 @@ public sealed class Chapter2Axe : MonoBehaviour
     public bool TrackHands(Chapter2Player player, Collider trunk, out RaycastHit contact, out float impactTime)
     {
         contact = default; impactTime = 0f;
-        float now = Time.unscaledTime;
-        if (!player.TryGetTrackedHeadPosition(out var head)) { leftStroke = rightStroke = default; return false; }
-        bool left = player.TryGetHandPose(XRNode.LeftHand, out Pose l);
-        bool right = player.TryGetHandPose(XRNode.RightHand, out Pose r);
-        if (!left) leftStroke = default;
-        if (!right) rightStroke = default;
-        if (!left && !right) return false;
-        RaycastHit leftContact = default, rightContact = default;
-        float leftTime = 0f, rightTime = 0f;
-        bool hitLeft = left && leftStroke.Sample(Hand(l, head, now), player.transform, trunk, out leftContact, out leftTime);
-        bool hitRight = right && rightStroke.Sample(Hand(r, head, now), player.transform, trunk, out rightContact, out rightTime);
-        if (!right || !left) heldLeft = left;
-        else if (hitLeft != hitRight) heldLeft = hitLeft;
-        else if (hitLeft && leftTime != rightTime) heldLeft = leftTime < rightTime;
-        else if (Mathf.Abs(leftStroke.Travel - rightStroke.Travel) > .04f) heldLeft = leftStroke.Travel > rightStroke.Travel;
-
-        Pose hand = heldLeft ? l : r;
+        if (!player.TryGetTrackedHeadPosition(out var head) || !player.TryGetHandPose(XRNode.RightHand, out var hand))
+        {
+            rightStroke = default;
+            SetTrackingHidden(true);
+            return false;
+        }
         if (transform.parent != player.transform) transform.SetParent(player.transform, false);
         Quaternion rotation = hand.rotation * GripRotation;
         transform.SetLocalPositionAndRotation(hand.position - rotation * Vector3.Scale(localGrip, transform.localScale), rotation);
-        if (visuals) visuals.SetHeldLeft(heldLeft);
-        if ((!hitLeft && !hitRight) || now < nextMotionHit) return false;
-        contact = heldLeft ? leftContact : rightContact;
-        impactTime = heldLeft ? leftTime : rightTime;
+        SetTrackingHidden(false);
+        float now = Time.unscaledTime;
+        if (!rightStroke.Sample(Hand(hand, head, now), player.transform, trunk, out contact, out impactTime)
+            || now < nextMotionHit) return false;
         nextMotionHit = now + .38f;
         return true;
     }
+
+    void SetTrackingHidden(bool hidden)
+    {
+        if (hiddenForTracking == hidden) return;
+        hiddenForTracking = hidden;
+        RefreshTrackingVisibility();
+    }
+
+    internal void RefreshTrackingVisibility()
+    {
+        foreach (var part in GetComponentsInChildren<Renderer>(true))
+            part.forceRenderingOff = hiddenForTracking;
+    }
+
     public void RestoreDesktopGrip()
     {
         if (transform.parent != homeParent)
         {
             transform.SetParent(homeParent, false);
             transform.SetLocalPositionAndRotation(homePosition, homeRotation);
-            if (visuals) visuals.SetHeldLeft(false);
         }
-        leftStroke = rightStroke = default;
-        nextMotionHit = 0; heldLeft = false;
+        SetTrackingHidden(false);
+        rightStroke = default;
+        nextMotionHit = 0;
     }
     void OnDisable()
     {

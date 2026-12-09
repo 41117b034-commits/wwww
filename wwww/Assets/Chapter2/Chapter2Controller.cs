@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 using UnityEngine.Video;
 
 public sealed partial class Chapter2Controller : MonoBehaviour
@@ -49,7 +50,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     public bool VideoPlayed { get; private set; }
     public bool VideoFinished { get; private set; }
     public bool Completed => CurrentStage == Stage.Complete;
-    public float TreeDistance => Vector3.ProjectOnPlane(player.transform.position - treeApproach.position, Vector3.up).magnitude;
+    public Vector3 TreeInteractionPosition => CurrentStage == Stage.Chopping ? chopStance : treeApproach.position;
+    public float TreeDistance => Vector3.ProjectOnPlane(player.transform.position - TreeInteractionPosition, Vector3.up).magnitude;
     public bool ArrivedAtTree => TreeDistance < treeArrivalDistance;
     public bool AtTree => CurrentStage == Stage.Chopping && player.IsVR
         ? TryGetChopContact(out _) : TreeDistance <= interactionDistance;
@@ -70,7 +72,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     bool videoError, videoEnded, skip, readyToChoose, canChop;
     Chapter2Axe choppingAxe;
     bool choppingInVR;
+    Vector3 chopStance;
     float chopMarkHeight = 1.82f;
+    const float DesktopChopSetback = .32f;
     const string DesktopChopHint = "等游標進入綠色區域再落斧。";
     public const string OpeningSkipHint = "按 A 跳過影片";
     GameObject openingSkipPrompt;
@@ -185,7 +189,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         contact = default;
         origin.y = sacredTree.position.y + chopMarkHeight;
         Vector3 inward = Vector3.ProjectOnPlane(sacredTree.position - origin, Vector3.up);
-        return trunkSurface && trunkSurface.Raycast(new Ray(origin, inward.normalized), out contact, 2.9f);
+        float reach = player.IsVR ? 2.9f : 2.9f + DesktopChopSetback;
+        return trunkSurface && trunkSurface.Raycast(new Ray(origin, inward.normalized), out contact, reach);
     }
     public void Choose(int choice)
     {
@@ -218,14 +223,19 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         // Room-scale head and hand poses keep updating while the virtual stance stays put.
         player.canMove = !choppingInVR && (!choppingAxe || !choppingAxe.IsSwinging);
         ui.objective.text = choppingInVR ? "在綠色區間砍中樹幹五次" : "對準樹幹，小心落斧";
-        ui.Line("伐木", choppingInVR ? "用任一手揮斧。白色游標在綠區時砍中樹幹，收手後等下一次。" : "握穩木柄斧。等游標進入綠色區域，再朝樹幹落斧。");
+        ui.Line("伐木", choppingInVR ? "右手揮斧，游標進綠區時砍向前上方的橘色斧痕。收手後等下一次。" : "等白色游標進入綠區，再朝前上方的橘色斧痕落斧。");
         ui.hint.text = choppingInVR ? "" : DesktopChopHint;
         ui.SetMeter(RhythmPhase, ValidCuts);
     }
     void UpdateChopping()
     {
         if (!choppingAxe || ValidCuts >= 5) return;
-        if (choppingInVR != player.IsVR) ConfigureChoppingMode();
+        if (choppingInVR != player.IsVR)
+        {
+            if (choppingAxe.IsSwinging) return;
+            PlaceChoppingStance();
+            ConfigureChoppingMode();
+        }
         ui.SetRhythmCursor(RhythmPhase);
         if (!player.IsVR)
         {
@@ -561,7 +571,11 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         if (accurate)
         {
             ValidCuts++; ConsecutiveFailedCuts = 0;
-            if (player.IsVR) ui.Line("", "");
+            if (player.IsVR)
+            {
+                HapticsUtility.SendHapticImpulse(.55f, .12f, HapticsUtility.Controller.Right);
+                ui.Line("", "");
+            }
             else ui.Line("伐木", "斧刃切進樹皮，木屑飛散。放穩斧頭，等待下一次時機。");
         }
         else
