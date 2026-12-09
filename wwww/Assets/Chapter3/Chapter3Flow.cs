@@ -49,7 +49,8 @@ public sealed class Chapter3Flow : MonoBehaviour
         }
     }
     readonly Chapter3RenderQuality renderQuality = new Chapter3RenderQuality();
-    void OnEnable() => renderQuality.Apply();
+    void OnEnable() => renderQuality.Apply(player.view);
+    void LateUpdate() => renderQuality.ConfigureCamera(player.IsVR);
     void OnDisable() => renderQuality.Restore();
 
     void Start()

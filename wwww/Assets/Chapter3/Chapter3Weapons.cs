@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 
-public sealed class Chapter3Weapons : MonoBehaviour
+public sealed partial class Chapter3Weapons : MonoBehaviour
 {
     public enum Weapon { Knife, Rifle }
     public Chapter3Combat combat;
@@ -106,7 +106,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     { StopReloadAudio(); StopAllCoroutines(); ClearInputBuffer(); Reloading = Aiming = false; if (flash) flash.SetActive(false); if (cartridge) cartridge.gameObject.SetActive(false); if (spentCase) spentCase.gameObject.SetActive(false); gameObject.SetActive(false); }
     void Update()
     {
-        if (!combat || !combat.Fighting || !combat.player.ControlsFocused || Supporting()) { ClearInputBuffer(); Aiming = false; return; }
+        if (!combat || !combat.Fighting || !combat.player.ControlsFocused || Time.timeScale <= 0 || Supporting()) { ClearInputBuffer(); Aiming = false; return; }
         AdvanceReload();
         if (combat.SchoolEncounter && combat.SchoolEncounter.RetreatInputActive)
         { ClearInputBuffer(); Aiming = false; return; }
@@ -126,11 +126,11 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 queuedAttack = false;
                 queuedKnifePose = null;
-                player.ResetKnifeMotion();
+                ResetBladeTracking();
             }
             else if (Selected == Weapon.Knife)
             {
-                if (player.ReadKnifeSwing()) RequestAttackAt(rightHandPose);
+                TrackBlade(rightHandPose);
             }
             else if (player.RifleTriggerPressed) RequestAttack();
         }
@@ -165,7 +165,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
         if (!combat || !combat.Fighting || Supporting()) return false;
         float remaining = Reloading ? reloadEndsAt - Time.time : busyUntil - Time.time;
         if (remaining > 0 && remaining <= InputBufferSeconds)
-        { queuedAttack = true; queuedKnifePose = gesturePose; Notice("已準備攻擊，動作完成後接續。", 1); return true; }
+        { queuedAttack = true; queuedKnifePose = gesturePose; bufferedContact = gesturePose.HasValue ? lastContact : null; Notice("已準備攻擊，動作完成後接續。", 1); return true; }
         NoticeNotReady(); return false;
     }
     public bool RequestReload()
@@ -183,7 +183,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
     {
         queuedAttack = queuedReload = false;
         queuedKnifePose = null;
-        if (combat && combat.player) combat.player.ResetKnifeMotion();
+        ResetBladeTracking();
     }
     void OnApplicationFocus(bool focus) { if (!focus) ClearInputBuffer(); }
     void OnDisable()
@@ -225,7 +225,13 @@ public sealed class Chapter3Weapons : MonoBehaviour
             if (!player.TryGetHandPose(XRNode.RightHand, out var hand) || HandNeededForInteraction()) return false;
             ray = HandRay(gesturePose ?? hand);
         }
-        if (Selected == Weapon.Knife) { Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f; StartCoroutine(Slash(ray, player.IsVR)); return true; }
+        if (Selected == Weapon.Knife)
+        {
+            Slashes++; swingAt = Time.time; busyUntil = Time.time + .68f;
+            if (player.IsVR) BeginBladeContact(ray);
+            else StartCoroutine(DesktopSlash());
+            return true;
+        }
         if (!Loaded)
         {
             string message = ReloadFeedback("空膛");
@@ -300,27 +306,27 @@ public sealed class Chapter3Weapons : MonoBehaviour
         scopedFrame = Time.frameCount;
         return rig * scopedDirection;
     }
-    IEnumerator Slash(Ray ray, bool tracked)
+    IEnumerator DesktopSlash()
     {
-        // The tracked gesture has already reached its striking motion. Only the
-        // desktop button starts a wind-up animation that still has to play.
-        if (!tracked) yield return new WaitForSeconds(.22f);
+        yield return new WaitForSeconds(.22f);
         if (!combat.Fighting) yield break;
         var view = combat.player.view.transform;
-        if (tracked)
-        {
-            if (!combat.player.TryGetHandPose(XRNode.RightHand, out _) || HandNeededForInteraction()) yield break;
-        }
-        else ray = new Ray(view.position, view.forward);
+        ResolveKnifeAssist(new Ray(view.position, view.forward), false);
+    }
+
+    void ResolveKnifeAssist(Ray ray, bool tracked)
+    {
         Physics.SyncTransforms();
-        // A swept fan gives the visible cut some width; each swing damages one target once.
+        // Retain the existing forgiving reach after a tracked stroke has had
+        // time to make physical contact, or at the desktop animation cue.
         Chapter3Enemy victim = null; float nearest = KnifeRange;
         foreach (var enemy in combat.Enemies)
         {
             if (!enemy || enemy.Defeated) continue;
             Vector3 to = enemy.AimPoint - ray.origin; float d = to.magnitude;
             if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
-            if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3Enemy>() == enemy)
+            if ((!tracked || !BlockedBlade(combat.player.view.transform.position,enemy.AimPoint,enemy.transform)) &&
+                combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3Enemy>() == enemy)
             { victim = enemy; nearest = d; }
         }
         var campus = combat.SchoolEncounter ? combat.SchoolEncounter.CampusAmbient : null;
@@ -330,7 +336,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
                 var teacher = campus.SupportTeacher(i); if (!campus.IsLivingSupportTeacher(teacher)) continue;
                 Vector3 to = teacher.NeckPoint - Vector3.up * .22f - ray.origin; float d = to.magnitude;
                 if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
-                if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>() == teacher)
+                if ((!tracked || !BlockedBlade(combat.player.view.transform.position,ray.origin+to,teacher.transform)) &&
+                    combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3SchoolCrowdActor>() == teacher)
                 { teacherVictim = teacher; nearest = d; }
             }
         Chapter3CompanionReaction friend = null;
@@ -339,7 +346,8 @@ public sealed class Chapter3Weapons : MonoBehaviour
             if (!companion) continue;
             Vector3 to = companion.AimPoint - ray.origin; float d = to.magnitude;
             if (d > nearest || Vector3.Angle(ray.direction, to) > KnifeHalfAngle) continue;
-            if (combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3CompanionReaction>() == companion)
+            if ((!tracked || !BlockedBlade(combat.player.view.transform.position,companion.AimPoint,companion.transform)) &&
+                combat.Trace(ray.origin, to.normalized, d + .1f, out var hit) && hit.collider.GetComponentInParent<Chapter3CompanionReaction>() == companion)
             { friend = companion; nearest = d; }
         }
         if (friend) { friend.KnifeHit(); }
@@ -444,7 +452,7 @@ public sealed class Chapter3Weapons : MonoBehaviour
             {
                 bool blade = Selected == Weapon.Knife;
                 // The imported blade points along local Y; the controller points along Z.
-                var rotation = blade ? hand.rotation * Quaternion.Euler(90, 0, 0) : (canPoint ? RifleDirection(hand) : player.RightPointerRotation(hand.rotation)) * rifleMotion;
+                var rotation = blade ? hand.rotation * ChapterHuntingKnife.TrackedRotation : (canPoint ? RifleDirection(hand) : player.RightPointerRotation(hand.rotation)) * rifleMotion;
                 PlaceGrip(blade ? knife : rifle, blade ? KnifeGrip : RifleGrip, hand.position, rotation);
                 if (rightHand)
                 {

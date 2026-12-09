@@ -55,7 +55,6 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
         if(Time.unscaledTime<nextDistanceCheck)return;
         nextDistanceCheck=Time.unscaledTime+.09f;
         Vector3 eye=flow.player.view.transform.position;
-        bool inAction=flow.combat && flow.combat.Fighting;
         float zoom=flow.combat && flow.combat.weapons ? flow.combat.weapons.ScopeZoom : 1f;
         for(int i=bindings.Count-1;i>=0;i--)
         {
@@ -68,7 +67,7 @@ public sealed class Chapter3ActorDetail : MonoBehaviour
             if(!owner.gameObject.activeInHierarchy)continue;
             Vector3 centre=b.skin?b.skin.bounds.center:owner.position;
             float distanceSquared=(centre-eye).sqrMagnitude;
-            bool far=inAction || distanceSquared>limit*limit;
+            bool far=distanceSquared>limit*limit;
             float farLimit=(current==b.farMesh?8f:10f)*zoom;
             Mesh next=far ? (b.farMesh && distanceSquared>farLimit*farLimit ? b.farMesh : b.distant) : b.original;
             if(current==next)continue;

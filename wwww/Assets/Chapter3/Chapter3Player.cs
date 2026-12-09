@@ -327,11 +327,13 @@ public sealed class Chapter3Player : MonoBehaviour
     public void ResetKnifeMotion() => knifeSwing = default;
 
     public bool ReadKnifeSwing() => knifeSwing.Read(head, previousRightDevice);
+    internal bool ReadBladeSwing(Vector3 tipFromGrip, bool inContact) => knifeSwing.Read(head, previousRightDevice, tipFromGrip, inContact);
 
     internal struct ControllerSwing
     {
         TrackingOriginModeFlags trackingOrigin;
-        public bool Read(UnityEngine.XR.InputDevice headset, UnityEngine.XR.InputDevice controller)
+        bool followBlade, risingContact;
+        public bool Read(UnityEngine.XR.InputDevice headset, UnityEngine.XR.InputDevice controller, Vector3 tipFromGrip = default, bool inContact = false)
         {
             var origin = headset.subsystem?.GetTrackingOriginMode() ?? TrackingOriginModeFlags.Unknown;
             if (origin != trackingOrigin) { this = default; trackingOrigin = origin; }
@@ -342,6 +344,10 @@ public sealed class Chapter3Player : MonoBehaviour
                 return false;
             }
             if (!headset.TryGetFeatureValue(CommonUsages.deviceRotation, out var facing)) facing = Quaternion.identity;
+            followBlade = tipFromGrip.sqrMagnitude > 0;
+            risingContact = followBlade && inContact;
+            if (followBlade && controller.TryGetFeatureValue(CommonUsages.deviceRotation, out var rotation))
+                hand += rotation * tipFromGrip;
             return Sample(hand, eye, facing, Time.unscaledTime);
         }
 
@@ -410,7 +416,8 @@ public sealed class Chapter3Player : MonoBehaviour
                 sampled = true;
                 return false;
             }
-            bool jump = step.magnitude > Mathf.Min(.32f, .05f + 4f * dt) ||
+            float maxStep = followBlade ? Mathf.Min(.72f, .065f + 8f * dt) : Mathf.Min(.32f, .05f + 4f * dt);
+            bool jump = step.magnitude > maxStep ||
                 Vector3.Distance(head, previous.head) > Mathf.Min(.32f, .06f + 3f * dt);
             if (dt <= 0 || dt > MaxSampleInterval || jump)
             {
@@ -453,9 +460,11 @@ public sealed class Chapter3Player : MonoBehaviour
             movingSamples++;
             Vector3 direction = (hand - start.hand).normalized;
             float duration = time - start.time;
-            // Raising the controller prepares the gesture. Downward and sideways strokes count.
-            if (direction.y > .70f || movingSamples < 2 || duration < .055f ||
-                current.TravelAlong(start, direction) < Mathf.Max(MinTravel, MinSwingSpeed * duration) ||
+            // Raising the hand in empty space prepares the next stroke.
+            bool insufficient = followBlade ? duration < .035f || (movingSamples < 2 && dt < .045f)
+                : movingSamples < 2 || duration < .055f;
+            if ((direction.y > .70f && !risingContact) || insufficient ||
+                current.TravelAlong(start, direction) < Mathf.Max(followBlade ? .115f : MinTravel, MinSwingSpeed * duration) ||
                 current.TurnedWithHead(start)) return false;
             phase = Phase.AwaitReturn;
             furthest = current;

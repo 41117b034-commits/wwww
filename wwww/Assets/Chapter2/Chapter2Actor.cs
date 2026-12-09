@@ -31,6 +31,7 @@ public sealed class Chapter2Actor : MonoBehaviour
     public float FallProgress { get; private set; }
     public float FallenLowestPoint { get; private set; }
     public float SeatWeight { get; private set; }
+    internal bool OnStretcher { get; set; }
     float standStarted = -1, standDuration;
     Vector3 standOrigin, standForward;
     float sitStarted = -1, sitDuration;
@@ -90,7 +91,7 @@ public sealed class Chapter2Actor : MonoBehaviour
         }
         if (sitStarted >= 0) transform.position = Vector3.Lerp(sitOrigin, seatOrigin, Mathf.SmoothStep(0, 1, Mathf.Clamp01((Time.time - sitStarted) / sitDuration)));
         Vector3 delta = Vector3.ProjectOnPlane(transform.position - previous, Vector3.up);
-        Rig.walking = standStarted < 0 && sitStarted < 0 && !fallen && delta.magnitude > 0.0005f;
+        Rig.walking = !OnStretcher && standStarted < 0 && sitStarted < 0 && !fallen && delta.magnitude > 0.0005f;
         if (Rig.walking) Rig.Face(delta);
         float gesture = .65f;
         // Preserve normal gestures when aiming, lowering the rifle or not carrying one.
@@ -140,6 +141,18 @@ public sealed class Chapter2Actor : MonoBehaviour
         return foot.position + forward * ((reach - Vector3.Dot(hipToAnkle, forward)) * SeatWeight);
     }
     public void Face(Vector3 point) { facing = point - transform.position; if (Rig) Rig.Face(facing); }
+    internal void BendWithPlantedFeet(float drop)
+    {
+        if (drop <= 0 || !seatedRoot || !leftFoot || !rightFoot) return;
+        var left = new Pose(leftFoot.position, leftFoot.rotation);
+        var right = new Pose(rightFoot.position, rightFoot.rotation);
+        Vector3 forward = Rig.Forward;
+        Vector3 outward = Vector3.Cross(Vector3.up, forward) * .55f;
+        seatedRoot.position -= (Vector3.up + forward * .16f) * drop;
+        Chapter1IncidentRig.Solve(leftThigh, leftKnee, leftFoot, left.position, forward - outward);
+        Chapter1IncidentRig.Solve(rightThigh, rightKnee, rightFoot, right.position, forward + outward);
+        leftFoot.rotation = left.rotation; rightFoot.rotation = right.rotation;
+    }
     public void StandFromSeat(float delay = 0, float duration = 1.25f)
     {
         if (!seated) return;

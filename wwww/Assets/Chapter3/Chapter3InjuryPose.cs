@@ -35,6 +35,7 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     float limpPhase, motionWeight, rightSupportBlend;
     Transform stretcher;
     float stretcherProgress;
+    Vector3 stretcherOffset;
     Vector3[] carriedPositions;
     Quaternion[] carriedRotations;
     Vector3 carriedRootPosition;
@@ -108,6 +109,7 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     {
         RestoreLastPose();
         stretcher = null;
+        if (actor) actor.OnStretcher = false;
         InjuryWeight = SupportWeight = CarryWeight = DeathWeight = 0f;
         deathCaptured = false;
         deathStartHipLocal = deathTargetHipLocal = Vector3.zero;
@@ -530,8 +532,10 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     public void BeginStretcher(Transform cloth)
     {
         if (!Prepare() || !cloth) return;
+        actor.OnStretcher = true;
         stretcher = cloth;
         stretcherProgress = 0;
+        stretcherOffset = Vector3.zero;
         carriedPositions = new Vector3[posedBones.Length];
         carriedRotations = new Quaternion[posedBones.Length];
         for (int i = 0; i < posedBones.Length; i++)
@@ -543,17 +547,25 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
         carriedRootRotation = bodyRoot.rotation;
     }
 
-    public void LowerOntoStretcher(float progress)
+    public void SetStretcherTransfer(float level, Vector3 offset, float loadOnPlayer)
     {
-        stretcherProgress = Mathf.Clamp01(progress);
-        CarryWeight = 1f - stretcherProgress;
+        stretcherProgress = Mathf.Clamp01(level);
+        stretcherOffset = offset;
+        CarryWeight = Mathf.Clamp01(loadOnPlayer);
+    }
+
+    public Vector3 BearerContact(bool upper)
+    {
+        if (!prepared) return transform.position + Vector3.up;
+        Vector3 pair = upper ? (arms[0].position + arms[1].position) * .5f : (knees[0].position + knees[1].position) * .5f;
+        return Vector3.Lerp(rig.Hips.position, pair, upper ? .80f : .88f) - Vector3.up * (rig.Height * .054f);
     }
 
     void ApplyStretcherPose()
     {
         Vector3 up = stretcher.up, headward = stretcher.forward, across = -stretcher.right;
         // The authoring cube's upper face is at local Y = 0.5, including its scale.
-        Vector3 surface = stretcher.TransformPoint(Vector3.up * .5f);
+        Vector3 surface = stretcher.TransformPoint(Vector3.up * .5f) + stretcherOffset;
         Vector3 torso = ((arms[0].position + arms[1].position) * .5f - rig.Hips.position).normalized;
         Quaternion lay = Quaternion.LookRotation(up, headward)
             * Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(rig.Forward, torso), torso));

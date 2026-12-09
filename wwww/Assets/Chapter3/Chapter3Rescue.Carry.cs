@@ -6,6 +6,68 @@ public sealed partial class Chapter3Rescue
     public bool CarryTransition {get;private set;}
     public Vector3 CarryFacing=>carryForward;
     Vector3 carryForward=Vector3.forward;
+    Chapter3StretcherBearer upperBearer, lowerBearer;
+
+    IEnumerator TransferToBearers()
+    {
+        var cloth = school.stretcherCloth;
+        var pihu = school.pihu;
+        Vector3 top = cloth.TransformPoint(Vector3.up * .5f);
+        upperBearer = Chapter3StretcherBearer.Begin(school.tado, Pose, true, -cloth.right);
+        lowerBearer = Chapter3StretcherBearer.Begin(school.bawan, Pose, false, cloth.right);
+        player.FocusOn(Pose.BearerContact(true));
+        yield return Say(school.tado,"到了，我接住他。你先喘口氣。",3.8f);
+        while (!upperBearer.AtPatient || !lowerBearer.AtPatient) yield return null;
+        yield return ReachForPihu(0, 1);
+
+        // First take his weight at the player. Then carry him level to the bed.
+        Vector3 start = pihu.transform.position;
+        Vector3 away = Vector3.ProjectOnPlane(start - player.transform.position, Vector3.up).normalized;
+        Vector3 pickup = start + away * .45f;
+        float holdY = Mathf.Max(top.y + .38f, pihu.GroundHeight + pihu.Rig.Height * .45f);
+        Vector3 lifted = new Vector3(pickup.x, holdY, pickup.z);
+        Vector3 aboveBed = new Vector3(top.x, holdY, top.z);
+        Pose.BeginStretcher(cloth);
+        yield return MoveSupported(start, lifted, top, 2.1f, true);
+        player.FocusOn(top + Vector3.up * .4f);
+        float travelTime = Mathf.Max(1.5f, Vector3.Distance(lifted, aboveBed) / .85f);
+        yield return MoveSupported(lifted, aboveBed, top, travelTime, false);
+        yield return MoveSupported(aboveBed, top, top, 3.2f, false);
+        yield return ReachForPihu(1, 0);
+        ReleaseBearers();
+    }
+
+    IEnumerator MoveSupported(Vector3 from, Vector3 to, Vector3 bed, float seconds, bool levelBody)
+    {
+        for (float elapsed = 0; ; elapsed += Time.deltaTime)
+        {
+            float blend = Mathf.SmoothStep(0, 1, elapsed / seconds);
+            Vector3 centre = Vector3.Lerp(from, to, blend);
+            var root = school.pihu.transform;
+            root.position = new Vector3(centre.x, root.position.y, centre.z);
+            // While levelling, blend directly from the captured piggyback pose
+            // to the raised support plane. Carry and descent use that same plane.
+            Pose.SetStretcherTransfer(levelBody ? blend : 1, (levelBody ? to : centre) - bed, levelBody ? 1 - blend : 0);
+            if (elapsed >= seconds) yield break;
+            yield return null;
+        }
+    }
+
+    IEnumerator ReachForPihu(float from, float to)
+    {
+        for (float elapsed = 0; ; elapsed += Time.deltaTime)
+        {
+            upperBearer.Weight = lowerBearer.Weight = Mathf.SmoothStep(from, to, elapsed / .9f);
+            if (elapsed >= .9f) yield break;
+            yield return null;
+        }
+    }
+
+    void ReleaseBearers()
+    {
+        if (upperBearer) upperBearer.Release();
+        if (lowerBearer) lowerBearer.Release();
+    }
     static Vector3 CarryPosition(Vector3 carrier,Vector3 forward)
     {var point=carrier-forward*.58f;point.y=0;return point;}
 

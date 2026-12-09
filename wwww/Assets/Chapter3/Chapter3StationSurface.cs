@@ -10,46 +10,89 @@ public static class Chapter3StationSurface
         new Vector2(.5f, .5f), new Vector2(-.5f, .5f)
     };
 
-    public static void Build(Mesh mesh, Transform space, IList<BoxCollider> slabs)
+    public static void Build(Mesh mesh, Transform space, IList<BoxCollider> slabs, BoxCollider adjoiningRoad = null)
     {
         var covered = new List<List<Vector2>>();
         var vertices = new List<Vector3>();
         var uv = new List<Vector2>();
         var triangles = new List<int>();
+        if (adjoiningRoad) covered.Add(TopOutline(adjoiningRoad, space, out _));
         foreach (var slab in slabs)
         {
-            var outline = new List<Vector2>(4);
-            float height = 0;
-            foreach (var corner in Corners)
-            {
-                var top = slab.center + Vector3.Scale(slab.size, new Vector3(corner.x, .5f, corner.y));
-                var point = space.InverseTransformPoint(slab.transform.TransformPoint(top));
-                outline.Add(new Vector2(point.x, point.z));
-                height = point.y;
-            }
-            if (SignedArea(outline) < 0) outline.Reverse();
-            var pieces = new List<List<Vector2>> { outline };
-            foreach (var earlier in covered)
-            {
-                var next = new List<List<Vector2>>();
-                foreach (var piece in pieces) Subtract(piece, earlier, next);
-                pieces = next;
-            }
-            foreach (var piece in pieces)
-            {
-                int first = vertices.Count;
-                foreach (var p in piece)
-                {
-                    vertices.Add(new Vector3(p.x, height, p.y));
-                    uv.Add(p / 8f);
-                }
-                for (int i = 1; i + 1 < piece.Count; i++)
-                {
-                    triangles.Add(first); triangles.Add(first + i + 1); triangles.Add(first + i);
-                }
-            }
-            covered.Add(outline);
+            var outline = TopOutline(slab, space, out float height);
+            AddSurface(outline, height, covered, vertices, uv, triangles);
         }
+        WriteMesh(mesh, vertices, uv, triangles);
+    }
+
+    static List<Vector2> TopOutline(BoxCollider slab, Transform space, out float height)
+    {
+        var outline = new List<Vector2>(4);
+        height = 0;
+        foreach (var corner in Corners)
+        {
+            var top = slab.center + Vector3.Scale(slab.size, new Vector3(corner.x, .5f, corner.y));
+            var point = space.InverseTransformPoint(slab.transform.TransformPoint(top));
+            outline.Add(new Vector2(point.x, point.z));
+            height = point.y;
+        }
+        if (SignedArea(outline) < 0) outline.Reverse();
+        return outline;
+    }
+
+    // The baked campus batch contains only the field, clearings and dirt paths.
+    // Keep their footprint, including the two forked approaches at the gate.
+    public static void UnifySchoolGround(Mesh mesh)
+    {
+        var source = mesh.vertices;
+        var indices = mesh.triangles;
+        var covered = new List<List<Vector2>>();
+        var vertices = new List<Vector3>();
+        var uv = new List<Vector2>();
+        var triangles = new List<int>();
+        for (int i = 0; i < indices.Length; i += 3)
+        {
+            var outline = new List<Vector2>(3);
+            for (int j = 0; j < 3; j++)
+            {
+                Vector3 v = source[indices[i + j]];
+                outline.Add(new Vector2(v.x, v.z));
+            }
+            AddSurface(outline, .018f, covered, vertices, uv, triangles);
+        }
+        WriteMesh(mesh, vertices, uv, triangles);
+    }
+
+    static void AddSurface(List<Vector2> outline, float height, List<List<Vector2>> covered,
+        List<Vector3> vertices, List<Vector2> uv, List<int> triangles)
+    {
+        if (SignedArea(outline) < 0) outline.Reverse();
+        var pieces = new List<List<Vector2>> { outline };
+        foreach (var earlier in covered)
+        {
+            var next = new List<List<Vector2>>();
+            foreach (var piece in pieces) Subtract(piece, earlier, next);
+            pieces = next;
+        }
+        foreach (var piece in pieces)
+        {
+            int first = vertices.Count;
+            foreach (var p in piece)
+            {
+                vertices.Add(new Vector3(p.x, height, p.y));
+                uv.Add(p / 8f);
+            }
+            for (int i = 1; i + 1 < piece.Count; i++)
+            {
+                if (Cross(piece[i] - piece[0], piece[i + 1] - piece[0]) <= .000001f) continue;
+                triangles.Add(first); triangles.Add(first + i + 1); triangles.Add(first + i);
+            }
+        }
+        covered.Add(outline);
+    }
+
+    static void WriteMesh(Mesh mesh, List<Vector3> vertices, List<Vector2> uv, List<int> triangles)
+    {
         mesh.Clear();
         mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.SetUVs(0, uv);
         mesh.RecalculateNormals(); mesh.RecalculateBounds();
@@ -57,6 +100,13 @@ public static class Chapter3StationSurface
 
     static void Subtract(List<Vector2> polygon, List<Vector2> clip, List<List<Vector2>> output)
     {
+        // Disjoint polygons, including ones sharing just an edge, need no cuts.
+        for (int i = 0; i < clip.Count; i++)
+        {
+            var a = clip[i]; var edge = clip[(i + 1) % clip.Count] - a;
+            if (polygon.TrueForAll(p => Cross(edge, p - a) <= .000001f))
+            { output.Add(polygon); return; }
+        }
         for (int i = 0; i < clip.Count && polygon.Count >= 3; i++)
         {
             var a = clip[i]; var b = clip[(i + 1) % clip.Count];

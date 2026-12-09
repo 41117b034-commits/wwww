@@ -110,10 +110,14 @@ public sealed class Chapter3SchoolLighting : MonoBehaviour
 internal sealed class Chapter3RenderQuality
 {
     UniversalRenderPipelineAsset pipeline;
+    UniversalAdditionalCameraData cameraData;
+    AntialiasingMode previousAA;
+    AntialiasingQuality previousAAQuality;
+    bool previousPost, desktopAA;
     float oldFog, oldScale, oldShadowDistance;
     int oldSamples, oldCascades;
 
-    public void Apply()
+    public void Apply(Camera view)
     {
         if (pipeline || !(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)) return;
         // Replacing the pipeline restarts the XR display during a scene change.
@@ -122,9 +126,10 @@ internal sealed class Chapter3RenderQuality
         oldSamples = pipeline.msaaSampleCount;
         oldShadowDistance = pipeline.shadowDistance;
         oldCascades = pipeline.shadowCascadeCount;
-        SetSampling(Mathf.Max(1.16f, oldScale), Mathf.Max(2, oldSamples));
+        cameraData = view.GetUniversalAdditionalCameraData();
+        SetSampling(Mathf.Max(1.16f, oldScale), Mathf.Max(4, oldSamples));
         pipeline.shadowDistance = Mathf.Min(oldShadowDistance, 28f);
-        pipeline.shadowCascadeCount = 1;
+        pipeline.shadowCascadeCount = Mathf.Clamp(oldCascades, 1, 2);
         oldFog = RenderSettings.fogDensity;
         RenderSettings.fogDensity = Mathf.Min(oldFog,.0055f);
     }
@@ -132,11 +137,35 @@ internal sealed class Chapter3RenderQuality
     public void Restore()
     {
         if (!pipeline) return;
+        ConfigureCamera(true);
+        cameraData = null;
         SetSampling(oldScale, oldSamples);
         pipeline.shadowDistance = oldShadowDistance;
         pipeline.shadowCascadeCount = oldCascades;
         RenderSettings.fogDensity = oldFog;
         pipeline = null;
+    }
+
+    public void ConfigureCamera(bool vr)
+    {
+        bool useDesktopAA = !vr;
+        if (!cameraData || desktopAA == useDesktopAA) return;
+        if (useDesktopAA)
+        {
+            previousPost = cameraData.renderPostProcessing;
+            previousAA = cameraData.antialiasing;
+            previousAAQuality = cameraData.antialiasingQuality;
+            cameraData.renderPostProcessing = true;
+            cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            cameraData.antialiasingQuality = AntialiasingQuality.High;
+        }
+        else
+        {
+            cameraData.renderPostProcessing = previousPost;
+            cameraData.antialiasing = previousAA;
+            cameraData.antialiasingQuality = previousAAQuality;
+        }
+        desktopAA = useDesktopAA;
     }
 
     void SetSampling(float scale, int samples)

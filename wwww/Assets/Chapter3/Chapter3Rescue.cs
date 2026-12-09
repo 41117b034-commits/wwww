@@ -74,7 +74,6 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     void Update()
     {
         if(!Active||!school)return;
-        UpdateAmbush();
         if(CurrentStage==Stage.Advancing){AdvanceTogether();return;}
         if(CurrentStage==Stage.Choice)
         {
@@ -170,27 +169,21 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         ui.objective.text="比胡受傷了";ui.hint.text="";player.FocusOn(InjuryPosition+Vector3.up*.9f);
         if (AmbushGuard)
         {
+            AmbushGuard.transform.position=AmbushFiringPosition;
+            AmbushGuard.actor.Face(school.pihu.transform.position);
             ShowAmbushOfficer(true);
-            ambushRevealing = true;
-            for (float elapsed=0; elapsed<.72f; elapsed+=Time.deltaTime)
-            {
-                float rise=Mathf.SmoothStep(0,1,elapsed/.72f);
-                AmbushGuard.StagedCrouch=1-rise;
-                AmbushGuard.StagedAimWeight=rise;
-                yield return null;
-            }
-            AmbushGuard.StagedCrouch=0;
-            // A player standing in the narrow rock exit must not block the story cue.
-            float exitDeadline = Time.time + 4.5f;
-            while (ambushRevealing && Time.time < exitDeadline) yield return null;
-            ambushRevealing = false;
+            AmbushGuard.StagedCrouch=.35f;
             AmbushRevealed = true;
             AmbushGuard.FireStagedShot();
         }
         AmbushShotFired=true;
         ShowPihuHit(true);
         SetPihuCollision(false);
-        for(float t=0;t<1.35f;t+=Time.deltaTime){Pose.SetInjured(Mathf.SmoothStep(0,1,t/1.35f));yield return null;}
+        for(float t=0;t<1.35f;t+=Time.deltaTime)
+        {
+            if(AmbushGuard)AmbushGuard.StagedCrouch=.35f*(1-Mathf.SmoothStep(0,1,t/.32f));
+            Pose.SetInjured(Mathf.SmoothStep(0,1,t/1.35f));yield return null;
+        }
         Pose.SetInjured(1);
         CurrentStage=Stage.InjuryDialogue;
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
@@ -324,29 +317,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;ui.hint.text="";ui.Say("",null);
         if(Selected==Decision.Rescue)
         {
-            // Tado comes to the actual pair before taking over; no offscreen warp.
-            Vector3 target=ReceptionStand();
-            float until=Time.time+6;
-            while(Flat(school.tado.transform.position,target)>.3f&&Time.time<until){tadoMotor.Move(school.tado,target,2);yield return null;}
-            school.tado.Face(school.pihu.transform.position);
-            player.FocusOn(school.tado.transform.position+Vector3.up*1.2f);
-            yield return Say(school.tado,"到了，我接住他。你先喘口氣。",3.8f);
-            Transform cloth=school.stretcherCloth;
-            var actor=school.pihu;
-            Vector3 start=actor.transform.position;
-            Vector3 destination=new Vector3(cloth.position.x,start.y,cloth.position.z);
-            Pose.BeginStretcher(cloth);
-            player.FocusOn(cloth.position);
-            const float loweringTime=2.2f;
-            for(float t=0;t<loweringTime;t+=Time.deltaTime)
-            {
-                float progress=Mathf.SmoothStep(0,1,t/loweringTime);
-                actor.transform.position=Vector3.Lerp(start,destination,progress);
-                Pose.LowerOntoStretcher(progress);
-                yield return null;
-            }
-            actor.transform.position=destination;
-            Pose.LowerOntoStretcher(1f);
+            yield return TransferToBearers();
             Delivered=true;
             yield return Say(school.pihu,"謝謝……我還撐得住。",3.5f);
         }
@@ -413,18 +384,6 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         }
         motor.Move(actor,target,speed);if(Flat(actor.transform.position,target)<.25f)index++;
     }
-    Vector3 ReceptionStand()
-    {
-        Vector3 center=school.pihu.transform.position;
-        foreach(var offset in new[]{Vector3.forward,Vector3.right,Vector3.left,Vector3.back})
-        {
-            Vector3 candidate=center+offset*1.25f;
-            if(Flat(candidate,player.transform.position)>1&&Chapter3PathMotor.Clear(school.tado.transform.position,candidate))return candidate;
-        }
-        // The companion has already physically reached the reception waypoint.
-        // If the player occupies every nearby approach, speak from that safe spot.
-        return school.tado.transform.position;
-    }
     public Vector3 Constrain(Vector3 current,Vector3 desired)
     {
         if(CurrentStage==Stage.Advancing){desired.z=Mathf.Min(desired.z,94);return desired;}
@@ -462,6 +421,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     public void Suspend()
     {
         ReleaseAmbush();
+        ReleaseBearers();
         if (woundMark) Destroy(woundMark);
         if(footsteps)footsteps.Stop();
         if(FollowGuide)FollowGuide.Hide();

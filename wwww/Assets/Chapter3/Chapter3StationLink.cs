@@ -53,6 +53,7 @@ public sealed class Chapter3StationLink : MonoBehaviour
             }
         }
         for(int i=1;i<local.Length;i++)roadSlabs.Add(Road(root,station.departurePath[i-1],station.departurePath[i],i));
+        var mountainRoad=System.Array.Find(flow.combatRegion.GetComponentsInChildren<BoxCollider>(true),c=>c.name=="山路地面");
         roadSlabs.Add(Road(root,station.departurePath[local.Length-1],flow.combat.WorldPoint(new Vector3(0,0,-8)),local.Length));
         if(!surface)
         {
@@ -60,7 +61,7 @@ public sealed class Chapter3StationLink : MonoBehaviour
             go.transform.SetParent(root,false);surface=go.GetComponent<MeshFilter>();go.GetComponent<MeshRenderer>().sharedMaterial=road;
         }
         var joined=new Mesh{name="Station courtyard and connecting road"};
-        Chapter3StationSurface.Build(joined,surface.transform,roadSlabs);
+        Chapter3StationSurface.Build(joined,surface.transform,roadSlabs,mountainRoad);
         surface.sharedMesh=joined;meshes.Add(joined);
         foreach(var t in flow.combatRegion.GetComponentsInChildren<Transform>(true))
         {

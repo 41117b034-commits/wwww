@@ -6,47 +6,28 @@ public sealed partial class Chapter3Rescue
     public bool AmbushShotFired {get;private set;}
     public bool AmbushRevealed {get;private set;}
     public Vector3 AmbushHiddenPosition=>new Vector3(-9.35f,0,93.85f);
-    readonly Chapter3PathMotor ambushMotor=new Chapter3PathMotor();
-    // Step around the back edge of the same rock, then hold the firing corner.
-    // The officer never walks out into the middle of the retreat route.
     public Vector3 AmbushFiringPosition=>new Vector3(-6.65f,0,93.65f);
-    static readonly Vector3[] ambushExit={new Vector3(-9.4f,0,94.3f),new Vector3(-6.65f,0,94.3f),new Vector3(-6.65f,0,93.65f)};
     Renderer[] hiddenOfficer;
-    bool ambushRevealing;
     void ShowAmbushOfficer(bool visible)
     {
         if (hiddenOfficer == null) return;
         foreach (var part in hiddenOfficer) if (part) part.forceRenderingOff = !visible;
     }
-    int ambushLeg;
-
     void PrepareAmbush(bool checkpoint)
     {
         // Keep the waiting performer crouched behind the rock until the reunion cue.
         var go=Instantiate(combat.enemyTemplates[0],school.transform);
         go.name="林路岩石後埋伏的警察";
-        go.transform.position=checkpoint?ambushExit[ambushExit.Length-1]:AmbushHiddenPosition;
+        go.transform.position=checkpoint?AmbushFiringPosition:AmbushHiddenPosition;
         AmbushGuard=go.GetComponent<Chapter3Enemy>();
         AmbushGuard.combat=combat;AmbushGuard.advances=false;AmbushGuard.attackInterval=7;
         AmbushGuard.engagementRange=17;AmbushGuard.escortTarget=null;
-        AmbushGuard.AttackEnabled=false;AmbushGuard.StagedAimTarget=school.pihu;AmbushGuard.StagedAimWeight=.35f;
+        AmbushGuard.AttackEnabled=false;AmbushGuard.StagedAimTarget=school.pihu;AmbushGuard.StagedAimWeight=1f;
         battle.Enemies.Add(AmbushGuard);go.SetActive(true);
         AmbushGuard.StagedCrouch=checkpoint?0:1;
         hiddenOfficer=go.GetComponentsInChildren<Renderer>(true);
         ShowAmbushOfficer(checkpoint);
-        ambushMotor.Reset();ambushLeg=checkpoint?ambushExit.Length:0;
-        AmbushShotFired=AmbushRevealed=checkpoint;ambushRevealing=false;
-    }
-    void UpdateAmbush()
-    {
-        if(!ambushRevealing||!AmbushGuard||AmbushGuard.Defeated)return;
-        if(ambushLeg<ambushExit.Length)
-        {
-            Vector3 target=ambushExit[ambushLeg];
-            ambushMotor.Move(AmbushGuard.actor,target,1.55f,.08f);
-            if(Flat(AmbushGuard.transform.position,target)<.14f)ambushLeg++;
-        }
-        if(ambushLeg>=ambushExit.Length){AmbushRevealed=true;ambushRevealing=false;}
+        AmbushShotFired=AmbushRevealed=checkpoint;
     }
     GameObject woundMark;
     Material woundMaterial;
@@ -95,7 +76,6 @@ public sealed partial class Chapter3Rescue
             AmbushGuard.gameObject.SetActive(false);Destroy(AmbushGuard.gameObject);
         }
         hiddenOfficer=null;
-        AmbushGuard=null;AmbushShotFired=AmbushRevealed=ambushRevealing=false;
-        ambushMotor.Reset();ambushLeg=0;
+        AmbushGuard=null;AmbushShotFired=AmbushRevealed=false;
     }
 }

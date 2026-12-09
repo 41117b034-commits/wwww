@@ -126,7 +126,8 @@ public static class Chapter3SchoolAuthoring
         wall=Mat("Lime plaster",new Color(.79f,.76f,.65f));
         roof=Mat("Layered dark shingles",new Color(.22f,.25f,.24f),grain,new Vector2(4,1));
         stone=Mat("School masonry",new Color(.53f,.55f,.49f),"Assets/Chapter2/Environment/RichForest/Textures/6d259800_rock_01_diffuse.jpg",Vector2.one);
-        soil=Mat("Sports ground earth",new Color(.86f,.79f,.62f),"Assets/Chapter2/Environment/RichForest/Textures/brown_mud_diff_2k.jpg",Vector2.one);
+        soil=Mat("Sports ground earth",new Color(.46f,.355f,.26f));
+        soil.shader=Shader.Find("Universal Render Pipeline/Unlit");soil.SetTexture("_BaseMap",null);
         earth=Mat("School forest floor",new Color(.68f,.68f,.57f),"Assets/Chapter2/Environment/PolyHaven/forest_floor_diff_4k.jpg",Vector2.one);
         grass=Mat("School grassy verges",new Color(.4f,.46f,.25f),"Assets/Chapter2/Environment/PolyHaven/forest_floor_diff_4k.jpg",Vector2.one);
         glass=Mat("Deep window glass",new Color(.14f,.24f,.25f));glass.SetFloat("_Smoothness",.38f);
@@ -620,6 +621,7 @@ public static class Chapter3SchoolAuthoring
         {
             var instances=group.Select(f=>new CombineInstance{mesh=f.sharedMesh,transform=details.worldToLocalMatrix*f.transform.localToWorldMatrix}).ToArray();
             var mesh=new Mesh{name="School geometry "+group.Key.name,indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(instances,true,true);mesh.RecalculateBounds();
+            if(group.Key==soil)Chapter3StationSurface.UnifySchoolGround(mesh);
             AssetDatabase.CreateAsset(mesh,Folder+"/Combined_"+(meshId++)+"_"+group.Key.name+".asset");
             var go=new GameObject(mesh.name,typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(combinedRoot,false);go.GetComponent<MeshFilter>().sharedMesh=mesh;go.GetComponent<MeshRenderer>().sharedMaterial=group.Key;
         }
