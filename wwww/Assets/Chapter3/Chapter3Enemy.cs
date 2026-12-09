@@ -120,7 +120,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
             {
                 Shots++;if(rifle)rifle.Fire();if(combat.weapons.shotClip)reportAudio.PlayOneShot(combat.weapons.shotClip);
                 if(escortTarget&&combat.SchoolEncounter)
-                {if(!combat.SchoolEncounter.CampusAllyUnderFire(escortTarget))combat.SchoolEncounter.EscortHit();}
+                    combat.SchoolEncounter.CampusAllyUnderFire(escortTarget);
                 else combat.Damage(20,AimPoint);
             }
             Telegraphing=false;nextAttack=Time.time+(knife?Mathf.Max(6.5f,attackInterval):attackInterval);

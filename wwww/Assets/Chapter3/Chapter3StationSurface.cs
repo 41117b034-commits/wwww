@@ -15,14 +15,15 @@ public static class Chapter3StationSurface
         var covered = new List<List<Vector2>>();
         var vertices = new List<Vector3>();
         var uv = new List<Vector2>();
-        var triangles = new List<int>();
+        var courtyard = new List<int>();
+        var trail = new List<int>();
         if (adjoiningRoad) covered.Add(TopOutline(adjoiningRoad, space, out _));
         foreach (var slab in slabs)
         {
             var outline = TopOutline(slab, space, out float height);
-            AddSurface(outline, height, covered, vertices, uv, triangles);
+            AddSurface(outline, height, covered, vertices, uv, slab.name == "庭院可行走地面" ? courtyard : trail);
         }
-        WriteMesh(mesh, vertices, uv, triangles);
+        WriteMesh(mesh, vertices, uv, courtyard, trail);
     }
 
     static List<Vector2> TopOutline(BoxCollider slab, Transform space, out float height)
@@ -42,14 +43,15 @@ public static class Chapter3StationSurface
 
     // The baked campus batch contains only the field, clearings and dirt paths.
     // Keep their footprint, including the two forked approaches at the gate.
-    public static void UnifySchoolGround(Mesh mesh)
+    public static void UnifySchoolGround(Mesh mesh, int fieldIndexCount)
     {
         var source = mesh.vertices;
         var indices = mesh.triangles;
         var covered = new List<List<Vector2>>();
         var vertices = new List<Vector3>();
         var uv = new List<Vector2>();
-        var triangles = new List<int>();
+        var field = new List<int>();
+        var trail = new List<int>();
         for (int i = 0; i < indices.Length; i += 3)
         {
             var outline = new List<Vector2>(3);
@@ -58,9 +60,9 @@ public static class Chapter3StationSurface
                 Vector3 v = source[indices[i + j]];
                 outline.Add(new Vector2(v.x, v.z));
             }
-            AddSurface(outline, .018f, covered, vertices, uv, triangles);
+            AddSurface(outline, .018f, covered, vertices, uv, i < fieldIndexCount ? field : trail);
         }
-        WriteMesh(mesh, vertices, uv, triangles);
+        WriteMesh(mesh, vertices, uv, field, trail);
     }
 
     static void AddSurface(List<Vector2> outline, float height, List<List<Vector2>> covered,
@@ -91,10 +93,12 @@ public static class Chapter3StationSurface
         covered.Add(outline);
     }
 
-    static void WriteMesh(Mesh mesh, List<Vector3> vertices, List<Vector2> uv, List<int> triangles)
+    static void WriteMesh(Mesh mesh, List<Vector3> vertices, List<Vector2> uv, List<int> packed, List<int> trail)
     {
         mesh.Clear();
-        mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0); mesh.SetUVs(0, uv);
+        mesh.SetVertices(vertices); mesh.SetUVs(0, uv);
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(packed, 0); mesh.SetTriangles(trail, 1);
         mesh.RecalculateNormals(); mesh.RecalculateBounds();
     }
 

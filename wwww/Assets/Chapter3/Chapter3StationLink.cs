@@ -63,6 +63,9 @@ public sealed class Chapter3StationLink : MonoBehaviour
         var joined=new Mesh{name="Station courtyard and connecting road"};
         Chapter3StationSurface.Build(joined,surface.transform,roadSlabs,mountainRoad);
         surface.sharedMesh=joined;meshes.Add(joined);
+        var surfaceRenderer=surface.GetComponent<MeshRenderer>();
+        var trailMaterial=mountainRoad && mountainRoad.TryGetComponent<Renderer>(out var trailRenderer) ? trailRenderer.sharedMaterial : road;
+        surfaceRenderer.sharedMaterials=new[]{surfaceRenderer.sharedMaterial,trailMaterial};
         foreach(var t in flow.combatRegion.GetComponentsInChildren<Transform>(true))
         {
             if(t.name=="交戰山谷地形"||t.name=="山路地面")Trim(t.GetComponent<MeshFilter>(),-93,true);

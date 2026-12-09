@@ -7,6 +7,7 @@ using Object=UnityEngine.Object;
 
 public static class Chapter3GroundGateAuthoring
 {
+    public static Material TrailMaterial => AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Environment/Mountain footpath.mat");
     const string MeshPath="Assets/Chapter3/Station/Continuous courtyard and road.asset";
     [MenuItem("Tools/Chapter 3/Fix Station Ground and Stone Collisions")]
     public static void Apply()
@@ -24,7 +25,8 @@ public static class Chapter3GroundGateAuthoring
         mesh.name="Single non-overlapping station surface";
         Chapter3StationSurface.Build(mesh,root,slabs);EditorUtility.SetDirty(mesh);
         var surface=root.Find("駐在所連續路面");if(!surface){surface=new GameObject("駐在所連續路面",typeof(MeshFilter),typeof(MeshRenderer)).transform;surface.SetParent(root,false);}
-        surface.GetComponent<MeshFilter>().sharedMesh=mesh;surface.GetComponent<MeshRenderer>().sharedMaterial=slabs[0].GetComponent<Renderer>().sharedMaterial;
+        surface.GetComponent<MeshFilter>().sharedMesh=mesh;
+        surface.GetComponent<MeshRenderer>().sharedMaterials=new[]{slabs[0].GetComponent<Renderer>().sharedMaterial,TrailMaterial};
         foreach(var stone in flow.stationRegion.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="庭院石緣"))
         {var collider=stone.GetComponent<BoxCollider>();if(!collider)collider=stone.gameObject.AddComponent<BoxCollider>();collider.enabled=true;collider.isTrigger=false;}
         // These decorative stones previously had no physics and intruded into

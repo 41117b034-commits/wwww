@@ -25,7 +25,7 @@ public static class Chapter3UnifiedAuthoring
         font=AssetDatabase.LoadAssetAtPath<Font>("Assets/中文字體/STKAITI.TTF");
         wood=AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Station/Aged cedar boards.mat");
         rock=AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Station/Foundation stone.mat");
-        soil=AssetDatabase.LoadAssetAtPath<Material>("Assets/Chapter3/Station/Trampled courtyard.mat");
+        soil=Chapter3GroundGateAuthoring.TrailMaterial;
         skin=AssetDatabase.LoadAssetAtPath<Material>("Assets/人/手/HandSkin.mat");
         var village=Object.FindFirstObjectByType<Chapter3Controller>();
         var player=village.player;var ui=village.ui;

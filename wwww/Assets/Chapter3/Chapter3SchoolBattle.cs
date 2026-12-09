@@ -20,12 +20,10 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     public int CheckpointStep {get;private set;}
     public bool ThreatRevealing {get;private set;}
     public bool CrossingArrived {get;private set;}
-    public bool CompletionBlockedByThreat=>Fighting&&Selected==Mission.Pihu&&CrossingArrived&&!CurrentThreatCleared;
     public int Health {get;private set;}=100;
-    public int EscortPressure {get;private set;}
     public int Retries {get;private set;}
     public bool Advancing {get;private set;}
-    public bool Returning {get;private set;}
+    public bool Returning => false; // Kept for existing chapter replay readers.
     public bool AtCrossing {get;private set;}
     public float WorkProgress {get;private set;}
     public Chapter3MissionUI Menu {get;private set;}
@@ -58,7 +56,6 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     int guideIndex,otherIndex,otherEscortIndex;
     readonly Dictionary<Chapter2Actor,Vector3> routeBypasses=new Dictionary<Chapter2Actor,Vector3>();
     Vector3[] activeRoute,otherRoute;
-    Vector3 safePihu;
     bool sideRetreatReleased;
     Vector3[] sideRetreatRoute;
     const int SideRetreatHoldIndex=10; // Wait just outside the real rear opening.
@@ -80,7 +77,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         ambient=school.GetComponentInChildren<Chapter3SchoolAmbient>(true);
         StopAllCoroutines();StopAssault();StopBreakthrough();ClearSchoolPoses();ClearEnemies();Selected=Mission.None;CurrentStage=Stage.AwaitingTado;Step=Retries=CheckpointStep=0;
         ThreatRevealing=CrossingArrived=false;
-        Health=100;EscortPressure=0;WorkProgress=0;AtCrossing=Advancing=Returning=false;noticeUntil=0;
+        Health=100;WorkProgress=0;AtCrossing=Advancing=false;noticeUntil=0;
         if(!Menu)
         {
             Menu=Chapter3MissionUI.Build(ui);
@@ -138,7 +135,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         yield return new WaitForSeconds(4.5f);ui.Say("",null);
         yield return Say(school.tado,"各隊照分工走！我進會場，巴萬走左邊，比胡走右邊。校後會合！",4.5f,false);
         var leader=Selected==Mission.Tado?school.tado:Selected==Mission.Bawan?school.bawan:school.pihu;
-        yield return Say(leader,Selected==Mission.Tado?"跟緊我，從校門進去！別讓同伴落單，留意會場裡的動靜。":Selected==Mission.Bawan?"跟我來，打開側邊通路，讓同伴能從那邊撤出！":"跟我走右側。我聽你的信號前進，必要時叫我撤回！",4.5f,false);
+        yield return Say(leader,Selected==Mission.Tado?"跟緊我，從校門進去！別讓同伴落單，留意會場裡的動靜。":Selected==Mission.Bawan?"跟我來，打開側邊通路，讓同伴能從那邊撤出！":"前面的警察正往通路移動，先看清楚再走。",4.5f,false);
         ResetMission(true);
     }
     void ResetMission(bool preserveArrival=false)
@@ -152,7 +149,8 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(Selected==Mission.Tado){ResetAssaultMission(preserveArrival);return;}
         StopAssault();ClearSchoolPoses();StopBreakthrough();guideMotor.Reset();tadoMotor.Reset();otherMotor.Reset();threatMotor.Reset();
         Step=CheckpointStep;guideIndex=0;otherIndex=otherEscortIndex=0;
-        Health=100;EscortPressure=0;WorkProgress=0;AtCrossing=Advancing=Returning=false;hurtAt=-10;noticeUntil=0;
+        Health=100;WorkProgress=0;AtCrossing=Advancing=false;hurtAt=-10;noticeUntil=0;
+        player.ResetEscortWave();
         ThreatRevealing=CrossingArrived=dangerWasVisible=false;dangerPoseUntil=nextCoverCall=0;observedEnemyShots=0;
         threatIntroduced=new bool[2];scenery.gameObject.SetActive(true);ResetBreakthrough(CheckpointStep);
         if(!preserveArrival)
@@ -166,7 +164,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         otherRoute=Selected==Mission.Bawan?eastSquad:school.breakthroughRoute;
         otherIndex=Step==0?(Selected==Mission.Bawan?0:1):checkpointOtherIndex;
         otherEscortIndex=Step==0?0:checkpointOtherEscortIndex;
-        if(Selected==Mission.Pihu&&Step>0){AtCrossing=true;safePihu=checkpointPihu;}
+        if(Selected==Mission.Pihu&&Step>0)AtCrossing=true;
         // The other squad takes its own side of the same school, without teleporting.
         combat.SchoolEncounter=this;combat.playerTarget.position=player.TorsoPosition;
         player.chapter=null;player.station=null;player.combat=null;player.school=school;player.speed=Chapter3Player.WalkSpeed;
@@ -202,15 +200,16 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         if(!Fighting)return;
         if(noticeUntil>0&&Time.time>=noticeUntil&&!ui.VoiceBusy){noticeUntil=0;ui.Say("",null);}
         combat.playerTarget.position=player.TorsoPosition;
+        bool escortKeyPressed=!player.IsVR && CanSignalEscort && player.ActionPressed;
         if(Selected==Mission.Tado)UpdateAssault();else if(Selected==Mission.Bawan)UpdateBreakthrough();else UpdateCover();
         if(!Fighting)return;
         MoveOtherSquad();
         bool supply=CanUseSupply;
         if(supply&&!RetreatInputActive)
         {
-            if(player.SupplyPressed)combat.weapons.Refill();
-            if(player.IsVR&&(CanMoveBolt||CanAskBawan))ui.hint.text+=" · 左手 Y 補充備彈";
-            else ui.hint.text=player.IsVR?"左手 Y 補充備彈":"在箱子旁補充備彈";
+            if(player.SupplyPressed&&!escortKeyPressed)combat.weapons.Refill();
+            if(player.IsVR&&(CanMoveBolt||CanAskBawan||CanSignalEscort))ui.hint.text+=" · 左手 Y 補充備彈";
+            else if(!CanSignalEscort)ui.hint.text=player.IsVR?"左手 Y 補充備彈":"在箱子旁補充備彈";
         }
         UpdateActionPrompt(supply);
         player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
@@ -229,7 +228,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
     void Fail(string title,string body)
     {
         if(FollowGuide)FollowGuide.Hide();if(AssaultGuide)AssaultGuide.Hide();
-        CurrentStage=Stage.Down;Advancing=Returning=false;ThreatRevealing=false;StopAllCoroutines();StopBreakthrough();ClearSchoolPoses();combat.weapons.Suspend();combat.hud.SetActive(false);
+        CurrentStage=Stage.Down;Advancing=false;ThreatRevealing=false;StopAllCoroutines();StopBreakthrough();ClearSchoolPoses();combat.weapons.Suspend();combat.hud.SetActive(false);
         player.canMove=player.canLook=false;player.view.fieldOfView=60;combat.hurtOverlay.color=Color.clear;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 重試目前任務":"重試目前任務";
         Menu.ShowResult(title,body,true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
@@ -244,7 +243,7 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         // Never freeze an unresolved guard into an idle bystander at handoff.
         if(Step<(Selected==Mission.Tado?AssaultCombatStages+1:2)||Enemies.Exists(e=>e&&!e.Defeated))return;
         StopBreakthrough();ClearSchoolPoses();Menu.HideAction();
-        CurrentStage=Stage.Regroup;Advancing=Returning=false;combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;
+        CurrentStage=Stage.Regroup;Advancing=false;combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;
         foreach(var e in Enemies)if(e)e.escortTarget=null;
         player.view.fieldOfView=60;player.speed=Chapter3Player.WalkSpeed;ui.Say("",null);
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
@@ -360,16 +359,12 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
             else Menu.HideAction();
             return;
         }
-        if(supply && !(player.IsVR && (CanMoveBolt || CanAskBawan)))
+        if(supply && !CanSignalEscort && !(player.IsVR && (CanMoveBolt || CanAskBawan)))
         {Menu.ShowAction(player.IsVR?"Y":"",player.SupplyKey+" 補充備彈","補充步槍的備用彈藥");return;}
         if(Selected==Mission.Pihu)
         {
-            if(CrossingArrived&&!CurrentThreatCleared){Menu.ShowAction("!","比胡已到，先處理警察","通路安全後再一起前進");return;}
-            if(!AtCrossing||ThreatRevealing||Returning||CrossingArrived){Menu.HideAction();return;}
-            if(Flat(player.InteractionPosition,school.pihu.transform.position)>18)
-                Menu.ShowAction("!","靠近比胡",player.IsVR?"靠近後向前揮動右手":"回到能照應他的位置，再按互動鍵示意");
-            else Menu.ShowAction("",Advancing ? (player.IsVR ? "右手往回揮，示意比胡撤回" : "示意比胡撤回") : (player.IsVR ? "右手向前揮，示意比胡前進" : "示意比胡前進"),
-                Advancing?"比胡正在穿越通道":CurrentThreatCleared?"警察已倒下，比胡正等你的信號":"先留意警察，準備好再示意");
+            if(CanSignalEscort)Menu.ShowAction("",EscortAdvanceHint,"比胡在等你，收到信號就前往下一個掩體");
+            else Menu.HideAction();
             return;
         }
         if(Step==0)
@@ -444,12 +439,12 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         checkpointBawan=school.bawan.transform.position;checkpointPihu=school.pihu.transform.position;checkpointTado=school.tado.transform.position;
         checkpointPlayer=Selected==Mission.Bawan?new Vector3(-27,.06f,19):new Vector3(27.5f,.06f,22.5f);
         checkpointOtherIndex=otherIndex;checkpointOtherEscortIndex=otherEscortIndex;
-        guideIndex=0;guideMotor.Reset();EscortPressure=0;MoveAmmo();
+        guideIndex=0;guideMotor.Reset();MoveAmmo();
         if(Selected==Mission.Bawan)
         {activeRoute=west[Step];}
         else
         {
-            safePihu=checkpointPihu;activeRoute=east[Step];Advancing=Returning=CrossingArrived=false;
+            activeRoute=east[Step];Advancing=CrossingArrived=false;player.ResetEscortWave();
             pihuPose.ReportSafe();RevealCurrentThreat();
         }
         RefreshFollowGuide();

@@ -53,8 +53,8 @@ public sealed partial class Chapter3SchoolBattle
         StopAssault(); ClearSchoolPoses(); StopBreakthrough();
         guideMotor.Reset(); tadoMotor.Reset(); otherMotor.Reset(); threatMotor.Reset();
         Step = CheckpointStep; guideIndex = 0;
-        Health = 100; EscortPressure = 0; WorkProgress = 0; hurtAt = -10; noticeUntil = 0;
-        AtCrossing = Advancing = Returning = ThreatRevealing = CrossingArrived = false;
+        Health = 100; WorkProgress = 0; hurtAt = -10; noticeUntil = 0;
+        AtCrossing = Advancing = ThreatRevealing = CrossingArrived = false;
         RetreatCalled = false; whistlePromptFrame = -1; nextAssaultCall = 0;
         scenery.gameObject.SetActive(true); ResetBreakthrough(CheckpointStep);
         BuildAssaultProps(); assaultProps.gameObject.SetActive(true);

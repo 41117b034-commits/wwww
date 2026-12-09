@@ -15,6 +15,7 @@ Shader "Chapter2/Layered Forest Ground"
         _SoilScale("Earth repeat metres", Float) = 2
         _MossScale("Ground cover repeat metres", Float) = 1.8
         _NormalStrength("Normal strength", Range(0, 2)) = .85
+        [ToggleUI] _ContinuousTrail("Worn trail across the whole surface", Float) = 0
         _LeafTint("Leaf tint", Color) = (.78,.75,.67,1)
         _SoilTint("Earth tint", Color) = (.8,.78,.7,1)
         _MossTint("Ground cover tint", Color) = (.65,.7,.51,1)
@@ -26,7 +27,7 @@ Shader "Chapter2/Layered Forest Ground"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
             float4 _LeafTint, _SoilTint, _MossTint;
-            float _LeafScale, _SoilScale, _MossScale, _NormalStrength;
+            float _LeafScale, _SoilScale, _MossScale, _NormalStrength, _ContinuousTrail;
         CBUFFER_END
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
         struct Varyings
@@ -91,6 +92,7 @@ Shader "Chapter2/Layered Forest Ground"
                 float path = 1-smoothstep(1.05,3.45,edge);
                 float clearing = 1-smoothstep(3.3,5.5,length(p-float2(0,9)));
                 path = max(path,clearing*.85);
+                path = lerp(path, lerp(.62, 1., smoothstep(.22,.74,coarse)), _ContinuousTrail);
                 float moss = saturate(smoothstep(.3,.73,coarse)*(1-path*.97));
                 float earth = saturate(path*.66 + (1-moss)*smoothstep(.4,.7,fine)*.3);
                 float leaves = max(.04,1-earth-moss);

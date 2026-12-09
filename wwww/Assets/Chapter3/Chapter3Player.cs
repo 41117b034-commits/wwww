@@ -285,9 +285,10 @@ public sealed class Chapter3Player : MonoBehaviour
     }
     Vector3 signalHand, signalHead, signalFacing, previousSignalHand, previousSignalHead;
     float signalStart, lastSignalSample = -1f, lastSignalMotion;
-    bool signalRetreat, signalMoving;
+    bool signalMoving;
 
-    public bool ReadEscortWave(bool retreat)
+    public void ResetEscortWave() { lastSignalSample = -1; signalMoving = false; }
+    public bool ReadEscortWave()
     {
         if (!ControlsFocused || !TryGetHandPose(XRNode.RightHand, out _) ||
             !TrackedPosition(previousRightDevice, InputTrackingState.Position, out var hand) ||
@@ -297,14 +298,12 @@ public sealed class Chapter3Player : MonoBehaviour
         var facing = Vector3.ProjectOnPlane(transform.InverseTransformDirection(view.transform.forward), Vector3.up).normalized;
         float now = Time.unscaledTime;
         Vector3 delta = hand - previousSignalHand, headDelta = eye - previousSignalHead;
-        float direction = retreat ? -1 : 1;
-        float step = Mathf.Min(Vector3.Dot(delta, facing) * direction,
-            Vector3.Dot(delta-headDelta, facing) * direction);
-        bool reset = lastSignalSample < 0 || now-lastSignalSample > .30f || retreat != signalRetreat ||
+        float step = Mathf.Min(Vector3.Dot(delta, facing), Vector3.Dot(delta-headDelta, facing));
+        bool reset = lastSignalSample < 0 || now-lastSignalSample > .30f ||
             Vector3.Dot(facing, signalFacing) < .92f || delta.magnitude > .35f || step < -.025f;
         if (reset || (signalMoving && (now-lastSignalMotion > .23f || now-signalStart > .85f)))
         {
-            signalMoving = false; signalFacing = facing; signalRetreat = retreat;
+            signalMoving = false; signalFacing = facing;
         }
         if (!reset && step > .0006f)
         {
@@ -318,8 +317,7 @@ public sealed class Chapter3Player : MonoBehaviour
         previousSignalHand = hand; previousSignalHead = eye; lastSignalSample = now;
         if (!signalMoving) return false;
         Vector3 travel = hand-signalHand;
-        float forward = Mathf.Min(Vector3.Dot(travel,signalFacing)*direction,
-            Vector3.Dot(travel-(eye-signalHead),signalFacing)*direction);
+        float forward = Mathf.Min(Vector3.Dot(travel,signalFacing), Vector3.Dot(travel-(eye-signalHead),signalFacing));
         if (forward < .15f || now-signalStart < .055f || travel.magnitude > .85f) return false;
         lastSignalSample = -1;
         return true;

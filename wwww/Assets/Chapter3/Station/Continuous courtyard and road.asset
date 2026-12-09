@@ -11,14 +11,24 @@ Mesh:
   m_SubMeshes:
   - serializedVersion: 2
     firstByte: 0
-    indexCount: 174
+    indexCount: 6
     topology: 0
     baseVertex: 0
     firstVertex: 0
-    vertexCount: 122
+    vertexCount: 4
     localAABB:
-      m_Center: {x: 11.111002, y: -0.004999995, z: -5.0573726}
-      m_Extent: {x: 22.611002, y: 0, z: 17.942627}
+      m_Center: {x: 0, y: -0.00499999523, z: -8}
+      m_Extent: {x: 11.5, y: 0, z: 15}
+  - serializedVersion: 2
+    firstByte: 12
+    indexCount: 168
+    topology: 0
+    baseVertex: 0
+    firstVertex: 4
+    vertexCount: 118
+    localAABB:
+      m_Center: {x: 22.611002, y: -0.00499999523, z: 1.60229254}
+      m_Extent: {x: 11.111002, y: 0, z: 11.2829623}
   m_Shapes:
     vertices: []
     shapes: []

@@ -619,11 +619,15 @@ public static class Chapter3SchoolAuthoring
         var filters=details.GetComponentsInChildren<MeshFilter>(true).Where(f=>f.sharedMesh&&f.GetComponent<MeshRenderer>()).ToArray();
         foreach(var group in filters.GroupBy(f=>f.GetComponent<MeshRenderer>().sharedMaterial))
         {
-            var instances=group.Select(f=>new CombineInstance{mesh=f.sharedMesh,transform=details.worldToLocalMatrix*f.transform.localToWorldMatrix}).ToArray();
+            var parts=group.Key==soil ? group.OrderByDescending(f=>f.name=="夯土運動場").ToArray() : group.ToArray();
+            var instances=parts.Select(f=>new CombineInstance{mesh=f.sharedMesh,transform=details.worldToLocalMatrix*f.transform.localToWorldMatrix}).ToArray();
             var mesh=new Mesh{name="School geometry "+group.Key.name,indexFormat=IndexFormat.UInt32};mesh.CombineMeshes(instances,true,true);mesh.RecalculateBounds();
-            if(group.Key==soil)Chapter3StationSurface.UnifySchoolGround(mesh);
+            if(group.Key==soil)Chapter3StationSurface.UnifySchoolGround(mesh,(int)parts[0].sharedMesh.GetIndexCount(0));
             AssetDatabase.CreateAsset(mesh,Folder+"/Combined_"+(meshId++)+"_"+group.Key.name+".asset");
-            var go=new GameObject(mesh.name,typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(combinedRoot,false);go.GetComponent<MeshFilter>().sharedMesh=mesh;go.GetComponent<MeshRenderer>().sharedMaterial=group.Key;
+            var go=new GameObject(mesh.name,typeof(MeshFilter),typeof(MeshRenderer));go.transform.SetParent(combinedRoot,false);go.GetComponent<MeshFilter>().sharedMesh=mesh;
+            var renderer=go.GetComponent<MeshRenderer>();
+            if(group.Key==soil)renderer.sharedMaterials=new[]{soil,Chapter3GroundGateAuthoring.TrailMaterial};
+            else renderer.sharedMaterial=group.Key;
         }
         foreach(var f in filters)
         {
