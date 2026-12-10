@@ -57,12 +57,16 @@ public sealed class MenuPresentationController : MonoBehaviour
         "第四章"
     };
 
-    private static readonly string[] ChapterTitles =
+    private static readonly (string title, string duration, string description)[] Chapters =
     {
-        "第一章\n婚禮與導火線",
-        "第二章\n新規定與秘密會議",
-        "第三章\n霧社突襲與戰鬥",
-        "第四章\n日軍鎮壓與毒氣攻擊"
+        ("第一章\n婚禮與導火線", "約 4～7 分鐘",
+            "替新人招待賓客，和族人一起跳舞。\n當日本警察闖入婚宴、踢翻酒杯，甚至動手拉扯新娘，\n你會上前阻止，還是沉默觀望？"),
+        ("第二章\n新規定與秘密會議", "約 3～6 分鐘",
+            "日本警察命令你和族人上山，砍下聖地裡的巨木。\n面對一次又一次的壓迫，你會選擇反抗嗎？"),
+        ("第三章\n霧社突襲與戰鬥", "約 6～10 分鐘",
+            "帶上武器，與同伴攻進霧社公學校。\n戰鬥過後，與其他族人會合，一起撤離。"),
+        ("第四章\n日軍鎮壓與毒氣攻擊", "約 4～6 分鐘",
+            "與同伴躲避日軍的追擊，努力存活下去。")
     };
 
     private static readonly Vector2[] ChapterPositions =
@@ -352,7 +356,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private static GameObject ShowLoadingOnBoard(Image board, int chapterIndex, TextMeshProUGUI title)
     {
-        var background = CreateDialogImage("Chapter Loading Panel", board.transform.parent, board.color);
+        var background = CreateDialogImage("Chapter Loading Panel", board.transform.parent, new Color(.91f, .82f, .66f, .95f));
         background.sprite = board.sprite;
         background.type = board.type;
         background.material = board.material;
@@ -366,11 +370,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         rect.anchoredPosition3D = source.anchoredPosition3D;
         rect.localRotation = source.localRotation;
         rect.localScale = source.localScale;
-        var ink = new Color(.25f, .065f, .035f);
-        var heading = CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex],
-            new Vector2(0, 6), new Vector2(96, 26), 8.5f, ink);
-        heading.textWrappingMode = TextWrappingModes.Normal;
-        CreateDialogText("Status", rect, title, "載入中…", new Vector2(0, -16), new Vector2(80, 12), 6f, ink);
+        CreateChapterBriefing(rect, title, chapterIndex, new Color(.19f, .095f, .055f), new Color(.25f, .065f, .035f));
         return background.gameObject;
     }
 
@@ -403,26 +403,45 @@ public sealed class MenuPresentationController : MonoBehaviour
         shade.transform.SetParent(rect, false);
         var background = shade.GetComponent<RawImage>();
         background.material = Resources.Load<Material>("DialogueUI/ChapterLoadingShade");
-        background.color = new Color(.065f, .055f, .045f, .36f);
+        background.color = new Color(.065f, .055f, .045f, .91f);
         background.raycastTarget = false;
         var full = background.rectTransform;
         full.anchorMin = Vector2.zero;
         full.anchorMax = Vector2.one;
         full.offsetMin = full.offsetMax = Vector2.zero;
-        var heading = CreateDialogText("Chapter", rect, title, ChapterTitles[chapterIndex].Replace("\n", "　"),
-            new Vector2(0, 4), new Vector2(0, 16), 6.5f, new Color(1f, .9f, .68f));
-        var status = CreateDialogText("Status", rect, title, "載入中…",
-            new Vector2(0, -7), new Vector2(0, 8), 4f, new Color(.94f, .9f, .83f));
-        foreach (var label in new[] { heading, status })
-        {
-            label.rectTransform.anchorMin = new Vector2(.05f, .5f);
-            label.rectTransform.anchorMax = new Vector2(.95f, .5f);
-            label.fontSizeMin = 2;
-            label.textWrappingMode = TextWrappingModes.Normal;
-        }
+        CreateChapterBriefing(rect, title, chapterIndex, new Color(1f, .95f, .84f), new Color(1f, .85f, .64f));
         if (canvas.renderMode == RenderMode.WorldSpace) GameDialogueOverlay.Ensure(canvas);
         Canvas.ForceUpdateCanvases();
         return canvas;
+    }
+
+    private static void CreateChapterBriefing(RectTransform panel, TextMeshProUGUI fontTemplate,
+        int chapterIndex, Color ink, Color accent)
+    {
+        var chapter = Chapters[chapterIndex];
+        var heading = CreateDialogText("Chapter", panel, fontTemplate, chapter.title.Replace("\n", "　"),
+            Vector2.zero, Vector2.zero, 8.5f, accent);
+        var duration = CreateDialogText("Estimated Duration", panel, fontTemplate, "預估遊玩時間　" + chapter.duration,
+            Vector2.zero, Vector2.zero, 5.2f, ink);
+        var description = CreateDialogText("Description", panel, fontTemplate, chapter.description,
+            Vector2.zero, Vector2.zero, 5.5f, ink);
+        var status = CreateDialogText("Status", panel, fontTemplate, "載入中…",
+            Vector2.zero, Vector2.zero, 5f, accent);
+        description.alignment = TextAlignmentOptions.MidlineLeft;
+        description.textWrappingMode = TextWrappingModes.Normal;
+        description.lineSpacing = 12f;
+        SetTextArea(heading, .06f, .72f, .94f, .92f);
+        SetTextArea(duration, .08f, .61f, .92f, .72f);
+        SetTextArea(description, .07f, .24f, .93f, .58f);
+        SetTextArea(status, .1f, .075f, .9f, .20f);
+    }
+
+    private static void SetTextArea(TextMeshProUGUI text, float left, float bottom, float right, float top)
+    {
+        RectTransform rect = text.rectTransform;
+        rect.anchorMin = new Vector2(left, bottom);
+        rect.anchorMax = new Vector2(right, top);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
     }
 
     private static void EnlargeBrownMenuPanels()
@@ -1212,7 +1231,8 @@ public sealed class MenuPresentationController : MonoBehaviour
             buttonRect.SetSiblingIndex(canvasRect.childCount - 1);
 
             labelRect.SetParent(buttonRect, false);
-            labelRect.anchorMin = new Vector2(0f, 0.48f);
+            var chapter = Chapters[i];
+            labelRect.anchorMin = new Vector2(0f, .60f);
             labelRect.anchorMax = Vector2.one;
             labelRect.pivot = new Vector2(0.5f, 0.5f);
             labelRect.localScale = Vector3.one;
@@ -1228,7 +1248,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             label.margin = Vector4.zero;
             label.raycastTarget = false;
 
-            ConfigureChapterSubtitle(buttonRect, label, ChapterTitles[i]);
+            ConfigureChapterSubtitle(buttonRect, label, chapter.title, chapter.duration);
         }
 
         CenterCanvasVertically(canvas, true);
@@ -1317,7 +1337,8 @@ public sealed class MenuPresentationController : MonoBehaviour
     private static void ConfigureChapterSubtitle(
         RectTransform buttonRect,
         TextMeshProUGUI heading,
-        string fullTitle)
+        string fullTitle,
+        string duration)
     {
         Transform existing = buttonRect.Find("Chapter Subtitle");
         TextMeshProUGUI subtitle = existing != null
@@ -1354,14 +1375,19 @@ public sealed class MenuPresentationController : MonoBehaviour
         subtitle.raycastTarget = false;
 
         RectTransform rect = subtitle.rectTransform;
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = new Vector2(1f, 0.56f);
         rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.offsetMin = new Vector2(2.2f, 1.5f);
-        rect.offsetMax = new Vector2(-2.2f, 0.4f);
         rect.localScale = Vector3.one;
         rect.SetAsLastSibling();
+        SetTextArea(subtitle, .04f, .30f, .96f, .62f);
+
+        var time = buttonRect.Find("Estimated Duration")?.GetComponent<TextMeshProUGUI>();
+        if (!time)
+            time = CreateDialogText("Estimated Duration", buttonRect, heading, duration,
+                Vector2.zero, Vector2.zero, 5f, heading.color);
+        time.text = duration;
+        time.fontSharedMaterial = heading.fontSharedMaterial;
+        time.fontStyle = FontStyles.Bold;
+        SetTextArea(time, .04f, .045f, .96f, .30f);
     }
 
     private static void CenterCanvasVertically(Canvas canvas, bool horizontal = false)
