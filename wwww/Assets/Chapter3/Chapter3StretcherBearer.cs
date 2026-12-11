@@ -33,6 +33,20 @@ public sealed class Chapter3StretcherBearer : MonoBehaviour
         Vector3 contact = patient.BearerContact(upper);
         float height = actor.Rig.Height;
         Vector3 stand = contact + outside * (height * .32f);
+        // Hands reach across the canvas. Feet must stay far enough outside its
+        // poles for the walking capsule to take its first step after release.
+        var bed = patient.Stretcher;
+        if (bed)
+        {
+            Vector3 fromBed = stand - bed.position;
+            float halfLength = bed.TransformVector(Vector3.forward * .5f).magnitude;
+            if (Mathf.Abs(Vector3.Dot(fromBed, bed.forward)) < halfLength + .45f)
+            {
+                float halfWidth = bed.TransformVector(Vector3.right * .5f).magnitude;
+                float railClearance = halfWidth + .07f + Chapter3PathMotor.LeaderRadius;
+                stand += outside * Mathf.Max(0f, railClearance - Vector3.Dot(fromBed, outside));
+            }
+        }
         stand.y = transform.position.y;
         if ((transform.position - stand).sqrMagnitude > .0001f)
             transform.position = Vector3.MoveTowards(transform.position, stand, 2.5f * Time.deltaTime);

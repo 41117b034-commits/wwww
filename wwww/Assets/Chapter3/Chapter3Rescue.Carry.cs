@@ -6,6 +6,9 @@ public sealed partial class Chapter3Rescue
     public bool CarryTransition {get;private set;}
     public Vector3 CarryFacing=>carryForward;
     Vector3 carryForward=Vector3.forward;
+    float carrierYaw;
+    Vector3 lastCarrierPosition;
+    Chapter3CarryHands carryHands;
     Chapter3StretcherBearer upperBearer, lowerBearer;
 
     IEnumerator TransferToBearers()
@@ -22,7 +25,7 @@ public sealed partial class Chapter3Rescue
 
         // First take his weight at the player. Then carry him level to the bed.
         Vector3 start = pihu.transform.position;
-        Vector3 away = Vector3.ProjectOnPlane(start - player.transform.position, Vector3.up).normalized;
+        Vector3 away = Vector3.ProjectOnPlane(start - player.InteractionPosition, Vector3.up).normalized;
         Vector3 pickup = start + away * .45f;
         float holdY = Mathf.Max(top.y + .38f, pihu.GroundHeight + pihu.Rig.Height * .45f);
         Vector3 lifted = new Vector3(pickup.x, holdY, pickup.z);
@@ -69,7 +72,30 @@ public sealed partial class Chapter3Rescue
         if (lowerBearer) lowerBearer.Release();
     }
     static Vector3 CarryPosition(Vector3 carrier,Vector3 forward)
-    {var point=carrier-forward*.58f;point.y=0;return point;}
+    {var point=carrier-forward*.50f;point.y=0;return point;}
+
+    Vector3 InitialCarryFacing()
+    {
+        var forward = Vector3.ProjectOnPlane(player.view.transform.forward, Vector3.up);
+        return forward.sqrMagnitude > .01f ? forward.normalized : player.transform.forward;
+    }
+
+    Vector3 FollowCarrier(Vector3 carrier)
+    {
+        // Turning the head to check the passenger leaves the body facing along the path.
+        float yaw = player.transform.eulerAngles.y;
+        var facing = Quaternion.AngleAxis(Mathf.DeltaAngle(carrierYaw, yaw), Vector3.up) * carryForward;
+        carrierYaw = yaw;
+        Vector3 travel = Vector3.ProjectOnPlane(carrier - lastCarrierPosition, Vector3.up);
+        lastCarrierPosition = carrier;
+        if (player.IsVR && travel.sqrMagnitude > .000004f)
+        {
+            var gaze = InitialCarryFacing();
+            if (Vector3.Dot(travel.normalized, gaze) > .65f)
+                facing = Vector3.RotateTowards(facing, gaze, Time.deltaTime * 2.8f, 0);
+        }
+        return facing;
+    }
 
     IEnumerator LiftOntoBack(Vector3 target)
     {
@@ -83,7 +109,7 @@ public sealed partial class Chapter3Rescue
         Vector3 right=Vector3.Cross(Vector3.up,carryForward),start=school.pihu.transform.position;
         foreach(var offset in new[]{right*1.2f+carryForward*.35f,-right*1.2f+carryForward*.35f,right*.95f-carryForward*.45f,-right*.95f-carryForward*.45f,-carryForward*1.3f})
         {
-            target=player.transform.position+offset;target.y=0;
+            target=player.InteractionPosition+offset;target.y=0;
             if(Chapter3PathMotor.Clear(start,target)&&Chapter3PathMotor.Clear(target,target))return true;
         }
         target=start;return false;

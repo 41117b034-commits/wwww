@@ -11,6 +11,7 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
     public float CarryWeight { get; private set; }
     public float DeathWeight { get; private set; }
     public bool BonesReady => prepared;
+    internal Transform Stretcher => stretcher;
     public Vector3 SupportHandPosition => prepared ? hands[supportArm].position : transform.position;
 
     Chapter2Actor actor;
@@ -268,35 +269,55 @@ public sealed class Chapter3InjuryPose : MonoBehaviour
         }
     }
 
+    internal Vector3 ThighSupport(bool left)
+    {
+        int side = left ? 0 : 1;
+        Vector3 outward = Vector3.Cross(Vector3.up, carryForward) * (left ? -1f : 1f);
+        // Fingers wrap under the knee to its inner edge, visible from above.
+        Vector3 offset = carryForward * .028f - outward * .052f - Vector3.up * .027f;
+        // The exposed right knee sits farther back than the draped left knee.
+        if (!left) offset -= carryForward * .021f + outward * .006f + Vector3.up * .005f;
+        return Vector3.Lerp(thighs[side].position, knees[side].position, .94f) + offset * rig.Height;
+    }
+
     void ApplyCarriedPose()
     {
-        float weight=CarryWeight,height=rig.Height;
-        Vector3 forward=carryForward,right=Vector3.Cross(Vector3.up,forward);
-        Vector3 carrier=supportPlayer.position;carrier.y=actor.GroundHeight;
-        float bob=motionWeight*Mathf.Sin(limpPhase*.5f)*.012f;
-        Vector3 hip=actor.transform.position+Vector3.up*(height*.78f+bob);
-        bodyRoot.position+=Vector3.Lerp(Vector3.zero,hip-rig.Hips.position,weight);
-        // Both knees remain bent above the ground. There is no injured gait
-        // or second walking actor next to the player while being carried.
-        if(spine)spine.rotation=Quaternion.AngleAxis(12*weight,right)*spine.rotation;
-        for(int side=0;side<2;side++)
+        float weight = CarryWeight, height = rig.Height;
+        Vector3 forward = carryForward, right = Vector3.Cross(Vector3.up, forward);
+        // Use the rider's swept root as the back of the carrier, including during set-down.
+        Vector3 carrier = actor.transform.position + forward * .50f;
+        float floor = actor.GroundHeight;
+        float eyeY = supportView ? supportView.transform.position.y : floor + height * .87f;
+        float bob = motionWeight * Mathf.Sin(limpPhase * .5f) * .012f;
+        float hipY = Mathf.Max(floor + height * .40f, eyeY - height * .32f) + bob;
+        Vector3 hip = carrier - forward * (height * .175f) - right * (height * .015f);
+        hip.y = hipY;
+
+        // Align the measured torso as a unit. The imported pelvis and waist are siblings.
+        Vector3 pivot = rig.Hips.position;
+        Vector3 torso = (arms[0].position + arms[1].position) * .5f - pivot;
+        Vector3 lean = Vector3.up + forward * .25f - right * .21f;
+        Quaternion tilt = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(torso, lean), weight);
+        bodyRoot.rotation = tilt * bodyRoot.rotation;
+        bodyRoot.position += Vector3.Lerp(pivot, hip, weight) - rig.Hips.position;
+        rig.Head.rotation = Quaternion.AngleAxis(-9f * weight, forward) * rig.Head.rotation;
+
+        for (int side = 0; side < 2; side++)
         {
-            float sign=side==0?-1:1;
-            Vector3 foot=carrier-forward*.38f+right*(sign*.34f)+Vector3.up*(height*.40f+bob);
-            Quaternion sole=feet[side].rotation;
-            // The grounded injury targets were captured before lifting the hip.
-            // Blending from the already lifted ankle raised the feet a second
-            // time, making them rise during set-down and hover beside the player.
-            // Plant the feet before the final hip descent into the seated pose.
-            float footLift=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.5f,1f,weight));
-            Chapter1IncidentRig.Solve(thighs[side],knees[side],feet[side],Vector3.Lerp(footTargets[side],foot,footLift),forward+right*sign*.45f);
-            feet[side].rotation=sole;
-            Vector3 hand=carrier+forward*.14f+right*(sign*.24f)+Vector3.up*(height*.94f+bob);
-            Vector3 forearm=hands[side].position-elbows[side].position;Quaternion wrist=hands[side].rotation;
-            float reach=(Vector3.Distance(arms[side].position,elbows[side].position)+Vector3.Distance(elbows[side].position,hands[side].position))*.96f;
-            hand=arms[side].position+Vector3.ClampMagnitude(hand-arms[side].position,reach);
-            Chapter1IncidentRig.Solve(arms[side],elbows[side],hands[side],Vector3.Lerp(hands[side].position,hand,weight),right*sign+forward*.25f);
-            hands[side].rotation=Quaternion.FromToRotation(forearm,hands[side].position-elbows[side].position)*wrist;
+            float sign = side == 0 ? -1f : 1f;
+            Vector3 outward = right * sign;
+            Vector3 ankle = carrier - forward * (height * .04f) + outward * (height * .155f);
+            ankle.y = Mathf.Max(floor + height * .09f, hipY - height * .24f);
+            Quaternion sole = feet[side].rotation;
+            float lift = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.5f, 1f, weight));
+            Chapter1IncidentRig.Solve(thighs[side], knees[side], feet[side],
+                Vector3.Lerp(footTargets[side], ankle, lift), forward + outward * .52f + Vector3.up * .16f);
+            feet[side].rotation = sole;
+
+            // His forearms pass over the shoulders and his hands rest below the collarbones.
+            Vector3 chest = carrier + forward * (height * .125f) + outward * (height * .073f);
+            chest.y = hipY + height * (side == 0 ? .192f : .212f);
+            RelaxHand(side, Vector3.Lerp(hands[side].position, chest, weight), outward * .75f + Vector3.up + forward * .4f);
         }
         RefreshFaceCut();
     }

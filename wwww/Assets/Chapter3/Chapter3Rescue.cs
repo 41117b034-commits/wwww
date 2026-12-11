@@ -94,7 +94,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         }
         else
         {
-            Vector3 escort=player.transform.position+Vector3.left*1.8f+Vector3.forward*2;
+            Vector3 escort=player.InteractionPosition+Vector3.left*1.8f+Vector3.forward*2;
             // Follow the moving formation slot continuously. A one-metre gate
             // made Bawan alternate full-speed strides and idle every few frames
             // while the supported player moved at 1.15 m/s.
@@ -125,9 +125,10 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         else
         {player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;ui.objective.text="跟上巴萬，前往林間接應處";ui.hint.text="比胡留在林路轉折處 · "+combat.weapons.Controls;}
         UpdateHud();
-        bool playerArrived=Flat(player.transform.position,ReceptionPosition)<2.6f;
+        bool playerArrived=Flat(player.InteractionPosition,ReceptionPosition)<2.6f;
         bool pihuArrived=Selected==Decision.Leave||(Supporting&&Flat(school.pihu.transform.position,ReceptionPosition)<3.5f);
-        if(!CarryTransition&&playerArrived&&pihuArrived&&tadoIndex>=exit.Length&&Flat(school.bawan.transform.position,ReceptionPosition)<5)
+        bool tadoArrived=tadoIndex>=exit.Length || (tadoIndex==exit.Length-1 && Flat(school.tado.transform.position,ReceptionPosition)<2.6f);
+        if(!CarryTransition&&playerArrived&&pihuArrived&&tadoArrived&&Flat(school.bawan.transform.position,ReceptionPosition)<5)
             StartCoroutine(Handoff());
     }
     void AdvanceTogether()
@@ -266,23 +267,30 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         {LiftProgress=0;Pose.SetSupported(0,player.transform);return false;}
         LiftProgress=Mathf.Clamp01(LiftProgress+delta/2);
         if(LiftProgress<1)return false;
-        carryForward=Vector3.ProjectOnPlane(player.transform.forward,Vector3.up).normalized;
-        if(carryForward.sqrMagnitude<.1f)carryForward=Vector3.forward;
-        Vector3 carryTarget=CarryPosition(player.transform.position,carryForward);
+        carryForward = InitialCarryFacing();
+        carrierYaw = player.transform.eulerAngles.y;
+        lastCarrierPosition = player.InteractionPosition;
+        Vector3 carryTarget = CarryPosition(lastCarrierPosition, carryForward);
         if(!Chapter3PathMotor.Clear(school.pihu.transform.position,carryTarget))
         {LiftProgress=0;ui.hint.text="身後空間不足，稍微移到路中央再背起比胡。";return false;}
         CurrentStage=Stage.Supporting;combat.weapons.Suspend();player.view.fieldOfView=60;player.speed=1.15f;
         FollowGuide.Show(player.transform.position,exit,player.transform,school.tado.transform);
         SetPihuCollision(false);ui.Say("",null);noticeUntil=0;
+        if (!carryHands) carryHands = gameObject.GetComponent<Chapter3CarryHands>() ?? gameObject.AddComponent<Chapter3CarryHands>();
+        carryHands.Configure(this, player, combat.weapons);
         StartCoroutine(LiftOntoBack(carryTarget));
         return true;
     }
     void UpdateSupport()
     {
-        Vector3 nextForward=Vector3.RotateTowards(carryForward,Vector3.ProjectOnPlane(player.transform.forward,Vector3.up).normalized,Time.deltaTime*2.8f,0);
-        Vector3 target=CarryPosition(player.transform.position,nextForward);
-        if(Chapter3PathMotor.Clear(school.pihu.transform.position,target))carryForward=nextForward;
-        school.pihu.transform.position=CarryPosition(player.transform.position,carryForward);
+        Vector3 carrier = player.InteractionPosition;
+        Vector3 facing = FollowCarrier(carrier);
+        Vector3 destination = CarryPosition(carrier, facing);
+        if (Chapter3PathMotor.Clear(school.pihu.transform.position, destination))
+        {
+            carryForward = facing;
+            school.pihu.transform.position = destination;
+        }
         Pose.SetCarried(1,player.transform,carryForward);player.speed=1.15f;
     }
     public bool PutDown()
@@ -358,27 +366,28 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {
         if(index>=route.Length)return;
         var target=route[index]+offset;
-        var toPlayer=Vector3.ProjectOnPlane(player.transform.position-actor.transform.position,Vector3.up);
-        if(waits&&toPlayer.magnitude>7&&Vector3.Dot(toPlayer,target-actor.transform.position)<0){CompanionsWaiting=true;actor.Face(player.transform.position);return;}
+        var playerPoint=player.InteractionPosition;
+        var toPlayer=Vector3.ProjectOnPlane(playerPoint-actor.transform.position,Vector3.up);
+        if(waits&&toPlayer.magnitude>7&&Vector3.Dot(toPlayer,target-actor.transform.position)<0){CompanionsWaiting=true;actor.Face(playerPoint);return;}
         if(bypasses.TryGetValue(actor,out var bypass))
         {
-            if(Flat(actor.transform.position,bypass)<.22f||Flat(player.transform.position,bypass)>3.5f||Flat(player.transform.position,bypass)<1)
+            if(Flat(actor.transform.position,bypass)<.22f||Flat(playerPoint,bypass)>3.5f||Flat(playerPoint,bypass)<1)
                 bypasses.Remove(actor);
             else {motor.Move(actor,bypass,speed);return;}
         }
-        if(Flat(target,player.transform.position)<1.25f)
+        if(Flat(target,playerPoint)<1.25f)
         {
-            var apart=Vector3.ProjectOnPlane(target-player.transform.position,Vector3.up).normalized;
-            if(apart.sqrMagnitude<.1f)apart=Vector3.ProjectOnPlane(actor.transform.position-player.transform.position,Vector3.up).normalized;
+            var apart=Vector3.ProjectOnPlane(target-playerPoint,Vector3.up).normalized;
+            if(apart.sqrMagnitude<.1f)apart=Vector3.ProjectOnPlane(actor.transform.position-playerPoint,Vector3.up).normalized;
             if(apart.sqrMagnitude<.1f)apart=Vector3.left;
-            target=player.transform.position+apart*1.25f;target.y=0;
+            target=playerPoint+apart*1.25f;target.y=0;
         }
         Vector3 direction=Vector3.ProjectOnPlane(target-actor.transform.position,Vector3.up).normalized;
         float along=Vector3.Dot(toPlayer,direction);
         if(toPlayer.magnitude<2.2f&&along>0&&along<Flat(actor.transform.position,target)&&(toPlayer-direction*along).magnitude<1.05f)
         {
             Vector3 side=Vector3.Cross(Vector3.up,direction)*1.25f;
-            foreach(var candidate in new[]{player.transform.position+side,player.transform.position-side})
+            foreach(var candidate in new[]{playerPoint+side,playerPoint-side})
                 if(Chapter3PathMotor.Clear(actor.transform.position,candidate)){bypasses[actor]=candidate;motor.Move(actor,candidate,speed);return;}
             return;
         }
@@ -401,7 +410,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(distance>width*width)desired=closest+Vector3.ClampMagnitude(desired-closest,width);
         if(Supporting)
         {
-            var pihuTarget=CarryPosition(desired,carryForward);
+            var pihuTarget=CarryPosition(player.InteractionPosition + (desired - current), carryForward);
             if(!Chapter3PathMotor.Clear(school.pihu.transform.position,pihuTarget))
             {desired.x=current.x;desired.z=current.z;}
         }

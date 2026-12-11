@@ -29,7 +29,8 @@ public static class Chapter3GroundGateAuthoring
         var surface=root.Find("駐在所連續路面");if(!surface){surface=new GameObject("駐在所連續路面",typeof(MeshFilter),typeof(MeshRenderer)).transform;surface.SetParent(root,false);}
         surface.GetComponent<MeshFilter>().sharedMesh=mesh;
         flow.mountainTrail=TrailMaterial;
-        surface.GetComponent<MeshRenderer>().sharedMaterials=new[]{slabs[0].GetComponent<Renderer>().sharedMaterial,StationPreview};
+        var stationTrail = StationPreview;
+        surface.GetComponent<MeshRenderer>().sharedMaterials=new[]{stationTrail,stationTrail};
         foreach(var stone in flow.stationRegion.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="庭院石緣"))
         {var collider=stone.GetComponent<BoxCollider>();if(!collider)collider=stone.gameObject.AddComponent<BoxCollider>();collider.enabled=true;collider.isTrigger=false;}
         // These decorative stones previously had no physics and intruded into

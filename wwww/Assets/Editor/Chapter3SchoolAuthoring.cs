@@ -432,7 +432,7 @@ public static class Chapter3SchoolAuthoring
         school.stretcherCloth=Box("擔架棉布",stretcher,Vector3.zero,new Vector3(.7f,.05f,2.58f),linen);
         foreach(float x in new[]{-.37f,.37f})foreach(float z in new[]{-.82f,.82f})Box("擔架矮腳",stretcher,new Vector3(x,-.17f,z),new Vector3(.06f,.33f,.06f),dark);
         RoadSign(g,P(-19,-6),"校舍外廊 ←",25);RoadSign(g,P(20,-6),"倉房 →",-20);
-        RoadSign(g,P(4,80),"山徑 →",0);RoadSign(g,P(7,101),"接應處 →",0);
+        RoadSign(g,P(4,80),"山徑 →",0);RoadSign(g,P(8.2f,98.65f),"接應處 →",0);
     }
     static void Crate(Transform parent,Vector3 p)
     {

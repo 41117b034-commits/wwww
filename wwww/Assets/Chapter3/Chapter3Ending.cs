@@ -72,11 +72,13 @@ public sealed partial class Chapter3Ending : MonoBehaviour
             while(!TryObservationPoint(out observation,out approach))yield return new WaitForSeconds(.25f);
             ObservationPosition=observation;ObservationPointSelected=true;
             receptionCrowd=school.GetComponentInChildren<Chapter3SchoolAmbient>();
-            if(receptionCrowd)receptionCrowd.BeginReceptionClearing(player.transform.position,ObservationPosition);
+            if(receptionCrowd)receptionCrowd.BeginReceptionClearing(player.InteractionPosition,ObservationPosition);
             Coroutine clearBawan=StartCoroutine(ClearBawanFromView());
             yield return Say(school.tado,"我回去找他。你們在這裡等。",3.8f);
             yield return clearBawan;
-            while(receptionCrowd&&receptionCrowd.ReceptionClearing&&!receptionCrowd.ReceptionReady)yield return null;
+            float clearingUntil = Time.time + 3f;
+            while (receptionCrowd && receptionCrowd.ReceptionClearing && !receptionCrowd.ReceptionReady && Time.time < clearingUntil)
+                yield return null;
             // The camera turns with Tado while the player remains at reception.
             // No camera translation, fade or forced VR head rotation.
             StartTrackingTado();
@@ -106,17 +108,17 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         var rig=school.tado.Rig;
         float head=rig&&rig.Head?rig.Head.position.y-school.tado.transform.position.y:1.5f;
         float chest=rig&&rig.Hips?Mathf.Lerp(rig.Hips.position.y-school.tado.transform.position.y,head,.55f):1.2f;
-        // Prefer a generous visual margin, then the same head/chest clearance
-        // used for actual visibility. Candidates depend on the real observer.
-        for(int margin=0;margin<2;margin++)
+        // A prop beside a room-scale viewer can block every sightline. Tado
+        // still needs a physically clear approach to the injured companion.
+        for(int margin=0;margin<3;margin++)
             for(int ring=0;ring<3;ring++)
                 for(int turn=0;turn<24;turn++)
                 {
                     float angle=90+(turn%2==0?turn/2:-(turn+1)/2)*15;
                     Vector3 candidate=pihu+Quaternion.Euler(0,angle,0)*towardViewer*(2.8f-ring*.5f);
                     float radius=margin==0?.22f:.14f;
-                    if(!ObservationRayClear(candidate+Vector3.up*head,radius)
-                        ||!ObservationRayClear(candidate+Vector3.up*chest,radius))continue;
+                    if(margin<2&&(!ObservationRayClear(candidate+Vector3.up*head,radius)
+                        ||!ObservationRayClear(candidate+Vector3.up*chest,radius)))continue;
                     if(!TryObservationApproach(candidate,pihu,towardViewer,out approach))continue;
                     destination=candidate;return true;
                 }
@@ -164,13 +166,22 @@ public sealed partial class Chapter3Ending : MonoBehaviour
     IEnumerator ClearBawanFromView()
     {
         Vector3 target;
-        while(!TryBawanReceptionSlot(out target))yield return null;
-        yield return Walk(school.bawan,bawanMotor,new[]{target},Chapter3Player.WalkSpeed);
+        float until = Time.time + 6f;
+        while (!TryBawanReceptionSlot(out target))
+        {
+            if (Time.time >= until) yield break;
+            yield return null;
+        }
+        while (Flat(school.bawan.transform.position, target) > .26f && Time.time < until)
+        {
+            bawanMotor.Move(school.bawan, target, Chapter3Player.WalkSpeed);
+            yield return null;
+        }
         school.bawan.Face(player.transform.position);
     }
     bool TryBawanReceptionSlot(out Vector3 target)
     {
-        Vector3 observer=player.transform.position;observer.y=0;
+        Vector3 observer=player.InteractionPosition;observer.y=0;
         Vector3 forward=Vector3.ProjectOnPlane(school.pihu.transform.position-observer,Vector3.up).normalized;
         Vector3 side=Vector3.Cross(Vector3.up,forward);
         float preferred=Vector3.Dot(school.bawan.transform.position-observer,side)<0?-1:1;
@@ -232,9 +243,13 @@ public sealed partial class Chapter3Ending : MonoBehaviour
         {
             // Leave the player's view of the entrance clear. Both leaders
             // move on foot, with the shelter and landscape always visible.
-            yield return Walk(school.tado,tadoMotor,new[]{P(16.5f,108)},Chapter3Player.WalkSpeed);
+            // Tado can step aside while Mona rounds the windbreak. His exact
+            // mark is optional; her arrival starts the roll call.
+            Coroutine stepAside = StartCoroutine(Walk(school.tado, tadoMotor, new[]{P(16.5f,108)}, Chapter3Player.WalkSpeed));
             player.FocusOn(P(18.7f,108)+Vector3.up*1.2f);
             yield return Walk(Mona,monaMotor,new[]{P(18.7f,112),P(18.7f,108),P(17,104.5f),P(16,104)},Chapter3Player.WalkSpeed);
+            if (stepAside != null) StopCoroutine(stepAside);
+            school.tado.Face(Mona.transform.position);
             CurrentStage=Stage.RollCall;ui.objective.text="莫那清點三路人數";
             yield return Say(Mona,"左側、右側和進入會場的人，各有幾個？把人數和情況告訴我。",5.4f);
             yield return Say(school.bawan,LeftReport,4.8f);

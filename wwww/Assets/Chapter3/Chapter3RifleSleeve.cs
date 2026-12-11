@@ -28,13 +28,13 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
     Vector2[] fittedWidth;
 
     internal static void Show(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, Material cloth,
-        Transform body, Transform eye, bool visible)
+        Transform body, Transform eye, bool visible, bool carrying = false)
     {
         visible &= hand && hand.gameObject.activeInHierarchy && cloth;
         if (!sleeve && visible) sleeve = Create(hand, left, cloth);
         if (!sleeve) return;
         if (sleeve.gameObject.activeSelf != visible) sleeve.gameObject.SetActive(visible);
-        if (visible) sleeve.Follow(body, eye);
+        if (visible) sleeve.Follow(body, eye, carrying: carrying);
     }
 
     internal static Chapter3RifleSleeve Create(Transform hand, bool left, Material cloth)
@@ -120,7 +120,7 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
         }
     }
 
-    internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f)
+    internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f, bool carrying = false)
     {
         var local = transform.worldToLocalMatrix;
         var grip = hand.localToWorldMatrix;
@@ -129,19 +129,36 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
         Vector3 backAlongArm = grip.MultiplyVector(collar[5] - collar[4]).normalized;
         Vector3 end = centers[5];
         Vector3 outward = (left ? -1 : 1) * body.right;
-        Vector3 shoulder = eye.position + (.18f * outward - .235f * Vector3.up - .085f * body.forward) * unitsPerMetre;
+        Vector3 shoulderOffset = carrying ? .19f * outward - .25f * Vector3.up - .15f * body.forward
+            : .18f * outward - .235f * Vector3.up - .085f * body.forward;
+        Vector3 shoulder = eye.position + shoulderOffset * unitsPerMetre;
         Vector3 span = shoulder - end;
         Vector3 pole = Vector3.ProjectOnPlane(outward * .65f - Vector3.up - body.forward * .25f, span).normalized;
         Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f * unitsPerMetre, .22f * unitsPerMetre)
                             + pole * Mathf.Min(span.magnitude * .12f, .055f * unitsPerMetre);
+        if (carrying)
+        {
+            // Bend around the outside of the passenger's leg and back toward the waist.
+            var behind = Vector3.ProjectOnPlane(outward * .75f - body.forward - Vector3.up * .3f, span).normalized;
+            elbow = end + span * .4f + behind * Mathf.Min(span.magnitude * .28f, .17f * unitsPerMetre);
+        }
         centers[6] = end + backAlongArm * (.025f * unitsPerMetre);
         centers[7] = Vector3.Lerp(end, elbow, .70f);
         centers[9] = Vector3.Lerp(elbow, shoulder, .24f);
         centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
         centers[10] = Vector3.Lerp(elbow, shoulder, .62f);
         centers[11] = shoulder;
-        Vector3 back = shoulder + (outward * .07f - body.forward * .22f) * unitsPerMetre;
-        back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f * unitsPerMetre);
+        Vector3 back;
+        if (carrying)
+        {
+            // Keep the shoulder cap inside the torso, including when the wearer looks down.
+            back = shoulder - (body.forward * .07f + outward * .055f) * unitsPerMetre;
+        }
+        else
+        {
+            back = shoulder + (outward * .07f - body.forward * .22f) * unitsPerMetre;
+            back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f * unitsPerMetre);
+        }
         centers[12] = Vector3.Lerp(shoulder, back, .50f);
         centers[13] = back;
         Vector3 previous = grip.MultiplyVector(Vector3.back).normalized;

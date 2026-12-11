@@ -8,7 +8,8 @@ public sealed class Chapter3PathMotor
 {
     static readonly ProfilerMarker MoveMarker=new ProfilerMarker("Chapter3.PathMotor.Move");
     static readonly ProfilerMarker PlanMarker=new ProfilerMarker("Chapter3.PathMotor.Plan");
-    const float Cell=.5f, Radius=.36f;
+    const float Cell=.5f;
+    internal const float LeaderRadius=.36f;
     const int MaxSearchNodes=6000, NodesPerFrame=32, ShortcutChecksPerFrame=32;
     const float RetargetDistanceSquared=.64f;
     readonly List<Vector3> path=new List<Vector3>();
@@ -259,7 +260,7 @@ public sealed class Chapter3PathMotor
         // patrolling with its 0.23 m capsule. Planning its withdrawal with the
         // leader's 0.36 m capsule then starts inside that table and has no exit.
         // Match the actual crowd sweep, including its lower capsule endpoint.
-        float radius=separating?Chapter3SchoolCrowdActor.MovementRadius:Radius;
+        float radius=separating?Chapter3SchoolCrowdActor.MovementRadius:LeaderRadius;
         float bottom=separating?Chapter3SchoolCrowdActor.MovementBottom:.42f;
         float top=separating?Chapter3SchoolCrowdActor.MovementTop:1.25f;
         int count=Overlaps(to+Vector3.up*bottom,to+Vector3.up*top,radius);

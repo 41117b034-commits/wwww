@@ -154,7 +154,13 @@ public sealed class Chapter3HandPose : MonoBehaviour
                     }
                     else if(injury.SupportWeight>0)
                         direction=Vector3.RotateTowards(along.normalized,forward,55*Mathf.Deg2Rad,0);
-                    corrected=Quaternion.Slerp(corrected,Orientation(side,direction,Vector3.down),injury.InjuryWeight);
+                    Quaternion injured = Orientation(side, direction, Vector3.down);
+                    if (injury.CarryWeight > 0)
+                    {
+                        Vector3 drape = Vector3.RotateTowards(along.normalized, Vector3.down, 48f * Mathf.Deg2Rad, 0);
+                        injured = Quaternion.Slerp(injured, Orientation(side, drape, -forward), injury.CarryWeight);
+                    }
+                    corrected=Quaternion.Slerp(corrected,injured,injury.InjuryWeight);
                 }
                 hands[side].rotation=corrected;
             }
