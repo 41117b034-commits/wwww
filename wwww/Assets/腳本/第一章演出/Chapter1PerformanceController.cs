@@ -1097,9 +1097,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         UpdatePendingGuestSpeech();
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
-        if (carrySleeve && playerCarryHand && playerCarryHand.activeInHierarchy)
-            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre,
-                wristOnly: weddingTracking && weddingTracking.HasHeadset);
         UpdateChapterPresentation();
         if (tensionAudioHasStarted)
         {
@@ -1880,6 +1877,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             JoinDance(null, playerRoot);
             return;
         }
+        if (AreWineAndFoodTasksComplete()) return;
 
         if (usePhysicalWeddingDelivery)
         {
@@ -2212,7 +2210,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             : isWine && receiver == weddingElder && FirstCupPending ? elderPose : null;
         if (cupReceiver && !cupReceiver.CanHoldCup) cupReceiver = null;
         bool bridalToast = cupReceiver && cupReceiver == bridePose;
-        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver, fishPlate, bridalToast));
+        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver, fishPlate,
+            isWine && weddingBride && (actor == weddingBride || receiver == weddingBride)));
 
         // 一交付就讓真正收到物品的 NPC 自然轉過來面向玩家，
         // 並在謝謝 / 慶祝 / 對話期間持續保持這個方向。
@@ -2228,15 +2227,6 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         GameObject prop = physicalCarriedProp;
         if (fishPlate) yield return ServeFishOnPlate(prop.transform, fishPlate);
-        if (bridalToast)
-        {
-            Transform eye = GetPlayerViewTransform();
-            for (float time = 0f; !brideServingViewReady && time < 1.5f; time += Time.deltaTime)
-            {
-                if (eye && playerCarryHand) PositionWeddingGrip(eye, Vector3.up * CupGripHeight);
-                yield return null;
-            }
-        }
         if (cupReceiver)
         {
             cupReceiver.Face(GetReceiverVisualForward(receiver));
@@ -3952,7 +3942,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             receiverTarget);
 
         int shownCount = Mathf.Min(deliveredWineCount, target);
-        SetTemporaryMission("送酒任務：" + shownCount + " / " + target + " 位賓客已收到酒。", 3.5f);
+        if (AreWineAndFoodTasksComplete()) UpdateWeddingQuestMission();
+        else SetTemporaryMission("送酒任務：" + shownCount + " / " + target + " 位賓客已收到酒。", 3.5f);
 
         if (!weddingElder && deliveredWineCount >= target)
         {
@@ -4017,7 +4008,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             receiverTarget);
 
         int shownCount = Mathf.Min(sharedFoodCount, target);
-        SetTemporaryMission("分享食物：" + shownCount + " / " + target + " 位族人已收到食物。", 3.5f);
+        if (AreWineAndFoodTasksComplete()) UpdateWeddingQuestMission();
+        else SetTemporaryMission("分享食物：" + shownCount + " / " + target + " 位族人已收到食物。", 3.5f);
 
         if (!weddingElder && sharedFoodCount >= target)
         {
@@ -7720,7 +7712,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private string GetWeddingQuestMissionText()
     {
-        if (weddingDeliveriesSkipped) return DanceJoinPrompt;
+        if (AreWineAndFoodTasksComplete()) return weddingDeliveriesSkipped ? DanceJoinPrompt : WeddingDanceObjective;
         int wineTarget = Mathf.Max(1, wineTargetCount), fishTarget = Mathf.Max(1, foodTargetCount);
         int wine = Mathf.Clamp(deliveredWineCount, 0, wineTarget), fish = Mathf.Clamp(sharedFoodCount, 0, fishTarget);
         return $"送酒　已送 {wine} 杯，還差 {wineTarget - wine} 杯\n送烤魚　已送 {fish} 份，還差 {fishTarget - fish} 份";

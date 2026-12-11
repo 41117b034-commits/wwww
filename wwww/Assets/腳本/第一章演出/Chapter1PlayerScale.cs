@@ -40,8 +40,8 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     }
     [SerializeField] Transform leftController, rightController;
     [SerializeField] Mesh bareHandMesh;
-    [SerializeField] Material handSkin;
-    MeshRenderer leftHand, rightHand;
+    [SerializeField] Material handSkin, sleeveFabric;
+    MeshRenderer rightHand;
     Transform heldItem;
 
     // Palm and wrist centres in metres, measured on the two authored meshes.
@@ -67,6 +67,7 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         var skin = hand.GetComponent<MeshRenderer>();
         skin.sharedMaterial = handSkin;
         skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Chapter3RifleSleeve.AttachCuff(hand.transform, left, bareHandMesh, sleeveFabric);
         return skin;
     }
 
@@ -79,7 +80,7 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         Quaternion align = PalmRotation(cup);
         Quaternion rotation = align * Quaternion.Inverse(mesh.localRotation);
         item.SetLocalPositionAndRotation(-(rotation * mesh.localPosition + align * (cup ? CupPalm : ClosedPalm)), rotation);
-        if (rightHand) rightHand.enabled = false;
+        if (rightHand) rightHand.gameObject.SetActive(false);
     }
 
     internal void Release(Transform item)
@@ -87,7 +88,7 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         if (!item || item != heldItem) return;
         item.SetParent(null, true);
         heldItem = null;
-        if (rightHand) rightHand.enabled = true;
+        if (rightHand) rightHand.gameObject.SetActive(true);
     }
 
     internal bool HasHeadset => XRSettings.isDeviceActive || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
@@ -122,8 +123,9 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         bool focused = headset && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused;
         UpdateController(leftController, XRNode.LeftHand, focused);
         UpdateController(rightController, XRNode.RightHand, focused);
-        if (leftHand) leftHand.enabled = focused;
-        if (rightHand) rightHand.enabled = focused && !heldItem;
+        // Tracking controls each controller root, including its palm, cuff and held item.
+        bool empty = !heldItem;
+        if (rightHand && rightHand.gameObject.activeSelf != empty) rightHand.gameObject.SetActive(empty);
     }
 
     void UpdateController(Transform controller, XRNode node, bool focused)
@@ -149,7 +151,7 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     void Awake()
     {
         transform.localScale = Vector3.one * UnitsPerMetre;
-        leftHand = MakeHand(leftController, true);
+        MakeHand(leftController, true);
         rightHand = MakeHand(rightController, false);
         var player = GetComponentInParent<PCPlayerController>();
         player.walkSpeed = player.vrMoveSpeed = Chapter2Player.WalkSpeed * UnitsPerMetre;

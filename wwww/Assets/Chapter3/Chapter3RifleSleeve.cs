@@ -50,6 +50,15 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
         return sleeve;
     }
 
+    internal static void AttachCuff(Transform hand, bool left, Mesh gripMesh, Material cloth)
+    {
+        if (!cloth || !gripMesh) return;
+        var sleeve = Create(hand, left, cloth);
+        sleeve.transform.SetParent(hand, false);
+        sleeve.FitGrip(gripMesh);
+        sleeve.BuildFixedCuff();
+    }
+
     void Build(Material cloth)
     {
         mesh = new Mesh { name = left ? "左前臂與袖口" : "右前臂與袖口" };
@@ -119,6 +128,48 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
             float ease = r == 0 ? .90f : 1.18f;
             fittedWidth[r] = new Vector2(section.extents.x + .003f, section.extents.y + .003f) * ease;
         }
+    }
+
+    // Build in the hand mesh's own coordinates so both mirrored wrists use the same cloth.
+    // The different scanned forearm lengths end inside a common 19 cm sleeve.
+    void BuildFixedCuff()
+    {
+        var collar = fittedCollar ?? Collar;
+        var widths = fittedWidth ?? Width;
+        const float length = .19f;
+        var end = collar[5];
+        var cap = new Vector3(end.x, end.y, collar[0].z - length);
+        Vector2 outerWidth = Vector2.Max(widths[4], widths[5]);
+        var uv = new Vector2[vertices.Length];
+        Vector2 capUV = new Vector2(.472f, .420f);
+        for (int r = 0; r < Rings; r++)
+        {
+            float along = Mathf.Clamp01((r - 5f) / (Rings - 6f));
+            Vector3 center = r < 6 ? collar[r] : Vector3.Lerp(end, cap, along);
+            Vector2 width = r < 5 ? widths[r] : Vector2.Lerp(outerWidth, new Vector2(.046f, .052f), along);
+            if (r == Rings - 1) width *= .94f;
+            float clothLength = (collar[0].z - center.z) / length;
+            for (int s = 0; s <= Sides; s++)
+            {
+                int i = r * Stride + s;
+                Vector2 ring = circle[s];
+                vertices[i] = center + new Vector3(ring.x * width.x, -ring.y * width.y, 0f);
+                Vector3 normal = new Vector3(ring.x / width.x, -ring.y / width.y, 0f).normalized;
+                normals[i] = r == Rings - 1 ? (Vector3.back + normal * .3f).normalized : normal;
+                float around = Mathf.PingPong(4f * s / Sides, 1f);
+                Vector2 near = Vector2.Lerp(new Vector2(.442f, .462f), new Vector2(.532f, .436f), around);
+                Vector2 far = Vector2.Lerp(new Vector2(.420f, .413f), new Vector2(.494f, .384f), around);
+                uv[i] = r == Rings - 1 ? capUV + ring * .009f : Vector2.Lerp(near, far, clothLength);
+            }
+        }
+        int capIndex = vertices.Length - 1;
+        vertices[capIndex] = cap;
+        normals[capIndex] = Vector3.back;
+        uv[capIndex] = capUV;
+        mesh.vertices = vertices;
+        mesh.normals = normals;
+        mesh.uv = uv;
+        mesh.RecalculateBounds();
     }
 
     internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f, bool wristOnly = false, bool carrying = false)

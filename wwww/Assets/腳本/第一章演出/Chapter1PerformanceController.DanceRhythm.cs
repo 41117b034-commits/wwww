@@ -8,6 +8,7 @@ using XRUsages = UnityEngine.XR.CommonUsages;
 
 public partial class Chapter1PerformanceController
 {
+    const string WeddingDanceObjective = "送餐完成！到火堆旁的舞圈，和族人一起跳舞吧。";
     internal const string DanceJoinPrompt = "靠近舞圈開始跳舞";
     const string DanceSwingPrompt = "白線進入綠區時，把任一隻手向前揮，再收回。";
     const string DesktopDancePrompt = "白線進入綠區時，將滑鼠向前滑，再收回。";
@@ -370,6 +371,7 @@ public partial class Chapter1PerformanceController
         renderer.sharedMaterial = cupHandSkin;
         renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         palm.localScale = left ? new Vector3(-1f, 1f, 1f) : Vector3.one;
+        Chapter3RifleSleeve.AttachCuff(palm, left, cupHandMesh, carrySleeveFabric);
     }
 
     void UpdateDancePalms()
