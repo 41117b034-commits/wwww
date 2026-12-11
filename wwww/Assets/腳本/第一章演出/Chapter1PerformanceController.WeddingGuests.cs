@@ -200,7 +200,8 @@ public partial class Chapter1PerformanceController
             return true;
         if (danceRoutineRunning) return true;
         if (physicalDeliveryAnimating || interactionAnimationRunning)
-            return !walkingConversationGuest || actor == walkingConversationGuest;
+            return !walkingConversationGuest || actor == walkingConversationGuest ||
+                (actor == groomActor && walkingConversationGuest == weddingBride);
         if (carriedWeddingItem == WeddingCarryItem.None || actor != activeDeliveryTarget) return false;
         return GetFlatDistance(actor.position, GetCurrentPlayerPosition()) < physicalDeliveryRange + 1f;
     }
@@ -286,6 +287,7 @@ public partial class Chapter1PerformanceController
         if (!animator) return null;
         var plate = Instantiate(weddingFishPlateModel);
         plate.name = "WeddingFishPlate";
+        plate.RightHandHoldsCup = receiver == weddingBride && bridePose && bridePose.Cup;
         if (plate.Prepare(animator, height))
         {
             plate.transform.SetParent(receiver, true);
@@ -426,6 +428,19 @@ public partial class Chapter1PerformanceController
             place.worldRotation = actor.rotation;
             place.localScale = actor.localScale;
         }
+    }
+
+    private void LeaveBrideCupAtFeast()
+    {
+        if (!bridePose || !bridePose.Cup) return;
+        Transform cup = bridePose.Cup;
+        bridePose.AcceptCup(null);
+        if (feastCup && TryGetVisibleBounds(feastCup, out Bounds rest))
+        {
+            cup.SetPositionAndRotation(new Vector3(rest.center.x, rest.min.y, rest.center.z), Quaternion.identity);
+            feastCup.gameObject.SetActive(false);
+        }
+        else Destroy(cup.gameObject);
     }
 
     private void LeaveElderCupAtStand()

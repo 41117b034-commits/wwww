@@ -1,8 +1,6 @@
 using UnityEngine;
 using UnityEngine.XR;
 using CommonUsages = UnityEngine.XR.CommonUsages;
-using UnityEngine.InputSystem.XR;
-using UnityEngine.InputSystem.Controls;
 using InputTrackingState = UnityEngine.XR.InputTrackingState;
 using InputDevices = UnityEngine.XR.InputDevices;
 
@@ -94,64 +92,9 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
 
     internal bool HasHeadset => XRSettings.isDeviceActive || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
 
-    // Use the actual interaction profile's grip for the palm and its aim for pointing.
-    // These controls are updated by the Input System alongside the tracked camera.
-    sealed class HandControls
-    {
-        public XRController device;
-        public PoseControl grip, aim;
-        public ButtonControl click;
-        public AxisControl trigger;
-        public bool sharedPoseState;
-    }
-    readonly HandControls leftInput = new HandControls(), rightInput = new HandControls();
-
-    HandControls Controls(XRNode node)
-    {
-        var input = node == XRNode.LeftHand ? leftInput : rightInput;
-        var device = node == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
-        if (input.device != device)
-        {
-            input.device = device;
-            input.grip = device?.TryGetChildControl<PoseControl>("devicePose");
-            input.aim = device?.TryGetChildControl<PoseControl>("pointer");
-            input.sharedPoseState = input.grip != null && input.aim != null
-                && input.grip.position.stateBlock.byteOffset == input.aim.position.stateBlock.byteOffset
-                && input.grip.rotation.stateBlock.byteOffset == input.aim.rotation.stateBlock.byteOffset;
-            input.click = device?.TryGetChildControl<ButtonControl>("triggerPressed");
-            input.trigger = device?.TryGetChildControl<AxisControl>("trigger");
-        }
-        return input;
-    }
-
-    internal bool TriggerDown(XRNode node, bool held)
-    {
-        var input = Controls(node);
-        var legacy = InputDevices.GetDeviceAtXRNode(node);
-        return (input.click != null && input.click.isPressed)
-            || (input.trigger != null && input.trigger.ReadValue() >= (held ? .45f : .7f))
-            || (legacy.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) && click)
-            || (legacy.TryGetFeatureValue(CommonUsages.trigger, out float pull) && pull >= (held ? .45f : .7f));
-    }
-
-    bool LocalPose(XRNode node, bool aim, out Pose pose)
-    {
-        var input = Controls(node);
-        var device = input.device;
-        var control = aim ? input.aim : input.grip;
-        if (control == null)
-            return ChapterVRMenuPointer.TryDevicePose(InputDevices.GetDeviceAtXRNode(node), aim, out pose);
-        var sample = control.ReadValue();
-        const InputTrackingState full = InputTrackingState.Position | InputTrackingState.Rotation;
-        pose = new Pose(sample.position, sample.rotation);
-        // Some OpenXR layouts expose the native true byte (1) as a normalized
-        // button value of 1/255. Its default button press threshold reads false.
-        if (!device.added || !device.enabled || control.isTracked.ReadValue() <= 0f || (sample.trackingState & full) != full) return false;
-        // A controller layout can alias grip and aim to the same state block.
-        // OpenXR still exposes the two native poses separately for each hand.
-        if (input.sharedPoseState) return ChapterVRMenuPointer.TryDevicePose(InputDevices.GetDeviceAtXRNode(node), aim, out pose);
-        return Quaternion.Dot(sample.rotation, sample.rotation) > .9f;
-    }
+    readonly ChapterVRHandInput controllerInput = new ChapterVRHandInput();
+    internal bool TriggerDown(XRNode node, bool held) => controllerInput.TriggerDown(node, held);
+    bool LocalPose(XRNode node, bool aim, out Pose pose) => controllerInput.LocalPose(node, aim, out pose);
 
     internal bool TryRightPalm(out Vector3 position)
     {

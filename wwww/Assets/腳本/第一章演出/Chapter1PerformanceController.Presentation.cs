@@ -8,6 +8,9 @@ public partial class Chapter1PerformanceController
     [Header("開場與章節目標")]
     public Chapter1EyeOpening openingSequence;
     [SerializeField] private Text chapterObjective;
+    private static readonly Vector2 NormalTaskCorner = new Vector2(.30f, .36f);
+    private static readonly Vector2 TaskPanelSpan = new Vector2(.40f, .16f);
+    private static readonly Vector2 ToastTaskCorner = new Vector2(.59f, .82f);
     private Canvas chapterCanvas;
     private Camera chapterViewCamera;
     private Text weddingDirection;
@@ -39,8 +42,8 @@ public partial class Chapter1PerformanceController
             if (child != chapterObjective.transform && child.TryGetComponent<Text>(out Text label) && label.text.StartsWith("第一章"))
                 child.gameObject.SetActive(false);
         // The task board shares the tracked canvas. Keep its position fixed in that space.
-        taskPanel.anchorMin = new Vector2(.30f, .36f);
-        taskPanel.anchorMax = new Vector2(.70f, .52f);
+        taskPanel.anchorMin = NormalTaskCorner;
+        taskPanel.anchorMax = NormalTaskCorner + TaskPanelSpan;
         taskPanel.anchoredPosition = Vector2.zero;
         chapterObjective.alignment = TextAnchor.MiddleCenter;
         chapterObjective.rectTransform.anchorMax = new Vector2(.97f, .92f);
@@ -178,6 +181,13 @@ public partial class Chapter1PerformanceController
         if (wasVisible != showTasks) taskPanel.gameObject.SetActive(showTasks);
         if (showTasks)
         {
+            // Keep the delivery totals visible beside the raised cup and the bride's face.
+            Vector2 corner = bridePose && bridePose.ShowingBridalToast ? ToastTaskCorner : NormalTaskCorner;
+            if (taskPanel.anchorMin != corner)
+            {
+                taskPanel.anchorMin = corner;
+                taskPanel.anchorMax = corner + TaskPanelSpan;
+            }
             var counts = (deliveredWineCount, sharedFoodCount, wineTargetCount, foodTargetCount, weddingDeliveriesSkipped);
             if (!wasVisible || counts != shownWeddingTasks)
             {

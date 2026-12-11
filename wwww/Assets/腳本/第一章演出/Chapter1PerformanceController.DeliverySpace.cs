@@ -7,6 +7,7 @@ public partial class Chapter1PerformanceController
 {
     readonly Dictionary<Transform,float> guestStandingHeights = new Dictionary<Transform,float>();
     private Transform walkingConversationGuest;
+    private bool brideServingViewReady;
     static readonly float[] RetreatAngles = { 0f, 30f, -30f, 60f, -60f, 90f, -90f };
 
     void PrepareGuestBodyColliders()
@@ -46,12 +47,13 @@ public partial class Chapter1PerformanceController
             if (guest.Key) RememberWeddingPlace(guest.Key);
     }
 
-    IEnumerator HoldWeddingConversationPosition(Transform receiver, Chapter1WeddingFishPlate fishPlate)
+    IEnumerator HoldWeddingConversationPosition(Transform receiver, Chapter1WeddingFishPlate fishPlate, bool bridalToast)
     {
         var motor = characterController;
         Transform eye = GetPlayerViewTransform();
         Transform actor = GetDeliveryActorRoot(receiver);
         walkingConversationGuest = actor;
+        brideServingViewReady = true;
         if (!motor || !motor.enabled || !eye || !actor) yield break;
         bool restoreInput = playerController && playerController.enabled;
         if (playerController is PCPlayerController player) restoreInput &= player.MovementInputEnabled;
@@ -64,6 +66,21 @@ public partial class Chapter1PerformanceController
         float distance = Mathf.Max(offset.magnitude, 2f, (fishPlate ? .97f : .76f) * height);
         // Stand on the approach side when it is open. Beside a second guest,
         // use the nearest clear angle from which the speaker's face is visible.
+        if (bridalToast && feastBowl && feastCup)
+        {
+            Vector3 open = Vector3.ProjectOnPlane(actor.position - (feastBowl.position + feastCup.position) * .5f, Vector3.up);
+            // Meet on the open side of the banquet, away from the hanging cloth and her neighbour.
+            if (open.sqrMagnitude > .01f && (Vector3.Dot(outward, open.normalized) < .45f || WeddingGuestBlocksView(eye.position, actor)))
+            {
+                outward = open.normalized;
+                if (groomActor)
+                {
+                    Vector3 away = Vector3.ProjectOnPlane(actor.position - groomActor.position, Vector3.up).normalized;
+                    outward = (outward + away * .55f).normalized;
+                }
+            }
+            distance = Mathf.Clamp(distance, height * .78f, height * .98f);
+        }
         foreach (float angle in RetreatAngles)
         {
             Vector3 bearing = Quaternion.AngleAxis(angle, Vector3.up) * outward;
@@ -75,14 +92,21 @@ public partial class Chapter1PerformanceController
             }
         }
         Vector3 standingPoint = actor.position + outward * distance;
+        brideServingViewReady = !bridalToast;
         do
         {
             Vector3 toSpot = Vector3.ProjectOnPlane(standingPoint - eye.position, Vector3.up);
             if (toSpot.sqrMagnitude > .035f * .035f)
                 RetreatFromWeddingGuest(eye, motor, toSpot.normalized, Mathf.Min(toSpot.magnitude, height * 1.6f * Mathf.Min(Time.deltaTime, .06f)));
+            if (bridalToast)
+            {
+                Vector3 remaining = Vector3.ProjectOnPlane(standingPoint - eye.position, Vector3.up);
+                brideServingViewReady = remaining.sqrMagnitude < height * height * .0225f;
+            }
             if (desktop)
             {
                 Vector3 focus = head ? head.position - Vector3.up * (.09f * height) : actor.position + Vector3.up * (.78f * height);
+                if (bridalToast && head) focus -= Vector3.up * (.08f * height);
                 if (fishPlate && head) focus = Vector3.Lerp(head.position, fishPlate.transform.position, .54f)
                     - Vector3.up * (.024f * height);
                 Vector3 look = Vector3.RotateTowards(eye.forward, (focus - eye.position).normalized, 155f * Mathf.Deg2Rad * Time.deltaTime, 0f);

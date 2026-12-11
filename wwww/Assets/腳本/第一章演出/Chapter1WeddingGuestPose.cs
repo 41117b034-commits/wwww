@@ -19,11 +19,24 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private Chapter1WeddingCrowdDetail cupDetail;
     private Quaternion cupPalmFrame;
     private int cupShape;
-    private float cupReach;
+    private float cupReach, toastStart;
+    private bool receivingToast;
+    internal bool ShowingBridalToast => receivingToast && (!Cup || Time.time - toastStart < 3f);
+    private Vector3 openPalmAtStart;
+    private Vector3 ToastPalm
+    {
+        get
+        {
+            float lift = Cup ? Mathf.SmoothStep(0f, 1f, (Time.time - toastStart) / .68f) : 0f;
+            return rightArm.position + Height * (hostRig.Forward * (.23f - .074f * lift)
+                + Right * .026f + Vector3.up * (-.159f + .075f * lift));
+        }
+    }
+    private Vector3 ToastCupOffset => (Right * .26f + Vector3.up * .47f) * HeldCupHeight;
     private Vector3 CupWrist => rightArm.position + (Forward * .128f + Right * .042f - Vector3.up * .146f) * Height;
     private Quaternion CupWristRotation => Quaternion.LookRotation(Forward, -Right) * Quaternion.Inverse(cupPalmFrame);
     public float HeldCupHeight => cupSkin ? rightHand.TransformVector(cupPalmFrame * Vector3.right * CupHeightInPalm).magnitude : Height * .095f;
-    public Vector3 CupGrip => cupSkin ? CupWrist + CupWristRotation * (Quaternion.Inverse(rightHand.rotation)
+    public Vector3 CupGrip => receivingToast ? ToastPalm - ToastCupOffset : cupSkin ? CupWrist + CupWristRotation * (Quaternion.Inverse(rightHand.rotation)
         * rightHand.TransformVector(cupPalmFrame * CupBottomInPalm))
         : rightArm.position + (Forward * .15f + Right * .035f - Vector3.up * .17f) * Height;
     private Transform leftArm, leftElbow, leftHand, rightArm, rightElbow, rightHand;
@@ -88,7 +101,8 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         hostRig.strideScale = 1.08f;
         wearsWeddingShawl = wearsShawl;
         feastFacing = facing.normalized;
-        visit = place.position - feastFacing * (.34f * Height);
+        // Leave room in front of the table for the guest offering her the cup.
+        visit = place.position - feastFacing * ((wearsShawl ? .56f : .34f) * Height);
         Face(hostRig.Forward);
         wedding.GroundWeddingHost(hostRig);
     }
@@ -173,7 +187,10 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     public void Beckon(float secondsIntoWave = 0f) => waveStart = Time.time - secondsIntoWave;
     public void BeginCupReception()
     {
-        if (TryGetComponent(out cupDetail))
+        receivingToast = wearsWeddingShawl && hostRig;
+        if (receivingToast)
+            openPalmAtStart = transform.InverseTransformVector(hostRig.PropPalmPosition(false) - rightArm.position);
+        else if (TryGetComponent(out cupDetail))
             cupSkin = cupDetail.BeginCupGrip(rightHand, out cupPalmFrame, out cupShape);
         ReachForCup(0f);
     }
@@ -186,6 +203,19 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
 
     public void AcceptCup(Transform cup)
     {
+        if (receivingToast)
+        {
+            if (cup)
+            {
+                toastStart = Time.time;
+                cup.SetParent(rightHand, true);
+            }
+            else
+            {
+                if (Cup) Cup.SetParent(null, true);
+                receivingToast = false;
+            }
+        }
         Cup = cup;
         ReachForCup(cup ? 1f : 0f);
         if (!cup && cupSkin)
@@ -284,6 +314,16 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             Chapter1IncidentRig.Solve(leftArm, leftElbow, leftHand,
                 Vector3.Lerp(leftHand.position, palm, weight), -side - Vector3.up * .3f);
         }
+        if (receivingToast)
+        {
+            float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(cupReach / .84f));
+            Vector3 palm = Vector3.Lerp(rightArm.position + transform.TransformVector(openPalmAtStart), ToastPalm, reach);
+            hostRig.ApplyPropGrip(false, palm, hostRig.Forward - side * .24f, -side,
+                side * .70f - Vector3.up, Mathf.SmoothStep(0f, .82f, Mathf.InverseLerp(.70f, 1f, cupReach)));
+            if (Cup) Cup.SetPositionAndRotation(hostRig.PropPalmPosition(false) - ToastCupOffset,
+                Quaternion.LookRotation(hostRig.Forward, Vector3.up));
+            return;
+        }
         if (cupSkin && cupReach > 0f)
         {
             float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(cupReach / .78f));
@@ -324,6 +364,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             elbowPole = Vector3.Lerp(elbowPole, -across - Vector3.up * .55f, weight);
         }
         hostRig.ApplyPropGrip(true, rest, fingers, palmNormal, elbowPole, 0f);
+        if (receivingToast) return;
         Vector3 rightRest = rightArm.position + (across * .075f + forward * (.068f - swing) - Vector3.up * .355f) * Height;
         hostRig.ApplyPropGrip(false, rightRest, Vector3.down + forward * .14f, -across, across * .38f - forward * .75f, 0f);
     }

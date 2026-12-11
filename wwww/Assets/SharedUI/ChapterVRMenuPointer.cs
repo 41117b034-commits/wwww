@@ -4,6 +4,9 @@ using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using UnityEngine.InputSystem.XR;
+using UnityEngine.InputSystem.Controls;
+using InputTrackingState = UnityEngine.XR.InputTrackingState;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.OpenXR;
 
@@ -13,6 +16,9 @@ using UnityEngine.XR.OpenXR;
 public sealed class ChapterVRMenuPointer : MonoBehaviour
 {
     internal Chapter1PlayerScale PlayerSpace { get; set; }
+    Transform trackingSpace;
+    Vector3 menuPalm, menuEmitter;
+    readonly ChapterVRHandInput controllerInput = new ChapterVRHandInput();
     internal bool HoldingSelection => left.pressed || right.pressed;
     internal float Reach { get; set; } = 5f;
     internal float UnitsPerMetre { get; set; } = 1f;
@@ -30,6 +36,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         public TrackedDeviceEventData pointer;
         public LineRenderer line, ring;
         public Selectable hover, pressed;
+        public Transform menuController;
         public InputDevice device;
         public bool down, armed;
         public Hand(XRNode node) { this.node = node; }
@@ -79,6 +86,16 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             ? pointer : canvas.gameObject.AddComponent<ChapterVRMenuPointer>();
     }
 
+    internal void BindMenuControllers(Transform origin, Transform leftController, Transform rightController,
+        Vector3 palmInModel, Vector3 emitterInModel)
+    {
+        trackingSpace = origin;
+        menuPalm = palmInModel;
+        menuEmitter = emitterInModel;
+        left.menuController = leftController;
+        right.menuController = rightController;
+    }
+
     void Awake() => board = GetComponent<Canvas>();
 
     void OnEnable() => Application.onBeforeRender += RefreshLines;
@@ -86,7 +103,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     [BeforeRenderOrder(300)]
     void RefreshLines()
     {
-        if (PlayerSpace) UpdatePointers(false);
+        if (PlayerSpace || trackingSpace) UpdatePointers(false);
     }
 
     void Update() => UpdatePointers(true);
@@ -99,7 +116,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             !EventSystem.current || !OpenXRUtility.IsSessionFocused ||
             (PlayerSpace ? !PlayerSpace.HasHeadset : !TryGripPose(InputDevices.GetDeviceAtXRNode(XRNode.Head), out head)))
         {
-            if (dispatch) ClearHands(); else { Hide(left); Hide(right); }
+            if (dispatch) ClearHands();
+            else { Hide(left); Hide(right); SetModelActive(left, false); SetModelActive(right, false); }
             return;
         }
         if (events != EventSystem.current)
@@ -113,7 +131,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         bool modal = HasMenuControl();
         Quaternion trackingRotation = camera.transform.rotation * Quaternion.Inverse(head.rotation);
         UpdateHand(left, right, head.position, trackingRotation, camera, modal, dispatch);
-        UpdateHand(right, left, head.position, trackingRotation, camera, modal, dispatch);
+        if (isActiveAndEnabled) UpdateHand(right, left, head.position, trackingRotation, camera, modal, dispatch);
     }
 
     TrackedDeviceEventData Pointer(Hand hand, int id) => new TrackedDeviceEventData(events)
@@ -185,6 +203,22 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             origin = aim.origin;
             direction = aim.direction;
         }
+        else if (trackingSpace)
+        {
+            bool hasGrip = controllerInput.LocalPose(hand.node, false, out var grip);
+            SetModelActive(hand, hasGrip);
+            if (hasGrip && hand.menuController)
+                hand.menuController.SetPositionAndRotation(trackingSpace.TransformPoint(grip.position - grip.rotation * menuPalm),
+                    trackingSpace.rotation * grip.rotation);
+            if (!hasGrip || !controllerInput.LocalPose(hand.node, true, out var menuAim))
+            {
+                if (dispatch) Clear(hand, other); else Hide(hand);
+                return;
+            }
+            origin = trackingSpace.TransformPoint(menuAim.position);
+            direction = trackingSpace.rotation * menuAim.rotation * Vector3.forward;
+            start = hand.menuController ? hand.menuController.TransformPoint(menuEmitter) : origin;
+        }
         else if (!PlayerSpace && TryAimPose(device, out var pose))
         {
             start = origin = camera.transform.position + rotation * ((pose.position - head) * UnitsPerMetre);
@@ -242,6 +276,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         }
         SetHover(hand, other, target);
         bool down = PlayerSpace ? PlayerSpace.TriggerDown(hand.node, hand.down)
+            : trackingSpace ? controllerInput.TriggerDown(hand.node, hand.down)
             : device.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) ? click
             : device.TryGetFeatureValue(CommonUsages.trigger, out float value) && value >= (hand.down ? .45f : .7f);
         if (down && (target || modal || hand.pressed) && hand == right) rightUIFrame = Time.frameCount;
@@ -258,6 +293,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             ExecuteEvents.Execute(target.gameObject, data, ExecuteEvents.pointerDownHandler);
         }
         if (!down && hand.down && hand.pressed) Release(hand, hand.pressed == target);
+        // A chapter click can disable this pointer synchronously as the loading board opens.
+        if (!isActiveAndEnabled) return;
         hand.down = down;
         hand.armed = !down;
         Draw(hand, start, end, show || target, Available(target));
@@ -360,11 +397,85 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         Hide(hand);
     }
 
-    void ClearHands() { Clear(left, right); Clear(right, left); }
+    static void SetModelActive(Hand hand, bool active)
+    {
+        if (hand.menuController && hand.menuController.gameObject.activeSelf != active)
+            hand.menuController.gameObject.SetActive(active);
+    }
+
+    void ClearHands()
+    {
+        Clear(left, right);
+        Clear(right, left);
+        SetModelActive(left, false);
+        SetModelActive(right, false);
+    }
     void OnDisable()
     {
         Application.onBeforeRender -= RefreshLines;
         ClearHands();
     }
     void OnDestroy() { if (lineMaterial) Destroy(lineMaterial); }
+}
+
+internal sealed class ChapterVRHandInput
+{
+    // Use the actual interaction profile's grip for the palm and its aim for pointing.
+    // These controls are updated by the Input System alongside the tracked camera.
+    sealed class HandControls
+    {
+        public XRController device;
+        public PoseControl grip, aim;
+        public ButtonControl click;
+        public AxisControl trigger;
+        public bool sharedPoseState;
+    }
+    readonly HandControls leftInput = new HandControls(), rightInput = new HandControls();
+
+    HandControls Controls(XRNode node)
+    {
+        var input = node == XRNode.LeftHand ? leftInput : rightInput;
+        var device = node == XRNode.LeftHand ? XRController.leftHand : XRController.rightHand;
+        if (input.device != device)
+        {
+            input.device = device;
+            input.grip = device?.TryGetChildControl<PoseControl>("devicePose");
+            input.aim = device?.TryGetChildControl<PoseControl>("pointer");
+            input.sharedPoseState = input.grip != null && input.aim != null
+                && input.grip.position.stateBlock.byteOffset == input.aim.position.stateBlock.byteOffset
+                && input.grip.rotation.stateBlock.byteOffset == input.aim.rotation.stateBlock.byteOffset;
+            input.click = device?.TryGetChildControl<ButtonControl>("triggerPressed");
+            input.trigger = device?.TryGetChildControl<AxisControl>("trigger");
+        }
+        return input;
+    }
+
+    internal bool TriggerDown(XRNode node, bool held)
+    {
+        var input = Controls(node);
+        var legacy = InputDevices.GetDeviceAtXRNode(node);
+        return (input.click != null && input.click.isPressed)
+            || (input.trigger != null && input.trigger.ReadValue() >= (held ? .45f : .7f))
+            || (legacy.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) && click)
+            || (legacy.TryGetFeatureValue(CommonUsages.trigger, out float pull) && pull >= (held ? .45f : .7f));
+    }
+
+    internal bool LocalPose(XRNode node, bool aim, out Pose pose)
+    {
+        var input = Controls(node);
+        var device = input.device;
+        var control = aim ? input.aim : input.grip;
+        if (control == null)
+            return ChapterVRMenuPointer.TryDevicePose(InputDevices.GetDeviceAtXRNode(node), aim, out pose);
+        var sample = control.ReadValue();
+        const InputTrackingState full = InputTrackingState.Position | InputTrackingState.Rotation;
+        pose = new Pose(sample.position, sample.rotation);
+        // Some OpenXR layouts expose the native true byte (1) as a normalized
+        // button value of 1/255. Its default button press threshold reads false.
+        if (!device.added || !device.enabled || control.isTracked.ReadValue() <= 0f || (sample.trackingState & full) != full) return false;
+        // A controller layout can alias grip and aim to the same state block.
+        // OpenXR still exposes the two native poses separately for each hand.
+        if (input.sharedPoseState) return ChapterVRMenuPointer.TryDevicePose(InputDevices.GetDeviceAtXRNode(node), aim, out pose);
+        return Quaternion.Dot(sample.rotation, sample.rotation) > .9f;
+    }
 }

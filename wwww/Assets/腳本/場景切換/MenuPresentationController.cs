@@ -1260,7 +1260,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             canvasRect.GetWorldCorners(corners);
             float distance = 0f;
             foreach (var corner in corners) distance = Mathf.Max(distance, Vector3.Distance(view.transform.position, corner));
-            MenuPointerVisuals.Attach(view.GetComponentInParent<XROrigin>(), distance + 1f);
+            MenuPointerVisuals.Attach(view.GetComponentInParent<XROrigin>(), canvas, distance + 1f);
         }
         Canvas.ForceUpdateCanvases();
     }

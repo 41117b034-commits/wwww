@@ -166,6 +166,9 @@ public partial class Chapter1PerformanceController
         var path = BuildWeddingRetreatPath(officer.position, aisle, WatchFireObstacleCenter(), doorwayHeight * 1.2f);
         path.Add(officerAtBride);
         var routes = new WeddingRetreatRoutes(this, WatchFireObstacleCenter(), doorwayHeight);
+        foreach (var witness in WeddingIncidentCast())
+            if (witness != femaleVillagerActor) routes.AvoidActor(witness.position);
+        if (secondaryPoliceActor) routes.AvoidActor(secondaryPoliceActor.position);
         path = routes.Follow(path);
         officerAtBride = path[path.Count - 1];
         float distance = WatchPathLength(path);
