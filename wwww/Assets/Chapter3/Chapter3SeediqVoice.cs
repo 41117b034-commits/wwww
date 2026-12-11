@@ -25,6 +25,8 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
     string session;
     bool translationReady,speechReady;
     AudioSource output;
+    AudioSource borrowedOutput;
+    float previousPitch;
     GameChineseVoice chinese;
     Chapter2Actor voiceActor;
     AudioClip faceClip;
@@ -39,31 +41,53 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
     public string LastError {get;private set;}
     public string LastTranslation {get;private set;}
     public string CurrentLine {get;private set;}
+    public int VisibleReplyCharacters => GameLanguageSettings.ChineseVoice
+        ? chinese.VisibleReplyCharacters : (hasRecording ? CurrentLine.Length : 0);
     public bool AllowOnline=true;
     public Chapter3Flow Flow {get;set;}
     void Awake()
     {
-        output=gameObject.AddComponent<AudioSource>();output.playOnAwake=false;output.spatialBlend=0;
-        output.volume=Chapter3VoiceTone.PlaybackVolume;output.pitch=Chapter3VoiceTone.PlaybackPitch;
-        chinese=gameObject.AddComponent<GameChineseVoice>();chinese.Configure(output);
+        chinese=gameObject.AddComponent<GameChineseVoice>();
         GameLanguageSettings.Changed+=Stop;
         var resource=Resources.Load<TextAsset>("Chapter3Voice/catalog");
         if(resource){var data=JsonUtility.FromJson<Bank>(resource.text);if(data?.entries!=null)foreach(var entry in data.entries)if(!string.IsNullOrEmpty(entry.chinese))bank[entry.chinese]=entry;}
     }
     public void Speak(string speaker,string line)
     {
+        Begin(speaker,line,null);
+    }
+    public void SpeakReply(string speaker,string line,AudioSource characterOutput)
+    {
+        Begin(speaker,line,characterOutput);
+    }
+    void Begin(string speaker,string line,AudioSource characterOutput)
+    {
         Stop();CurrentLine=line;speakerName=speaker;LastError=null;LastTranslation=null;
         if(string.IsNullOrEmpty(line)||string.IsNullOrEmpty(speaker)||speaker=="你"||speaker=="玩家")return;
-        if(GameLanguageSettings.ChineseVoice){chinese.Speak(speaker,line);return;}
-        output.pitch=Chapter3VoiceTone.PlaybackPitch;output.volume=Chapter3VoiceTone.PlaybackVolume;
-        if(cache.TryGetValue(line,out var existing)){translations.TryGetValue(line,out string translated);LastTranslation=translated;Play(existing);return;}
-        if(bank.TryGetValue(line,out var entry)&&!string.IsNullOrEmpty(entry.resource))
+        if(characterOutput)
+        {
+            borrowedOutput=output=characterOutput;
+            previousPitch=characterOutput.pitch;
+        }
+        if(!output){output=gameObject.AddComponent<AudioSource>();output.playOnAwake=false;output.spatialBlend=0;}
+        chinese.Configure(output);
+        if(GameLanguageSettings.ChineseVoice)
+        {
+            if(characterOutput)chinese.SpeakReply(speaker,line);
+            else chinese.Speak(speaker,line);
+            return;
+        }
+        bool female=characterOutput && GameChineseVoice.IsFemaleVoice(GameChineseVoice.ResolveReplyRole(speaker));
+        output.pitch=female?1f:Chapter3VoiceTone.PlaybackPitch;output.volume=Chapter3VoiceTone.PlaybackVolume;
+        string key=female?"female|"+line:line;
+        if(cache.TryGetValue(key,out var existing)){translations.TryGetValue(key,out string translated);LastTranslation=translated;Play(existing);return;}
+        if(!female&&bank.TryGetValue(line,out var entry)&&!string.IsNullOrEmpty(entry.resource))
         {
             var clip=Resources.Load<AudioClip>(entry.resource);
             if(clip){LastTranslation=entry.seediq;translations[line]=entry.seediq;Busy=true;pending=StartCoroutine(PlayRecorded(line,clip));return;}
         }
         if(!AllowOnline||Time.realtimeSinceStartup<unavailableUntil)return;
-        Busy=true;pending=StartCoroutine(Generate(line));
+        Busy=true;pending=StartCoroutine(Generate(line,key,female));
     }
     void Play(AudioClip clip){hasRecording=true;Busy=true;output.clip=clip;output.Play();}
     IEnumerator PlayRecorded(string line, AudioClip source)
@@ -84,20 +108,31 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
     void Update(){if(Busy&&pending==null&&!Speaking){Busy=false;if(voiceActor)voiceActor.speaking=false;}}
     void LateUpdate()
     {
-        if(!Speaking)return;
+        if(!Flow||!Speaking)return;
         if(!voiceActor)voiceActor=Chapter3DialogueView.FindSpeaker(Flow,speakerName);
         if(!voiceActor)return;voiceActor.speaking=true;
         if(faceClip!=output.clip){faceClip=output.clip;voiceActor.GetComponent<Chapter2SpeechFace>()?.BeginRecordedLine(CurrentLine,output);}
     }
-    public void Stop(){hasRecording=false;if(chinese)chinese.Stop();if(pending!=null)StopCoroutine(pending);pending=null;if(activeRequest!=null){activeRequest.Abort();activeRequest.Dispose();activeRequest=null;}if(output)output.Stop();if(voiceActor)voiceActor.speaking=false;voiceActor=null;faceClip=null;Busy=false;CurrentLine=null;}
-    IEnumerator Generate(string line)
+    public void Stop()
+    {
+        if(hasRecording&&output)output.Stop();
+        hasRecording=false;
+        if(chinese)chinese.Stop();
+        if(pending!=null)StopCoroutine(pending);
+        pending=null;
+        if(activeRequest!=null){activeRequest.Abort();activeRequest.Dispose();activeRequest=null;}
+        if(borrowedOutput){borrowedOutput.pitch=previousPitch;borrowedOutput=null;}
+        if(voiceActor)voiceActor.speaking=false;
+        voiceActor=null;faceClip=null;Busy=false;CurrentLine=null;
+    }
+    IEnumerator Generate(string line,string key,bool female)
     {
         // Gradio closes a queue stream when its client cancels. A fresh line
         // gets its own selected-language session so it cannot inherit that
         // closed stream or an abandoned line's completion event.
         session=Guid.NewGuid().ToString("N");translationReady=speechReady=false;
-        if(!translationReady){string ready=null;yield return Call(Translation,"to_formosan_languages",new[]{"賽德克"},value=>ready=value);translationReady=ready!=null;if(!translationReady){pending=null;Busy=false;yield break;}}
-        if(!speechReady){string ready=null;yield return Call(Speech,"lambda",new[]{"賽德克"},value=>ready=value);speechReady=ready!=null;if(!speechReady){pending=null;Busy=false;yield break;}}
+        if(!translationReady){string ready=null;yield return Call(Translation,"to_formosan_languages",new[]{"賽德克語"},value=>ready=value);translationReady=ready!=null;if(!translationReady){pending=null;Busy=false;yield break;}}
+        if(!speechReady){string ready=null;yield return Call(Speech,"lambda",new[]{"賽德克語"},value=>ready=value);speechReady=ready!=null;if(!speechReady){pending=null;Busy=false;yield break;}}
         // Short Chinese sentences keep the resulting Latin text under TTS's
         // 300-character limit. Never truncate a translation to fit that limit.
         string text=null;yield return Call(Translation,"translate_1",new[]{line,"zho_Hant","trv_Tegu"},value=>text=value);
@@ -124,7 +159,7 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
         if(chunks==null)yield break;
         foreach(var chunk in chunks)
         {
-            string result=null;yield return Call(Speech,"default_speaker_tts",new[]{"賽德克_德固達雅_男聲",chunk},value=>result=value);
+            string result=null;yield return Call(Speech,"default_speaker_tts",new[]{female?"德固達雅賽德克語_女聲":"德固達雅賽德克語_男聲",chunk},value=>result=value);
             if(result==null){pending=null;Busy=false;yield break;}
             var files=Array(result);var file=files!=null&&files.Count>0?files[0] as JObject:null;
             string url=(string)file?["url"],path=(string)file?["path"];
@@ -137,7 +172,7 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
                 if(download.result!=UnityWebRequest.Result.Success){Fail("官方音檔下載失敗："+download.error);yield break;}
                 clip=DownloadHandlerAudioClip.GetContent(download);
             }
-            downloaded.Add(clip);yield return Prepare(clip,resultClip=>clip=resultClip);if(chunks.Count==1){cache[line]=clip;translations[line]=LastTranslation;}
+            downloaded.Add(clip);yield return Prepare(clip,resultClip=>clip=resultClip);if(chunks.Count==1){cache[key]=clip;translations[key]=LastTranslation;}
             Play(clip);while(output.isPlaying)yield return null;
         }
         LastError=null;pending=null;Busy=false;

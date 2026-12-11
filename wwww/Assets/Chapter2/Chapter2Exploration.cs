@@ -17,7 +17,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     RectTransform skipPrompt;
     public bool Active { get; private set; }
     public bool ChatOpen => current;
-    public bool WaitingForReply => client && client.Busy;
+    public bool WaitingForReply => (client && client.Busy) || pendingHistory != null;
     public float RemainingSeconds => Active ? Mathf.Max(0, deadline - Time.unscaledTime) : 0;
     public Chapter2AmbientNPC Nearest { get; private set; }
     public Chapter2AmbientNPC Current => current;
@@ -30,6 +30,10 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     readonly List<Chapter2GreetingBubble> greetings = new List<Chapter2GreetingBubble>();
     Chapter2AmbientNPC current;
     Chapter2LocalDialogue client;
+    Chapter3SeediqVoice replyVoice;
+    List<Chapter2LocalDialogue.Message> pendingHistory;
+    AudioClip speakingClip;
+    int shownCharacters = -1;
     GameObject panel;
     Button send, close;
     Text title, transcript, status, timer, skipLabel, closeLabel, sendLabel;
@@ -37,7 +41,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
     Chapter2QuestionInput input;
     float deadline, answerVisibleUntil;
     int conversationVersion;
-    string pendingQuestion, pendingAnswer;
+    string pendingQuestion;
     Keyboard imeKeyboard;
     bool imeComposing;
     int lastCompositionFrame = -10;
@@ -117,7 +121,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         if (!Active) yield break;
         HideGreetings();
         // A request already sent may finish. No new question can extend the timer.
-        while (Active && !skipRequested && (WaitingForReply || Time.unscaledTime < answerVisibleUntil)) yield return null;
+        while (Active && !skipRequested && (WaitingForReply || shownCharacters >= 0 || Time.unscaledTime < answerVisibleUntil)) yield return null;
         if (!Active) yield break;
         CloseChat(); Active = false; Nearest = null; ShowExplorationControls(false);
         chapter.ui.hint.text = "探索結束，準備跟隨族人前往巨木。";
@@ -141,7 +145,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
             HideGreetings();
             if (player.Buttons.XPressed || keyboard?.escapeKey.wasPressedThisFrame == true) { CloseChat(); return; }
             if (!current.isActiveAndEnabled || Distance(current) > interactionRadius + .05f) { CloseChat(); return; }
-            current.GetComponent<Chapter2Actor>().speaking = !WaitingForReply && LastReply != null && Time.unscaledTime < answerVisibleUntil;
+            UpdateReplyPlayback();
             if (layoutVR != player.IsVR) SetKeyboardVisible(player.IsVR || zhuyin.Composing);
             if (keyboardOpen && zhuyin.Predict(input.text, input.InsertionIndex))
             {
@@ -154,7 +158,7 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
             if (keyboardKeys) keyboardKeys.interactable = input.interactable;
             if (player.RightPrimaryPressed && send.interactable) SubmitFromInput(input.text);
             status.text = remaining <= 0 ? "探索時間已結束，等回應後出發。" :
-                WaitingForReply ? "對方正在回應……" : keyboardOpen ? keyboardHint :
+                pendingHistory != null ? "正在準備語音……" : WaitingForReply ? "對方正在回應……" : keyboardOpen ? keyboardHint :
                 zhuyin.Composing ? "點「注音鍵盤」繼續選字。" : "輸入問題後選擇「送出」。";
             return;
         }
@@ -264,36 +268,105 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         if (!CanEditDraft || zhuyin.Composing || string.IsNullOrWhiteSpace(question)) return false;
         if (question.Length > 240) question = question.Substring(0, 240);
         if (keyboardOpen) SetKeyboardVisible(false);
-        current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
-        LastError = null; pendingAnswer = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
+        StopReply();
+        LastReply = null; LastError = null; pendingQuestion = question; input.ClearDraft(); RefreshTranscript();
         var speaker = current; int version = conversationVersion;
-        client.StartCoroutine(client.Ask(speaker, histories[speaker], question, (answer, error) =>
+        var turn = new List<Chapter2LocalDialogue.Message>(histories[speaker]);
+        client.StartCoroutine(client.Ask(speaker, turn, question, (answer, error) =>
         {
             if (!Active || current != speaker || version != conversationVersion) return;
-            pendingQuestion = null; pendingAnswer = null; LastReply = answer; LastError = error;
-            float seconds = Mathf.Clamp((answer?.Length ?? 30) * .1f + 2, 5, 13);
-            answerVisibleUntil = Time.unscaledTime + seconds;
-            if (!string.IsNullOrWhiteSpace(answer)) speaker.GetComponent<Chapter2Actor>().BeginSpeech(answer, seconds);
-            RefreshTranscript();
-            StartCoroutine(RefocusQuestionInput());
-        }, partial =>
-        {
-            if (!Active || current != speaker || version != conversationVersion) return;
-            pendingAnswer = partial;
-            RefreshTranscript();
+            if (!string.IsNullOrEmpty(error) || string.IsNullOrWhiteSpace(answer))
+            {
+                LastError = error ?? "這次沒有收到回答，請再試一次。";
+                answerVisibleUntil = Time.unscaledTime + 5f;
+                RefreshTranscript();
+                StartCoroutine(RefocusQuestionInput());
+                return;
+            }
+            pendingHistory = turn;
+            var source = chapter.chapterAudio.CharacterOutput;
+            if (!replyVoice) replyVoice = source.gameObject.AddComponent<Chapter3SeediqVoice>();
+            replyVoice.SpeakReply(DisplayName(speaker), answer, source);
         }));
         return true;
+    }
+    void UpdateReplyPlayback()
+    {
+        if (pendingHistory == null && shownCharacters < 0) return;
+        bool playing = replyVoice.HasAudio && replyVoice.Speaking;
+        if (pendingHistory != null)
+        {
+            if (!playing && replyVoice.Busy) return;
+            histories[current] = pendingHistory;
+            LastReply = pendingHistory[pendingHistory.Count - 1].content;
+            pendingHistory = null;
+            pendingQuestion = null;
+            shownCharacters = 0;
+            if (!playing)
+            {
+                LastError = "暫時無法播放這則回答的語音。";
+                answerVisibleUntil = Time.unscaledTime + Mathf.Clamp(LastReply.Length * .1f + 2f, 5f, 13f);
+            }
+            RefreshTranscript();
+            StartCoroutine(RefocusQuestionInput());
+        }
+        var actor = current.GetComponent<Chapter2Actor>();
+        actor.speaking = playing;
+        if (playing)
+        {
+            var source = chapter.chapterAudio.CharacterOutput;
+            if (speakingClip != source.clip)
+            {
+                speakingClip = source.clip;
+                Chapter1SpeechFaces.For(actor.transform)?.BeginExplorationReply(LastReply, source);
+            }
+            int count = replyVoice.VisibleReplyCharacters;
+            if (count <= shownCharacters) return;
+            shownCharacters = count;
+        }
+        else
+        {
+            // A translated answer can contain several consecutive recordings.
+            if (replyVoice.Busy) return;
+            if (speakingClip)
+            {
+                answerVisibleUntil = Time.unscaledTime + 1.5f;
+                if (!string.IsNullOrEmpty(replyVoice.LastError)) LastError = "這則回答的語音播放中斷。";
+            }
+            StopReply();
+        }
+        RefreshTranscript();
+    }
+    void StopReply()
+    {
+        if (replyVoice && replyVoice.CurrentLine != null) replyVoice.Stop();
+        if (current)
+        {
+            current.GetComponent<Chapter2Actor>().speaking = false;
+            current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
+        }
+        pendingHistory = null;
+        shownCharacters = -1;
+        speakingClip = null;
     }
     void RefreshTranscript()
     {
         if (!current) return;
         var text = new StringBuilder();
-        foreach (var message in histories[current])
-        { text.Append(message.role == "user" ? "你：" : DisplayName(current) + "："); text.AppendLine(message.content); text.AppendLine(); }
+        var history = histories[current];
+        for (int i = 0; i < history.Count; i++)
+        {
+            var message = history[i];
+            text.Append(message.role == "user" ? "你：" : DisplayName(current) + "：");
+            if (shownCharacters >= 0 && i == history.Count - 1)
+                text.Append(message.content, 0, Mathf.Min(shownCharacters, message.content.Length));
+            else text.Append(message.content);
+            text.AppendLine(); text.AppendLine();
+        }
         if (pendingQuestion != null)
         {
             text.AppendLine("你：" + pendingQuestion);
-            text.AppendLine(string.IsNullOrEmpty(pendingAnswer) ? "……" : DisplayName(current) + "：" + pendingAnswer);
+            if (LastError == null) text.AppendLine("……");
         }
         if (LastError != null) text.AppendLine("（" + LastError + "）");
         if (text.Length == 0) text.Append("你可以詢問眼前的環境、生活，或任何想聊的事情。");
@@ -306,13 +379,9 @@ public sealed partial class Chapter2Exploration : MonoBehaviour
         keyboardOpen = false;
         conversationVersion++;
         if (chapter && chapter.player) chapter.player.EndConversationView();
-        if (current)
-        {
-            current.ConversationPartner = null;
-            current.GetComponent<Chapter2Actor>().speaking = false;
-            current.GetComponent<Chapter2SpeechFace>()?.EndTextRemark();
-        }
-        current = null; pendingQuestion = null; pendingAnswer = null; answerVisibleUntil = 0;
+        StopReply();
+        if (current) current.ConversationPartner = null;
+        current = null; pendingQuestion = null; answerVisibleUntil = 0;
         if (client && client.Busy) client.CancelRequest();
         if (panel) { panel.SetActive(false); input.ClearDraft(); }
         if (timer) timer.transform.parent.gameObject.SetActive(Active);

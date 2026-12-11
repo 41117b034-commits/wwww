@@ -13,13 +13,15 @@ public sealed class GameChineseVoice:MonoBehaviour
     [Serializable] public sealed class Variant {public string role,resource,voice;}
     [Serializable] public sealed class Entry {public string chinese,resource,femaleResource;public Variant[] variants;}
     [Serializable] public sealed class Bank {public Entry[] entries;}
-    [Serializable] sealed class Job {public string text,path,role;public bool female;}
+    [Serializable] sealed class Job {public string text,path,role;public bool female,wordTiming;}
     [Serializable] sealed class Request {public Job[] jobs;}
     static Dictionary<string,Entry> bank;
     readonly Dictionary<string,AudioClip> cache=new Dictionary<string,AudioClip>();
     readonly Dictionary<AudioClip,AudioClip> paced=new Dictionary<AudioClip,AudioClip>();
     readonly List<AudioClip> owned=new List<AudioClip>();
     AudioSource output;
+    AudioClip replyClip;
+    float[] wordStarts;
     Coroutine pending;
     UnityWebRequest download;
     System.Diagnostics.Process process;
@@ -34,6 +36,8 @@ public sealed class GameChineseVoice:MonoBehaviour
     public string NeuralFailure {get;private set;}
     public bool AllowOnline=true;
     public AudioSource Output=>output;
+    public int VisibleReplyCharacters => replyClip && output && output.clip == replyClip
+        ? ChineseReplyTiming.VisibleCharacters(CurrentLine, wordStarts, (float)output.timeSamples / replyClip.frequency) : 0;
     public float Remaining=>ownsPlayback&&output&&output.clip?Mathf.Max(0,(output.clip.length-output.time)/Mathf.Max(.1f,output.pitch)):0;
     public void Configure(AudioSource source){output=source;}
     void Awake(){GameLanguageSettings.Changed+=Stop;}
@@ -42,7 +46,9 @@ public sealed class GameChineseVoice:MonoBehaviour
         if(bank!=null)return;bank=new Dictionary<string,Entry>();var text=Resources.Load<TextAsset>("ChineseVoice/catalog");
         if(!text)return;var data=JsonUtility.FromJson<Bank>(text.text);if(data?.entries!=null)foreach(var entry in data.entries)bank[entry.chinese]=entry;
     }
-    public void Speak(string speaker,string line)
+    public void Speak(string speaker,string line) => StartSpeech(speaker,line,false);
+    public void SpeakReply(string speaker,string line) => StartSpeech(speaker,line,true);
+    void StartSpeech(string speaker,string line,bool readAlong)
     {
         line=line?.Trim();
         Stop();LastError=null;NeuralFailure=null;LastProvider=null;CurrentLine=line;
@@ -50,7 +56,14 @@ public sealed class GameChineseVoice:MonoBehaviour
         if(!output){output=gameObject.AddComponent<AudioSource>();output.playOnAwake=false;output.spatialBlend=0;}
         output.pitch=1;output.volume=.85f;
         bool female=(speaker??"").Contains("女")||(speaker??"").Contains("新娘");
-        string role=ResolveRole(speaker,female);CurrentRole=role;
+        string role=readAlong?ResolveReplyRole(speaker):ResolveRole(speaker,female);CurrentRole=role;
+        if(readAlong)
+        {
+            female = IsFemaleVoice(role);
+            // A bank entry with identical wording may belong to a different actor.
+            pending=StartCoroutine(Generate(line,female,role,null));
+            return;
+        }
         string key=role+"|"+line;LoadBank();
         if(cache.TryGetValue(key,out var clip)){LastProvider="cache";Play(clip);return;}
         if(bank.TryGetValue(line,out var entry))
@@ -74,6 +87,15 @@ public sealed class GameChineseVoice:MonoBehaviour
         if(speaker.StartsWith("巴萬",StringComparison.Ordinal)||speaker=="Bawan")return "bawan";
         return "default";
     }
+    public static string ResolveReplyRole(string speaker)
+    {
+        speaker=(speaker??"").TrimStart();
+        if(speaker.StartsWith("古慕",StringComparison.Ordinal))return "gumu";
+        if(speaker.StartsWith("露比",StringComparison.Ordinal))return "lubi";
+        if(speaker.StartsWith("都比",StringComparison.Ordinal))return "child";
+        return ResolveRole(speaker);
+    }
+    public static bool IsFemaleVoice(string role) => role=="female" || role=="gumu" || role=="lubi" || role=="child";
     void Play(AudioClip clip)
     {
         if(!paced.TryGetValue(clip,out var ready))
@@ -98,10 +120,10 @@ public sealed class GameChineseVoice:MonoBehaviour
             // when the OS restricts writes to higher-integrity Temp folders.
             string folder=Path.Combine(Application.persistentDataPath,"ChineseVoiceRequests");Directory.CreateDirectory(folder);
             string id=Guid.NewGuid().ToString("N");requestPath=Path.Combine(folder,id+".json");wavePath=Path.Combine(folder,id+".wav");
-            File.WriteAllText(requestPath,JsonUtility.ToJson(new Request{jobs=new[]{new Job{text=text,path=wavePath,female=female,role=role}}}),Encoding.UTF8);
+            File.WriteAllText(requestPath,JsonUtility.ToJson(new Request{jobs=new[]{new Job{text=text,path=wavePath,female=female,role=role,wordTiming=key==null}}}),Encoding.UTF8);
         }catch(Exception e){requestError=e;}
         if(requestError!=null){LastError=requestError.Message;Cleanup();pending=null;yield break;}
-        if(AllowOnline)
+        if(AllowOnline && role!="child")
         {
             var setup=ChineseNeuralRuntime.Prepare(assets,Path.Combine(Application.persistentDataPath,"ChineseNeuralRuntime"));
             while(!setup.IsCompleted)yield return null;
@@ -146,7 +168,7 @@ public sealed class GameChineseVoice:MonoBehaviour
         while(process!=null&&!process.HasExited&&Time.realtimeSinceStartup<deadline)yield return null;
         if(process==null||!process.HasExited||process.ExitCode!=0||!File.Exists(wavePath)){LastError="無法使用本機台灣中文語音";Cleanup();pending=null;yield break;}
         yield return LoadAudio(wavePath,AudioType.WAV,key);
-        if(ownsPlayback){LastProvider="offline-fallback";LastError=null;}
+        if(ownsPlayback){LastProvider=role=="child"?"recording-profile-local":"offline-fallback";LastError=null;}
         Cleanup();
 #else
         LastError="此平台尚未提供動態中文合成；固定劇情配音可離線播放";
@@ -161,7 +183,18 @@ public sealed class GameChineseVoice:MonoBehaviour
             if(request.result==UnityWebRequest.Result.Success)
             {
                 var clip=DownloadHandlerAudioClip.GetContent(request);
-                if(clip&&clip.samples>0){owned.Add(clip);cache[key]=clip;Play(clip);LastError=null;}
+                if(clip&&clip.samples>0)
+                {
+                    if(key==null)
+                    {
+                        wordStarts=ChineseReplyTiming.Read(CurrentLine,clip,type==AudioType.MPEG?wavePath+".words":null);
+                        if(wordStarts==null){Destroy(clip);LastError="語音服務回傳靜音音檔";yield break;}
+                        replyClip=clip;
+                        ownsPlayback=true;output.clip=clip;output.Play();
+                    }
+                    else {owned.Add(clip);cache[key]=clip;Play(clip);}
+                    LastError=null;
+                }
                 else LastError="中文語音回傳空白音訊";
             }
             else LastError=request.error;
@@ -171,7 +204,9 @@ public sealed class GameChineseVoice:MonoBehaviour
     {
         if(pending!=null)StopCoroutine(pending);pending=null;
         if(download!=null){download.Abort();download.Dispose();download=null;}
-        if(output)output.Stop();ownsPlayback=false;CurrentLine=null;Cleanup();
+        if(output && ownsPlayback)output.Stop();ownsPlayback=false;CurrentLine=null;Cleanup();
+        if(replyClip){if(output && output.clip==replyClip)output.clip=null;Destroy(replyClip);replyClip=null;}
+        wordStarts=null;
     }
     void ReleaseProcess()
     {
@@ -180,7 +215,7 @@ public sealed class GameChineseVoice:MonoBehaviour
     void Cleanup()
     {
         ReleaseProcess();
-        foreach(var path in new[]{requestPath,wavePath,string.IsNullOrEmpty(wavePath)?null:wavePath+".mp3"})if(!string.IsNullOrEmpty(path))try{File.Delete(path);}catch{}
+        foreach(var path in new[]{requestPath,wavePath,string.IsNullOrEmpty(wavePath)?null:wavePath+".mp3",string.IsNullOrEmpty(wavePath)?null:wavePath+".words"})if(!string.IsNullOrEmpty(path))try{File.Delete(path);}catch{}
         requestPath=wavePath=null;
     }
     void OnDisable(){Stop();}

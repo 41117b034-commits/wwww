@@ -66,6 +66,13 @@ public sealed class Chapter2SpeechFace:MonoBehaviour
         BeginLine(text,source&&source.clip?source.clip.length/Mathf.Max(.1f,Mathf.Abs(source.pitch)):.1f,null);
         voice=source;recorded=voice&&voice.isPlaying;
     }
+    public void BeginExplorationReply(string text, AudioSource source)
+    {
+        BeginRecordedLine(text, source);
+        textRemark = true;
+        temporaryActorFace = TryGetComponent<Chapter1SpeechFaces>(out _);
+        if (temporaryActorFace) ShowGuestFace(true);
+    }
     // Chapter one's wedding actors retain their own locomotion and Animator.
     public void BeginGuestLine(string text,float seconds,AudioSource source)
     {

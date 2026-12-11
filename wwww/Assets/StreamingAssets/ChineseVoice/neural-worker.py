@@ -17,13 +17,17 @@ def settings(text, role, config):
             break
     return voice
 
-async def synthesize(text, role, destination, config):
+async def synthesize(text, role, destination, config, timing_path=None):
     choice = settings(text, role, config)
     async def request():
         for attempt in range(3):
-            speech = edge_tts.Communicate(text, choice['voice'], rate=f"{choice['rate']:+d}%", pitch=f"{choice['pitch']:+d}Hz", connect_timeout=6, receive_timeout=12)
+            # Some voices return no audio for word metadata but can render the
+            # same line with sentence metadata. Keep the actor on every retry.
+            options = {'boundary': 'WordBoundary' if attempt == 0 else 'SentenceBoundary'} if timing_path else {}
+            speech = edge_tts.Communicate(text, choice['voice'], rate=f"{choice['rate']:+d}%", pitch=f"{choice['pitch']:+d}Hz",
+                                          connect_timeout=6, receive_timeout=12, **options)
             try:
-                await speech.save(str(destination))
+                await speech.save(str(destination), str(timing_path) if timing_path else None)
                 return
             except Exception:
                 if attempt == 2:
@@ -40,7 +44,8 @@ async def main():
     for job in request['jobs']:
         role = job.get('role') or ('female' if job.get('female') else 'default')
         destination = Path(job['path']+'.mp3')
-        await synthesize(job['text'], role, destination, config)
+        timing_path = job['path'] + '.words' if job.get('wordTiming') else None
+        await synthesize(job['text'], role, destination, config, timing_path)
 
 if __name__ == '__main__':
     asyncio.run(main())
