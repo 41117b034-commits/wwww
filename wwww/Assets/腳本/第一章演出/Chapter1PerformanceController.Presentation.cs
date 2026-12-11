@@ -97,7 +97,7 @@ public partial class Chapter1PerformanceController
             foodActionBadge = CreateActionBadge(foodDirection);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
-        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas).UnitsPerMetre = Chapter1PlayerScale.UnitsPerMetre;
+        if (chapterViewCamera) weddingTracking = chapterViewCamera.GetComponentInParent<Chapter1PlayerScale>();
         if (fadeCanvas)
             fadeCanvas.alpha = autoStartOnAwake || autoBeginStoryIfControllerExists ? 1f : 0f;
     }
@@ -160,8 +160,16 @@ public partial class Chapter1PerformanceController
     private void UpdateChapterPresentation()
     {
         if (!chapterCanvas) return;
-        bool xrActive = InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
-        if (xrActive && Camera.main) chapterViewCamera = Camera.main;
+        bool xrActive = weddingTracking ? weddingTracking.HasHeadset : InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
+        if (xrActive && (!chapterViewCamera || !chapterViewCamera.isActiveAndEnabled || !weddingTracking))
+        {
+            var active = Camera.main;
+            if (active && active.GetComponentInParent<Chapter1PlayerScale>() is Chapter1PlayerScale tracking)
+            {
+                chapterViewCamera = active;
+                weddingTracking = tracking;
+            }
+        }
         ConfigureChapterCanvas(xrActive);
         bool showTasks = showWeddingQuestProgress && IsFreeExplorationActive() && !openingStoryPlaying
             && !danceRoutineRunning && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic);
@@ -268,39 +276,28 @@ public partial class Chapter1PerformanceController
         return rect;
     }
 
-    bool choiceBoardPlaced;
+    Chapter1PlayerScale weddingTracking;
 
     private void ConfigureChapterCanvas(bool vr)
     {
-        RenderMode mode = vr ? RenderMode.WorldSpace : RenderMode.ScreenSpaceOverlay;
-        bool placeChoice = vr && waitingForChoice && choiceUI && chapterViewCamera;
-        if (chapterCanvas.renderMode == mode && placeChoice == choiceBoardPlaced) return;
-        RectTransform rect = (RectTransform)chapterCanvas.transform;
-        // Desktop glyphs need pixel coordinates, especially in this village at
-        // (3700, -5800). A tiny camera-space canvas loses precision there.
-        rect.SetParent(vr && !placeChoice && chapterViewCamera ? chapterViewCamera.transform : null, false);
-        chapterCanvas.renderMode = mode;
-        chapterCanvas.worldCamera = chapterViewCamera;
-        choiceBoardPlaced = placeChoice;
-        if (choiceUI) choiceUI.SetHeadsetLayout(vr);
-        RefreshChoicePanel();
-        if (!vr) return;
-
-        // Keep the chapter UI and fade aligned with the tracked camera.
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-        rect.sizeDelta = new Vector2(1600f, 900f);
-        rect.localScale = Vector3.one * .0017f;
-        rect.localRotation = Quaternion.identity;
-        rect.localPosition = Vector3.forward * 2.3f;
-        if (placeChoice)
+        var mode = vr ? RenderMode.WorldSpace : RenderMode.ScreenSpaceOverlay;
+        var rect = (RectTransform)chapterCanvas.transform;
+        Transform parent = vr && chapterViewCamera ? chapterViewCamera.transform : null;
+        if (chapterCanvas.renderMode != mode || rect.parent != parent || chapterCanvas.worldCamera != chapterViewCamera)
         {
-            // Hold the decision in the courtyard while the player looks and points.
-            var view = chapterViewCamera.transform;
-            float units = Chapter1PlayerScale.UnitsPerMetre;
-            rect.localScale = Vector3.one * (.0017f * units);
-            rect.SetPositionAndRotation(view.position + view.forward * (2.0f * units),
-                Quaternion.LookRotation(view.forward, Vector3.up));
+            rect.SetParent(parent, false);
+            chapterCanvas.renderMode = mode;
+            chapterCanvas.worldCamera = chapterViewCamera;
+            if (vr)
+            {
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+                rect.sizeDelta = new Vector2(1600f, 900f);
+                rect.localScale = Vector3.one * .0017f;
+                rect.SetLocalPositionAndRotation(Vector3.forward * 2.3f, Quaternion.identity);
+            }
+            RefreshChoicePanel();
         }
+        if (choiceUI) choiceUI.PlaceDecision(vr && waitingForChoice, chapterViewCamera, weddingTracking);
     }
 
     // The board uses world units. Looking to the side moves the hint out of view
@@ -382,13 +379,7 @@ public partial class Chapter1PerformanceController
         Transform target = null, food = null;
         string label = "酒杯";
         bool person = false, canUse = false, canTakeFish = false;
-        if (waitingForChoice)
-        {
-            target = doorwayVictim ? doorwayVictim.transform : femaleVillagerActor ? femaleVillagerActor : groomActor;
-            label = WatchChoiceAction;
-            person = canUse = true;
-        }
-        else if (exploring && !WeddingGuidanceQuiet)
+        if (!waitingForChoice && exploring && !WeddingGuidanceQuiet)
         {
             if (carrying)
             {

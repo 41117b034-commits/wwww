@@ -1098,7 +1098,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
         if (carrySleeve && playerCarryHand && playerCarryHand.activeInHierarchy)
-            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre);
+            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre,
+                wristOnly: weddingTracking && weddingTracking.HasHeadset);
         UpdateChapterPresentation();
         if (tensionAudioHasStarted)
         {
@@ -2158,7 +2159,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        if (carryHoldPoint != null)
+        if (carryHoldPoint != null && !(weddingTracking && weddingTracking.HasHeadset && playerCarryHand))
         {
             physicalCarriedProp.transform.position = carryHoldPoint.position;
             physicalCarriedProp.transform.rotation = carryHoldPoint.rotation * Quaternion.Euler(carryHoldLocalEuler);
@@ -2229,6 +2230,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         GameObject prop = physicalCarriedProp;
         if (fishPlate) yield return ServeFishOnPlate(prop.transform, fishPlate);
+        if (weddingTracking) weddingTracking.Release(prop.transform);
         if (playerCarryHand)
         {
             playerCarryHand.SetActive(false);

@@ -12,6 +12,8 @@ using UnityEngine.XR.OpenXR;
 [DisallowMultipleComponent, RequireComponent(typeof(Canvas)), DefaultExecutionOrder(-210)]
 public sealed class ChapterVRMenuPointer : MonoBehaviour
 {
+    internal Chapter1PlayerScale PlayerSpace { get; set; }
+    internal bool HoldingSelection => left.pressed || right.pressed;
     internal float Reach { get; set; } = 5f;
     internal float UnitsPerMetre { get; set; } = 1f;
     const InputTrackingState PoseTracked = InputTrackingState.Position | InputTrackingState.Rotation;
@@ -79,18 +81,30 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
 
     void Awake() => board = GetComponent<Canvas>();
 
-    void Update()
+    void OnEnable() => Application.onBeforeRender += RefreshLines;
+
+    [BeforeRenderOrder(300)]
+    void RefreshLines()
+    {
+        if (PlayerSpace) UpdatePointers(false);
+    }
+
+    void Update() => UpdatePointers(true);
+
+    void UpdatePointers(bool dispatch)
     {
         var camera = board.worldCamera;
+        Pose head = Pose.identity;
         if (board.renderMode != RenderMode.WorldSpace || !board.isActiveAndEnabled || !camera ||
             !EventSystem.current || !OpenXRUtility.IsSessionFocused ||
-            !TryGripPose(InputDevices.GetDeviceAtXRNode(XRNode.Head), out var head))
+            (PlayerSpace ? !PlayerSpace.HasHeadset : !TryGripPose(InputDevices.GetDeviceAtXRNode(XRNode.Head), out head)))
         {
-            ClearHands();
+            if (dispatch) ClearHands(); else { Hide(left); Hide(right); }
             return;
         }
         if (events != EventSystem.current)
         {
+            if (!dispatch) return;
             ClearHands();
             events = EventSystem.current;
             left.pointer = Pointer(left, -101);
@@ -98,8 +112,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         }
         bool modal = HasMenuControl();
         Quaternion trackingRotation = camera.transform.rotation * Quaternion.Inverse(head.rotation);
-        UpdateHand(left, right, head.position, trackingRotation, camera, modal);
-        UpdateHand(right, left, head.position, trackingRotation, camera, modal);
+        UpdateHand(left, right, head.position, trackingRotation, camera, modal, dispatch);
+        UpdateHand(right, left, head.position, trackingRotation, camera, modal, dispatch);
     }
 
     TrackedDeviceEventData Pointer(Hand hand, int id) => new TrackedDeviceEventData(events)
@@ -146,14 +160,42 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         return true;
     }
 
-    void UpdateHand(Hand hand, Hand other, Vector3 head, Quaternion rotation, Camera camera, bool modal)
+    internal static bool TryDevicePose(InputDevice device, bool aim, out Pose pose)
+    {
+        if (!TryGripPose(device, out pose)) return false;
+        if (!aim || !device.TryGetFeatureValue(AimPosition, out var origin)) return true;
+        if ((device.TryGetFeatureValue(AimState, out var state) && (state & PoseTracked) != PoseTracked)
+            || !device.TryGetFeatureValue(AimRotation, out var direction) || Quaternion.Dot(direction, direction) < .9f) return false;
+        pose = new Pose(origin, direction);
+        return true;
+    }
+
+    void UpdateHand(Hand hand, Hand other, Vector3 head, Quaternion rotation, Camera camera, bool modal, bool dispatch)
     {
         var device = InputDevices.GetDeviceAtXRNode(hand.node);
-        if (device != hand.device) { Clear(hand, other); hand.device = device; }
-        if (!TryAimPose(device, out var pose)) { Clear(hand, other); return; }
-        trackedFrame = Time.frameCount;
-        Vector3 origin = camera.transform.position + rotation * ((pose.position - head) * UnitsPerMetre);
-        Vector3 direction = rotation * pose.rotation * Vector3.forward;
+        if (device != hand.device)
+        {
+            if (!dispatch) { Hide(hand); return; }
+            Clear(hand, other);
+            hand.device = device;
+        }
+        Vector3 origin, direction, start;
+        if (PlayerSpace && PlayerSpace.TryPointer(hand.node, out var aim, out start))
+        {
+            origin = aim.origin;
+            direction = aim.direction;
+        }
+        else if (!PlayerSpace && TryAimPose(device, out var pose))
+        {
+            start = origin = camera.transform.position + rotation * ((pose.position - head) * UnitsPerMetre);
+            direction = rotation * pose.rotation * Vector3.forward;
+        }
+        else
+        {
+            if (dispatch) Clear(hand, other); else Hide(hand);
+            return;
+        }
+        if (dispatch) trackedFrame = Time.frameCount;
         float reach = Reach * UnitsPerMetre;
         Vector3 end = origin + direction * reach;
         Selectable target = null;
@@ -193,9 +235,15 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
                     break;
                 }
         }
+        if (!dispatch)
+        {
+            Draw(hand, start, end, show || target, Available(target));
+            return;
+        }
         SetHover(hand, other, target);
-        bool down = device.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) ? click :
-            device.TryGetFeatureValue(CommonUsages.trigger, out float value) && value >= (hand.down ? .45f : .7f);
+        bool down = PlayerSpace ? PlayerSpace.TriggerDown(hand.node, hand.down)
+            : device.TryGetFeatureValue(CommonUsages.triggerButton, out bool click) ? click
+            : device.TryGetFeatureValue(CommonUsages.trigger, out float value) && value >= (hand.down ? .45f : .7f);
         if (down && (target || modal || hand.pressed) && hand == right) rightUIFrame = Time.frameCount;
         if (hand.pressed && !Available(hand.pressed)) Release(hand, false);
         if (down && !hand.down && hand.armed && target && CanPress(target, other))
@@ -212,7 +260,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         if (!down && hand.down && hand.pressed) Release(hand, hand.pressed == target);
         hand.down = down;
         hand.armed = !down;
-        Draw(hand, origin, end, show || target, Available(target));
+        Draw(hand, start, end, show || target, Available(target));
     }
 
     void SetHover(Hand hand, Hand other, Selectable target)
@@ -313,6 +361,10 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     }
 
     void ClearHands() { Clear(left, right); Clear(right, left); }
-    void OnDisable() => ClearHands();
+    void OnDisable()
+    {
+        Application.onBeforeRender -= RefreshLines;
+        ClearHands();
+    }
     void OnDestroy() { if (lineMaterial) Destroy(lineMaterial); }
 }

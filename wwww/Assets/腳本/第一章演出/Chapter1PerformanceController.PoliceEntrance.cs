@@ -128,6 +128,14 @@ public partial class Chapter1PerformanceController
             Vector3 focus = Vector3.Lerp(pair, ring, .66f) + Vector3.up * (.57f * height);
             return (eye, focus);
         }
+        // At the cut away from the banquet, release the serving pose before the
+        // bride needs her hands for the incident. The plate also drives both wrists.
+        if (femaleVillagerActor)
+            foreach (var dish in femaleVillagerActor.GetComponentsInChildren<Chapter1WeddingFishPlate>(true))
+            {
+                dish.gameObject.SetActive(false);
+                Destroy(dish.gameObject);
+            }
         var rear = BehindOfficers();
         SetDoorwayCamera(rear.eye, rear.focus, 57f);
         if (weddingPlayerSlotActive) SetWeddingPlayerSlotActive(false);

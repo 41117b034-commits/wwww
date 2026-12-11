@@ -7607,7 +7607,7 @@ MonoBehaviour:
   m_InteractionManager: {fileID: 0}
   m_InteractionLayers:
     m_Bits: 4294967295
-  m_Handedness: 0
+  m_Handedness: 2
   m_AttachTransform: {fileID: 0}
   m_KeepSelectedTargetValid: 1
   m_DisableVisualsWhenBlockedInGroup: 1
@@ -9686,7 +9686,7 @@ MonoBehaviour:
   m_InteractionManager: {fileID: 0}
   m_InteractionLayers:
     m_Bits: 4294967295
-  m_Handedness: 0
+  m_Handedness: 1
   m_AttachTransform: {fileID: 0}
   m_KeepSelectedTargetValid: 1
   m_DisableVisualsWhenBlockedInGroup: 1
@@ -11875,8 +11875,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u4F60\u8981\u600E\u9EBC\u505A\uFF1F"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
-  m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
+  m_sharedMaterial: {fileID: 6247118529923740959, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -13554,8 +13554,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u53F3\u624B\uFF21\u3000\u6C89\u9ED8\u89C0\u671B"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
-  m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
+  m_sharedMaterial: {fileID: 6247118529923740959, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -24295,6 +24295,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b569d2974d9d4e63a2126162a287f003, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  leftController: {fileID: 914841683}
+  rightController: {fileID: 764324791}
+  bareHandMesh: {fileID: 4300000, guid: 789bf5a7210e4fedb2d881759e182fb1, type: 2}
+  handSkin: {fileID: 2100000, guid: d7dad94f5d628e344800bdc3add50b61, type: 2}
 --- !u!4 &2046250536
 Transform:
   m_ObjectHideFlags: 0
@@ -24793,8 +24797,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u5DE6\u624B\uFF38\u3000\u4E0A\u524D\u963B\u6B62"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
-  m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
+  m_sharedMaterial: {fileID: 6247118529923740959, guid: bfe56845f6aaef94b9e1da3afc93881e, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

@@ -179,11 +179,12 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayOfficer.dragDirection = Vector3.ProjectOnPlane(officerEnd - officerStart, Vector3.up).normalized;
         doorwayVictim.dragDirection = Vector3.ProjectOnPlane(victimEnd - victimStart, Vector3.up).normalized;
+        float length = Vector3.ProjectOnPlane(victimEnd - victimStart, Vector3.up).magnitude;
         for (float elapsed = 0f; elapsed < seconds; elapsed += Time.deltaTime)
         {
-            float t = DoorwayPullProgress(elapsed / seconds, out doorwayVictim.braceWeight);
-            PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, t));
-            PlaceWatchActor(doorwayVictim, Vector3.Lerp(victimStart, victimEnd, t));
+            DoorwayPullProgress(elapsed / seconds, length, out float lead, out float follow);
+            PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, lead));
+            PlaceWatchActor(doorwayVictim, Vector3.Lerp(victimStart, victimEnd, follow));
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, officerEnd); PlaceWatchActor(doorwayVictim, victimEnd);

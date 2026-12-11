@@ -94,6 +94,12 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     public bool strugglingInPlace;
     public Vector3 dragDirection;
     Vector3 resistanceTravel;
+    struct FootPlant
+    {
+        internal Vector3 point;
+        internal bool valid, supporting;
+    }
+    FootPlant leftPlant, rightPlant;
     float resistanceBlend;
     float ResistanceWeight => Mathf.SmoothStep(0f, 1f, resistanceBlend);
     public float braceWeight;
@@ -700,6 +706,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         resisting = strugglingInPlace = strike = kicking = false;
         dragDirection = Vector3.zero;
         resistanceTravel = Vector3.zero;
+        leftPlant = rightPlant = default;
         resistanceBlend = 0f;
         braceWeight = 0f;
         GuardingWeddingCloth = false;
@@ -1132,6 +1139,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             else target += Forward * Height * 0.10f * pushWeight
                 + Vector3.up * Height * 0.025f * Mathf.Sin(pushWeight * Mathf.PI);
         }
+        ref FootPlant plant = ref (foot == leftFoot ? ref leftPlant : ref rightPlant);
+        bool weightBearing = resisting && walking && !frozen && dragDirection.sqrMagnitude > .01f;
+        if (!weightBearing) plant = default;
         if (resistanceBlend > 0f && !frozen)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
@@ -1150,6 +1160,21 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
                 + side * (.037f + .014f * recovery + sideStep)
                 + ((-Forward * .080f + side * .026f) * recovery + Vector3.up * Mathf.Lerp(.060f, .084f, recovery)) * lift)
                 * (Height * ResistanceWeight);
+            if (weightBearing)
+            {
+                bool supporting = cycle < .6f;
+                if (supporting && !plant.supporting) { plant.point = target; plant.valid = true; }
+                if (plant.valid)
+                {
+                    // Retain the ground contact through the weight shift, then
+                    // ease out of it as the toes leave the ground for the next step.
+                    Vector3 hold = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(plant.point - target, Vector3.up), Height * .10f);
+                    float inward = Vector3.Dot(hold, side);
+                    if (inward < -Height * .024f) hold -= side * (inward + Height * .024f);
+                    target += hold * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(swing * 2.8f)));
+                }
+                plant.supporting = supporting;
+            }
             footRotation = Quaternion.AngleAxis(-10f * lift * ResistanceWeight, Vector3.Cross(Vector3.up, Forward)) * footRotation;
         }
         else if (locomotionWeight > 0f)

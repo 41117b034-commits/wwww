@@ -26,6 +26,7 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
     bool left;
     Vector3[] fittedCollar;
     Vector2[] fittedWidth;
+    bool shortCuffBuilt;
 
     internal static void Show(ref Chapter3RifleSleeve sleeve, Transform hand, bool left, Material cloth,
         Transform body, Transform eye, bool visible)
@@ -120,30 +121,43 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
         }
     }
 
-    internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f)
+    internal void Follow(Transform body, Transform eye, float unitsPerMetre = 1f, bool wristOnly = false)
     {
+        // A cuff parented to a tracked hand has a fixed shape in hand space.
+        if (wristOnly && shortCuffBuilt) return;
+        shortCuffBuilt = wristOnly;
         var local = transform.worldToLocalMatrix;
         var grip = hand.localToWorldMatrix;
         var collar = fittedCollar ?? Collar;
         for (int r = 0; r < collar.Length; r++) centers[r] = grip.MultiplyPoint3x4(collar[r]);
         Vector3 backAlongArm = grip.MultiplyVector(collar[5] - collar[4]).normalized;
         Vector3 end = centers[5];
-        Vector3 outward = (left ? -1 : 1) * body.right;
-        Vector3 shoulder = eye.position + (.18f * outward - .235f * Vector3.up - .085f * body.forward) * unitsPerMetre;
-        Vector3 span = shoulder - end;
-        Vector3 pole = Vector3.ProjectOnPlane(outward * .65f - Vector3.up - body.forward * .25f, span).normalized;
-        Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f * unitsPerMetre, .22f * unitsPerMetre)
-                            + pole * Mathf.Min(span.magnitude * .12f, .055f * unitsPerMetre);
-        centers[6] = end + backAlongArm * (.025f * unitsPerMetre);
-        centers[7] = Vector3.Lerp(end, elbow, .70f);
-        centers[9] = Vector3.Lerp(elbow, shoulder, .24f);
-        centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
-        centers[10] = Vector3.Lerp(elbow, shoulder, .62f);
-        centers[11] = shoulder;
-        Vector3 back = shoulder + (outward * .07f - body.forward * .22f) * unitsPerMetre;
-        back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f * unitsPerMetre);
-        centers[12] = Vector3.Lerp(shoulder, back, .50f);
-        centers[13] = back;
+        Vector3 back;
+        if (wristOnly)
+        {
+            back = end + backAlongArm * (.025f * unitsPerMetre);
+            for (int r = 6; r < Rings; ++r)
+                centers[r] = Vector3.Lerp(end, back, (r - 5f) / (Rings - 6f));
+        }
+        else
+        {
+            Vector3 outward = (left ? -1 : 1) * body.right;
+            Vector3 shoulder = eye.position + (.18f * outward - .235f * Vector3.up - .085f * body.forward) * unitsPerMetre;
+            Vector3 span = shoulder - end;
+            Vector3 pole = Vector3.ProjectOnPlane(outward * .65f - Vector3.up - body.forward * .25f, span).normalized;
+            Vector3 elbow = end + backAlongArm * Mathf.Clamp(span.magnitude * .44f, .095f * unitsPerMetre, .22f * unitsPerMetre)
+                                + pole * Mathf.Min(span.magnitude * .12f, .055f * unitsPerMetre);
+            centers[6] = end + backAlongArm * (.025f * unitsPerMetre);
+            centers[7] = Vector3.Lerp(end, elbow, .70f);
+            centers[9] = Vector3.Lerp(elbow, shoulder, .24f);
+            centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
+            centers[10] = Vector3.Lerp(elbow, shoulder, .62f);
+            centers[11] = shoulder;
+            back = shoulder + (outward * .07f - body.forward * .22f) * unitsPerMetre;
+            back -= eye.forward * Mathf.Max(0, Vector3.Dot(back - eye.position, eye.forward) + .16f * unitsPerMetre);
+            centers[12] = Vector3.Lerp(shoulder, back, .50f);
+            centers[13] = back;
+        }
         Vector3 previous = grip.MultiplyVector(Vector3.back).normalized;
         Vector3 across = grip.MultiplyVector(Vector3.right).normalized;
         for (int r = 0; r < Rings; r++)
@@ -154,7 +168,8 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
             across = Quaternion.FromToRotation(previous, axis) * across;
             Vector3 around = Vector3.Cross(axis, across);
             previous = axis;
-            Vector2 width = fittedWidth != null && r < fittedWidth.Length ? fittedWidth[r] : Width[r];
+            var widths = fittedWidth ?? Width;
+            Vector2 width = r < collar.Length ? widths[r] : wristOnly ? widths[collar.Length - 1] : Width[r];
             for (int s = 0; s <= Sides; s++)
             {
                 int i = r * Stride + s;

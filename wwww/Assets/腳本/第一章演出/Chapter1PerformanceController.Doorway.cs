@@ -35,7 +35,7 @@ public partial class Chapter1PerformanceController
 
     void CreateDoorwayFallenHand(Vector3 cameraPosition, Vector3 bodyForward)
     {
-        if (doorwayFallenHand) return;
+        if (doorwayFallenHand || (weddingTracking && weddingTracking.HasHeadset)) return;
         Vector3 forward = Vector3.ProjectOnPlane(bodyForward, Vector3.up).normalized;
         if (forward.sqrMagnitude < .01f) forward = -doorwayOut;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
@@ -248,11 +248,13 @@ public partial class Chapter1PerformanceController
         doorwayVictim.strideScale = 1.04f;
         for (float elapsed = 0f; elapsed < dragSeconds; elapsed += Time.deltaTime)
         {
-            float t = DoorwayPullProgress(elapsed / dragSeconds, out doorwayVictim.braceWeight);
+            DoorwayPullProgress(elapsed / dragSeconds, escortLength, out float t, out float follow);
             Vector3 pair = WatchPathPoint(escort, escortLength * t, out var tangent);
+            Vector3 bridePoint = WatchPathPoint(escort, escortLength * follow, out var brideTangent);
             PlaceWatchActor(doorwayOfficer, pair + halfWidth);
-            PlaceWatchActor(doorwayVictim, pair - halfWidth);
-            doorwayOfficer.dragDirection = doorwayVictim.dragDirection = tangent;
+            PlaceWatchActor(doorwayVictim, bridePoint - halfWidth);
+            doorwayOfficer.dragDirection = tangent;
+            doorwayVictim.dragDirection = brideTangent;
             Vector3 towardBride = Vector3.ProjectOnPlane(femaleVillagerActor.position - officer.position, Vector3.up).normalized;
             TurnDoorwayActor(doorwayOfficer, tangent * .55f + towardBride, 140f);
             // She turns back toward the witnesses and sets her feet against the pull.
@@ -302,16 +304,21 @@ public partial class Chapter1PerformanceController
         Debug.Log("[Doorway] Choice ready; both actors held at the entrance.");
     }
 
-    // Her effort changes during the shot while the pair keeps moving along the path.
-    static float DoorwayPullProgress(float t, out float brace)
+    // The lead keeps walking. Her weight stays on one foot first, then her body
+    // catches up within the same short step. Both roots finish on their marks.
+    void DoorwayPullProgress(float time, float length, out float lead, out float follow)
     {
-        t = Mathf.Clamp01(t);
-        float caught = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .28f, t))
-            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.39f, .49f, t)));
-        float second = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.53f, .63f, t))
-            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.71f, .83f, t)));
-        brace = Mathf.Max(caught, second);
-        return WatchWalkProgress(t);
+        lead = WatchWalkProgress(Mathf.Clamp01(time));
+        int steps = Mathf.Max(1, Mathf.RoundToInt(length / Mathf.Max(.01f, doorwayHeight * .25f)));
+        float distance = lead * steps;
+        int step = Mathf.Min(steps - 1, Mathf.FloorToInt(distance));
+        float phase = distance - step;
+        float plant = (step & 1) == 0 ? .24f : .16f;
+        float recovery = Mathf.InverseLerp(plant, .98f, phase);
+        follow = (step + Mathf.SmoothStep(0f, 1f, recovery)) / steps;
+        float settling = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(distance * 4f))
+            * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((steps - distance) * 4f));
+        doorwayVictim.braceWeight = settling * (.5f + .5f * Mathf.Cos((phase - plant) * Mathf.PI * 2f));
     }
 
     IEnumerator PlayWeddingClosingNarration()
@@ -352,7 +359,7 @@ public partial class Chapter1PerformanceController
         Vector3 forward = -towardPlayer;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         // Approach her free side so the joined hands lie in reach of both shoulders.
-        Vector3 near = DoorwayEyeAt(doorwayVictim.OfferedWristPosition(towardPlayer)
+        Vector3 near = DoorwayEyeAt(OfferedWrist()
             + (towardPlayer * .22f - right * .105f) * doorwayHeight, .85f);
         Transform wrist = doorwayVictim.gripWithLeft ? doorwayVictim.RightHand : doorwayVictim.LeftHand;
         Camera camera = incidentCameraView.GetComponent<Camera>();
@@ -372,7 +379,7 @@ public partial class Chapter1PerformanceController
         doorwayVictim.gripTargetOnFreeHand = true;
 
         Chapter1HelpingHand hand = null;
-        if (cupHandMesh && cupHandSkin && camera)
+        if (cupHandMesh && cupHandSkin && camera && !(weddingTracking && weddingTracking.HasHeadset))
         {
             var obj = new GameObject("Player helping right hand", typeof(MeshFilter), typeof(MeshRenderer));
             obj.GetComponent<MeshFilter>().sharedMesh = cupHandMesh;
@@ -383,17 +390,27 @@ public partial class Chapter1PerformanceController
             hand.Configure(near, forward, wrist, doorwayHeight);
         }
 
+        Vector3 OfferedWrist()
+        {
+            Vector3 rest = doorwayVictim.OfferedWristPosition(towardPlayer);
+            if (!weddingTracking || !weddingTracking.TryRightPalm(out var palm)) return rest;
+            // Follow a nearby helping hand within her natural reach. With the
+            // controller at the player's side she simply holds out her wrist.
+            Vector3 toPalm = palm - rest;
+            float nearHand = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.09f, .23f, toPalm.magnitude / doorwayHeight));
+            return rest + Vector3.ClampMagnitude(toPalm, .09f * doorwayHeight) * nearHand;
+        }
         const float reachSeconds = .95f;
         for (float time = 0; time < reachSeconds; time += Time.deltaTime)
         {
             float t = Mathf.SmoothStep(0f, 1f, time / reachSeconds);
             doorwayVictim.transform.rotation = Quaternion.Slerp(brideFrom, brideTo, .36f * t);
-            offeredWrist.position = Vector3.Lerp(wristStart, doorwayVictim.OfferedWristPosition(towardPlayer), t);
+            offeredWrist.position = Vector3.Lerp(wristStart, OfferedWrist(), t);
             if (hand) hand.reach = t;
             yield return null;
         }
         doorwayVictim.transform.rotation = Quaternion.Slerp(brideFrom, brideTo, .36f);
-        offeredWrist.position = doorwayVictim.OfferedWristPosition(towardPlayer);
+        offeredWrist.position = OfferedWrist();
         if (hand) hand.reach = 1f;
 
         // Her other wrist remains caught until the player has made contact.
@@ -413,7 +430,7 @@ public partial class Chapter1PerformanceController
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / pullSeconds));
             doorwayVictim.transform.rotation = Quaternion.Slerp(brideFrom, brideTo, t);
             PlaceDoorwayActor(doorwayVictim, brideStart + pull * t);
-            offeredWrist.position = doorwayVictim.OfferedWristPosition(towardPlayer);
+            offeredWrist.position = OfferedWrist();
             Vector3 eye = DoorwayEyeAt(near + pull * t, .85f);
             if (hand) hand.eye = eye;
             MoveInterveningPlayer(eye, Quaternion.LookRotation(Vector3.Lerp(wrist.position, doorwayVictim.Head.position, .42f) - eye));
