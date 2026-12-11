@@ -1098,7 +1098,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (physicalCarriedProp && !physicalDeliveryAnimating && IsFreeExplorationActive())
             PlacePhysicalCarriedProp();
         if (carrySleeve && playerCarryHand && playerCarryHand.activeInHierarchy)
-            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre);
+            carrySleeve.Follow(playerRoot, GetPlayerViewTransform(), Chapter1PlayerScale.UnitsPerMetre,
+                wristOnly: weddingTracking && weddingTracking.HasHeadset);
         UpdateChapterPresentation();
         if (tensionAudioHasStarted)
         {
@@ -2158,7 +2159,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             return;
         }
 
-        if (carryHoldPoint != null)
+        if (carryHoldPoint != null && !(weddingTracking && weddingTracking.HasHeadset && playerCarryHand))
         {
             physicalCarriedProp.transform.position = carryHoldPoint.position;
             physicalCarriedProp.transform.rotation = carryHoldPoint.rotation * Quaternion.Euler(carryHoldLocalEuler);
@@ -2205,15 +2206,13 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
 
         physicalDeliveryAnimating = true;
-        var fishPlate = weddingElder && !isWine && playerCarryHand
-            ? PrepareFishPlate(GetDeliveryActorRoot(receiver)) : null;
-        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver, fishPlate));
-        bool firstCup = isWine && receiver == weddingElder && FirstCupPending && elderPose && elderPose.CanHoldCup;
-        if (firstCup)
-        {
-            elderPose.Face(GetReceiverVisualForward(receiver));
-            elderPose.BeginCupReception();
-        }
+        Transform actor = GetDeliveryActorRoot(receiver);
+        var fishPlate = weddingElder && !isWine && playerCarryHand ? PrepareFishPlate(actor) : null;
+        var cupReceiver = isWine && (receiver == weddingBride || actor == weddingBride) ? bridePose
+            : isWine && receiver == weddingElder && FirstCupPending ? elderPose : null;
+        if (cupReceiver && !cupReceiver.CanHoldCup) cupReceiver = null;
+        bool bridalToast = cupReceiver && cupReceiver == bridePose;
+        if (weddingElder) StartCoroutine(HoldWeddingConversationPosition(receiver, fishPlate, bridalToast));
 
         // 一交付就讓真正收到物品的 NPC 自然轉過來面向玩家，
         // 並在謝謝 / 慶祝 / 對話期間持續保持這個方向。
@@ -2229,6 +2228,33 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         GameObject prop = physicalCarriedProp;
         if (fishPlate) yield return ServeFishOnPlate(prop.transform, fishPlate);
+        if (bridalToast)
+        {
+            Transform eye = GetPlayerViewTransform();
+            for (float time = 0f; !brideServingViewReady && time < 1.5f; time += Time.deltaTime)
+            {
+                if (eye && playerCarryHand) PositionWeddingGrip(eye, Vector3.up * CupGripHeight);
+                yield return null;
+            }
+        }
+        if (cupReceiver)
+        {
+            cupReceiver.Face(GetReceiverVisualForward(receiver));
+            if (bridalToast && weddingBride.GetComponentInChildren<Chapter1WeddingFishPlate>() is Chapter1WeddingFishPlate plate)
+                plate.RightHandHoldsCup = true;
+            cupReceiver.BeginCupReception();
+        }
+        if (bridalToast)
+        {
+            Transform eye = GetPlayerViewTransform();
+            for (float time = 0f; time < .38f; time += Time.deltaTime)
+            {
+                cupReceiver.ReachForCup(.52f * Mathf.SmoothStep(0f, 1f, time / .38f));
+                if (eye && playerCarryHand) PositionWeddingGrip(eye, Vector3.up * CupGripHeight);
+                yield return null;
+            }
+        }
+        if (weddingTracking) weddingTracking.Release(prop.transform);
         if (playerCarryHand)
         {
             playerCarryHand.SetActive(false);
@@ -2241,18 +2267,21 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             ? Chapter1WeddingRigBones.Resolve(receiver.GetComponentInChildren<Animator>(), HumanBodyBones.RightHand, "R_Hand", "RightHand")
             : null;
         Vector3 originalScale = prop.transform.localScale;
-        float duration = Mathf.Max(0.15f, physicalGiveSeconds);
+        float duration = Mathf.Max(bridalToast ? .48f : .15f, physicalGiveSeconds);
+        Quaternion passingRotation = prop.transform.rotation;
         float elapsed = 0f;
 
         while (!fishPlate && elapsed < duration && prop != null)
         {
             elapsed += Time.deltaTime;
             float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / duration));
-            if (firstCup)
+            if (cupReceiver)
             {
-                elderPose.ReachForCup(t);
-                end = elderPose.CupGrip;
-                prop.transform.localScale = Vector3.Lerp(originalScale, Vector3.one * (elderPose.HeldCupHeight / PlayerCupHeight), t);
+                cupReceiver.ReachForCup(bridalToast ? Mathf.Lerp(.52f, 1f, t) : t);
+                end = cupReceiver.CupGrip;
+                if (bridalToast) prop.transform.rotation = Quaternion.Slerp(passingRotation,
+                    Quaternion.LookRotation(cupReceiver.Forward, Vector3.up), t);
+                prop.transform.localScale = Vector3.Lerp(originalScale, Vector3.one * (cupReceiver.HeldCupHeight / PlayerCupHeight), t);
             }
             else if (receivingHand) end = receivingHand.position;
             Vector3 p = Vector3.Lerp(start, end, t);
@@ -2261,8 +2290,8 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             yield return null;
         }
 
-        if (firstCup && prop != null)
-            elderPose.AcceptCup(prop.transform);
+        if (cupReceiver && prop != null)
+            cupReceiver.AcceptCup(prop.transform);
         else if (prop != null)
         {
             Destroy(prop);
@@ -2279,7 +2308,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         // 物理交付模式最保險的觸發點：
         // 這裡的 receiver 就是玩家眼前真正收到物品的 NPC。
-        if (!firstCup && !fishPlate) StartCoroutine(
+        if (!cupReceiver && !fishPlate) StartCoroutine(
             PlayReceiverUniversalAnimationRoutine(
                 receiver,
                 isWine));

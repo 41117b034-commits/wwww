@@ -338,7 +338,7 @@ public partial class Chapter1PerformanceController
             playerStep.transform.position = feet;
         }
         dancePlaceReady = true;
-        if (!cupHandMesh || !cupHandSkin) return;
+        if (headset || !cupHandMesh || !cupHandSkin) return;
         EnsureDancePalm(ref leftDancePalm, true);
         EnsureDancePalm(ref rightDancePalm, false);
         previousDanceRenderers = HidePlayerHandRenderers(out previousDanceVisibility, true);
@@ -374,42 +374,18 @@ public partial class Chapter1PerformanceController
 
     void UpdateDancePalms()
     {
-        if (!dancePlaceReady || !leftDancePalm || !rightDancePalm) return;
-        var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        bool headset = danceUsesHeadset;
-        Vector3 headPoint = default;
-        bool tracking = headset && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused
-            && TrackedDancePosition(head, out headPoint);
-        PlaceDancePalm(leftDancePalm, true, headset, tracking, headPoint);
-        PlaceDancePalm(rightDancePalm, false, headset, tracking, headPoint);
+        if (danceUsesHeadset || !dancePlaceReady || !leftDancePalm || !rightDancePalm) return;
+        PlaceDancePalm(leftDancePalm, true);
+        PlaceDancePalm(rightDancePalm, false);
     }
 
-    void PlaceDancePalm(Transform palm, bool left, bool headset, bool tracking, Vector3 headPoint)
+    void PlaceDancePalm(Transform palm, bool left)
     {
         float side = left ? -1f : 1f;
-        Vector3 position;
-        Quaternion rotation;
-        if (headset)
-        {
-            var device = InputDevices.GetDeviceAtXRNode(left ? XRNode.LeftHand : XRNode.RightHand);
-            if (!tracking || !TrackedDancePosition(device, out var point)
-                || (device.TryGetFeatureValue(XRUsages.trackingState, out var pose) && (pose & InputTrackingState.Rotation) == 0)
-                || !device.TryGetFeatureValue(XRUsages.deviceRotation, out rotation))
-            {
-                if (palm.gameObject.activeSelf) palm.gameObject.SetActive(false);
-                return;
-            }
-            Transform trackingSpace = danceView.parent ? danceView.parent : danceView;
-            position = danceView.position + trackingSpace.TransformVector(point - headPoint);
-            rotation = trackingSpace.rotation * rotation;
-        }
-        else
-        {
-            float stroke = lastDanceHit >= 0 ? DanceLiftSince(lastDanceHit) : 0f;
-            position = danceView.TransformPoint(new Vector3(side * (.22f + .045f * stroke),
-                -.21f + .12f * stroke, .49f + .04f * stroke));
-            rotation = danceView.rotation * Quaternion.Euler(-12f - 15f * stroke, -side * 18f, -side * 14f);
-        }
+        float stroke = lastDanceHit >= 0 ? DanceLiftSince(lastDanceHit) : 0f;
+        Vector3 position = danceView.TransformPoint(new Vector3(side * (.22f + .045f * stroke),
+            -.21f + .12f * stroke, .49f + .04f * stroke));
+        Quaternion rotation = danceView.rotation * Quaternion.Euler(-12f - 15f * stroke, -side * 18f, -side * 14f);
         palm.SetPositionAndRotation(position, rotation);
         if (!palm.gameObject.activeSelf) palm.gameObject.SetActive(true);
     }

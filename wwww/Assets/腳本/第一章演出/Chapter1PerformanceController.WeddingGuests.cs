@@ -200,7 +200,8 @@ public partial class Chapter1PerformanceController
             return true;
         if (danceRoutineRunning) return true;
         if (physicalDeliveryAnimating || interactionAnimationRunning)
-            return !walkingConversationGuest || actor == walkingConversationGuest;
+            return !walkingConversationGuest || actor == walkingConversationGuest ||
+                (actor == groomActor && walkingConversationGuest == weddingBride);
         if (carriedWeddingItem == WeddingCarryItem.None || actor != activeDeliveryTarget) return false;
         return GetFlatDistance(actor.position, GetCurrentPlayerPosition()) < physicalDeliveryRange + 1f;
     }
@@ -273,7 +274,7 @@ public partial class Chapter1PerformanceController
         Vector3 shaft = new Vector3(.034f, -.399f, -.205f);
         fish.localScale = Vector3.one * .39f;
         fish.localRotation = Quaternion.Euler(-22f, -32f, 7f);
-        Vector3 palm = Quaternion.Euler(0f, -32f, 0f) * new Vector3(-.004f, 0f, -.025f);
+        Vector3 palm = Quaternion.Euler(0f, 32f, 0f) * new Vector3(-.004f, 0f, -.025f);
         fish.localPosition = palm - fish.localRotation * Vector3.Scale(shaft, fish.localScale);
         AttachCarryHand(grip.transform, fishHandMesh, "握烤魚竹籤的右手", Vector3.zero);
         return grip;
@@ -286,6 +287,7 @@ public partial class Chapter1PerformanceController
         if (!animator) return null;
         var plate = Instantiate(weddingFishPlateModel);
         plate.name = "WeddingFishPlate";
+        plate.RightHandHoldsCup = receiver == weddingBride && bridePose && bridePose.Cup;
         if (plate.Prepare(animator, height))
         {
             plate.transform.SetParent(receiver, true);
@@ -305,6 +307,12 @@ public partial class Chapter1PerformanceController
             if (eye) PositionWeddingGrip(eye, Vector3.zero);
             yield return null;
         }
+        bool trackedHand = weddingTracking && weddingTracking.HasHeadset;
+        if (trackedHand)
+        {
+            weddingTracking.Release(grip);
+            playerCarryHand.SetActive(false);
+        }
         Vector3 start = fish.position;
         Quaternion rotation = fish.rotation;
         Vector3 skewer = fish.InverseTransformPoint(grip.position);
@@ -319,12 +327,12 @@ public partial class Chapter1PerformanceController
                 + Vector3.up * (.06f * plate.transform.lossyScale.y * Mathf.Sin(Mathf.PI * t)),
                 Quaternion.Slerp(rotation, plate.FishRest.rotation, t));
             fish.localScale = Vector3.Lerp(initialScale, Vector3.one, t);
-            if (t < .84f)
+            if (!trackedHand && t < .84f)
             {
                 handRelease = fish.TransformPoint(skewer);
                 grip.SetPositionAndRotation(handRelease, fish.rotation * Quaternion.Inverse(rotation) * handRotation);
             }
-            else if (eye)
+            else if (!trackedHand && eye)
             {
                 float withdraw = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.84f, 1f, t));
                 Vector3 rest = eye.position + (eye.forward * .65f + eye.right * .68f - eye.up * .6f) * Chapter1PlayerScale.UnitsPerMetre;
@@ -359,20 +367,15 @@ public partial class Chapter1PerformanceController
 
     private void PositionWeddingGrip(Transform view, Vector3 localGrip)
     {
+        if (weddingTracking && weddingTracking.HasHeadset)
+        {
+            weddingTracking.Hold(physicalCarriedProp.transform, playerCarryHand.transform, carriedWeddingItem == WeddingCarryItem.Wine);
+            return;
+        }
+        if (weddingTracking) weddingTracking.Release(physicalCarriedProp.transform);
         float scale = Chapter1PlayerScale.UnitsPerMetre;
         Vector3 grip = view.position + (view.forward * .62f + view.right * .26f - view.up * .23f) * scale;
         Quaternion rotation = Quaternion.Euler(0f, view.eulerAngles.y, 0f);
-        var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
-        var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-        if (view.parent && right.isValid && head.isValid
-            && (!right.TryGetFeatureValue(CommonUsages.isTracked, out bool tracked) || tracked)
-            && right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 handPosition)
-            && right.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion handRotation)
-            && head.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 headPosition))
-        {
-            grip = view.position + view.parent.TransformVector(handPosition - headPosition);
-            rotation = view.parent.rotation * handRotation;
-        }
         physicalCarriedProp.transform.SetPositionAndRotation(grip - rotation * (localGrip * scale), rotation);
     }
 
@@ -425,6 +428,19 @@ public partial class Chapter1PerformanceController
             place.worldRotation = actor.rotation;
             place.localScale = actor.localScale;
         }
+    }
+
+    private void LeaveBrideCupAtFeast()
+    {
+        if (!bridePose || !bridePose.Cup) return;
+        Transform cup = bridePose.Cup;
+        bridePose.AcceptCup(null);
+        if (feastCup && TryGetVisibleBounds(feastCup, out Bounds rest))
+        {
+            cup.SetPositionAndRotation(new Vector3(rest.center.x, rest.min.y, rest.center.z), Quaternion.identity);
+            feastCup.gameObject.SetActive(false);
+        }
+        else Destroy(cup.gameObject);
     }
 
     private void LeaveElderCupAtStand()

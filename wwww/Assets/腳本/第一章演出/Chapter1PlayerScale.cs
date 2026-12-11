@@ -1,5 +1,8 @@
 using UnityEngine;
 using UnityEngine.XR;
+using CommonUsages = UnityEngine.XR.CommonUsages;
+using InputTrackingState = UnityEngine.XR.InputTrackingState;
+using InputDevices = UnityEngine.XR.InputDevices;
 
 // The courtyard was authored in larger units. The tracked camera and both
 // controllers are children of this space, beneath the player movement root.
@@ -35,6 +38,110 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         }
         return false;
     }
+    [SerializeField] Transform leftController, rightController;
+    [SerializeField] Mesh bareHandMesh;
+    [SerializeField] Material handSkin;
+    MeshRenderer leftHand, rightHand;
+    Transform heldItem;
+
+    // Palm and wrist centres in metres, measured on the two authored meshes.
+    static readonly Vector3 ClosedPalm = new Vector3(.004f, .003f, -.057f);
+    static readonly Vector3 CupPalm = new Vector3(.045f, .018f, -.045f);
+    static Quaternion PalmRotation(bool cup)
+    {
+        Vector3 wrist = cup ? new Vector3(.064f, -.018f, -.146f) : new Vector3(.017f, -.008f, -.143f);
+        return Quaternion.Inverse(Quaternion.LookRotation((cup ? CupPalm : ClosedPalm) - wrist, Vector3.up));
+    }
+
+    MeshRenderer MakeHand(Transform controller, bool left)
+    {
+        if (!controller || !bareHandMesh || !handSkin) return null;
+        var hand = new GameObject(left ? "Tracked left palm" : "Tracked right palm", typeof(MeshFilter), typeof(MeshRenderer));
+        hand.transform.SetParent(controller, false);
+        Vector3 mirror = left ? new Vector3(-1f, 1f, 1f) : Vector3.one;
+        Quaternion alignment = PalmRotation(false);
+        if (left) alignment = new Quaternion(alignment.x, -alignment.y, -alignment.z, alignment.w);
+        hand.transform.localScale = mirror;
+        hand.transform.SetLocalPositionAndRotation(-(alignment * Vector3.Scale(ClosedPalm, mirror)), alignment);
+        hand.GetComponent<MeshFilter>().sharedMesh = bareHandMesh;
+        var skin = hand.GetComponent<MeshRenderer>();
+        skin.sharedMaterial = handSkin;
+        skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return skin;
+    }
+
+    internal void Hold(Transform item, Transform mesh, bool cup)
+    {
+        if (!rightController || (item == heldItem && item.parent == rightController)) return;
+        heldItem = item;
+        item.SetParent(rightController, false);
+        item.localScale = Vector3.one;
+        Quaternion align = PalmRotation(cup);
+        Quaternion rotation = align * Quaternion.Inverse(mesh.localRotation);
+        item.SetLocalPositionAndRotation(-(rotation * mesh.localPosition + align * (cup ? CupPalm : ClosedPalm)), rotation);
+        if (rightHand) rightHand.enabled = false;
+    }
+
+    internal void Release(Transform item)
+    {
+        if (!item || item != heldItem) return;
+        item.SetParent(null, true);
+        heldItem = null;
+        if (rightHand) rightHand.enabled = true;
+    }
+
+    internal bool HasHeadset => XRSettings.isDeviceActive || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
+
+    readonly ChapterVRHandInput controllerInput = new ChapterVRHandInput();
+    internal bool TriggerDown(XRNode node, bool held) => controllerInput.TriggerDown(node, held);
+    bool LocalPose(XRNode node, bool aim, out Pose pose) => controllerInput.LocalPose(node, aim, out pose);
+
+    internal bool TryRightPalm(out Vector3 position)
+    {
+        position = default;
+        if (!rightController || !rightController.gameObject.activeInHierarchy) return false;
+        position = rightController.position;
+        return true;
+    }
+
+    internal bool TryPointer(XRNode node, out Ray ray, out Vector3 start)
+    {
+        ray = default;
+        start = default;
+        if (!LocalPose(node, false, out Pose grip) || !LocalPose(node, true, out Pose aim)) return false;
+        ray = new Ray(transform.TransformPoint(aim.position), transform.rotation * aim.rotation * Vector3.forward);
+        // The hardware aim can be in front of or above the physical controller.
+        // Begin the visible line at the knuckles and end it at the actual aim hit.
+        start = transform.TransformPoint(grip.position + grip.rotation * (Vector3.forward * .035f));
+        return true;
+    }
+
+    void UpdateControllers()
+    {
+        bool headset = HasHeadset;
+        bool focused = headset && UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused;
+        UpdateController(leftController, XRNode.LeftHand, focused);
+        UpdateController(rightController, XRNode.RightHand, focused);
+        if (leftHand) leftHand.enabled = focused;
+        if (rightHand) rightHand.enabled = focused && !heldItem;
+    }
+
+    void UpdateController(Transform controller, XRNode node, bool focused)
+    {
+        if (!controller) return;
+        Pose grip = default;
+        bool tracked = focused && LocalPose(node, false, out grip);
+        if (tracked) controller.SetLocalPositionAndRotation(grip.position, grip.rotation);
+        if (controller.gameObject.activeSelf != tracked) controller.gameObject.SetActive(tracked);
+    }
+
+    [BeforeRenderOrder(100)]
+    void SampleTrackedPlayer()
+    {
+        UpdateTracking();
+        UpdateControllers();
+    }
+
     XRInputSubsystem tracking;
     TrackingOriginModeFlags origin;
     bool calibrated;
@@ -42,6 +149,8 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     void Awake()
     {
         transform.localScale = Vector3.one * UnitsPerMetre;
+        leftHand = MakeHand(leftController, true);
+        rightHand = MakeHand(rightController, false);
         var player = GetComponentInParent<PCPlayerController>();
         player.walkSpeed = player.vrMoveSpeed = Chapter2Player.WalkSpeed * UnitsPerMetre;
     }
@@ -49,11 +158,11 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     void OnEnable()
     {
         SetLift(Chapter2Player.StandingEyeHeight);
-        UpdateTracking();
-        Application.onBeforeRender += UpdateTracking;
+        SampleTrackedPlayer();
+        Application.onBeforeRender += SampleTrackedPlayer;
     }
 
-    void Update() => UpdateTracking();
+    void Update() => SampleTrackedPlayer();
 
     void UpdateTracking()
     {
@@ -84,7 +193,7 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
 
     void OnDisable()
     {
-        Application.onBeforeRender -= UpdateTracking;
+        Application.onBeforeRender -= SampleTrackedPlayer;
         if (tracking != null) tracking.trackingOriginUpdated -= ResetReference;
         tracking = null;
         calibrated = false;

@@ -83,7 +83,7 @@ public sealed class SettingsMenuVR : MonoBehaviour
         if (!rig)
         {
             rig = Instantiate(rigPrefab, transform, false);
-            MenuPointerVisuals.Attach(rig, vista ? vista.ViewingDistance + .5f : ViewingDistance);
+            MenuPointerVisuals.Attach(rig, menu, vista ? vista.ViewingDistance + .5f : ViewingDistance);
             var locomotion = rig.GetComponentInChildren<LocomotionMediator>(true);
             if (locomotion) locomotion.gameObject.SetActive(false);
         }
@@ -100,6 +100,8 @@ public sealed class SettingsMenuVR : MonoBehaviour
         foreach (var graphic in menu.GetComponentsInChildren<Graphic>(true))
         {
             if (!graphic.raycastTarget) continue;
+            // A modal backdrop must receive the ray before the home buttons beneath it.
+            if (graphic.TryGetComponent<CanvasGroup>(out var group) && group.blocksRaycasts) continue;
             var control = graphic.GetComponentInParent<Selectable>(true);
             if (!control || !control.enabled || !control.interactable)
             {

@@ -179,11 +179,12 @@ public partial class Chapter1PerformanceController
         doorwayOfficer.walking = doorwayVictim.walking = true;
         doorwayOfficer.dragDirection = Vector3.ProjectOnPlane(officerEnd - officerStart, Vector3.up).normalized;
         doorwayVictim.dragDirection = Vector3.ProjectOnPlane(victimEnd - victimStart, Vector3.up).normalized;
+        float length = Vector3.ProjectOnPlane(victimEnd - victimStart, Vector3.up).magnitude;
         for (float elapsed = 0f; elapsed < seconds; elapsed += Time.deltaTime)
         {
-            float t = DoorwayPullProgress(elapsed / seconds, out doorwayVictim.braceWeight);
-            PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, t));
-            PlaceWatchActor(doorwayVictim, Vector3.Lerp(victimStart, victimEnd, t));
+            DoorwayPullProgress(elapsed / seconds, length, out float lead, out float follow);
+            PlaceWatchActor(doorwayOfficer, Vector3.Lerp(officerStart, officerEnd, lead));
+            PlaceWatchActor(doorwayVictim, Vector3.Lerp(victimStart, victimEnd, follow));
             yield return null;
         }
         PlaceWatchActor(doorwayOfficer, officerEnd); PlaceWatchActor(doorwayVictim, victimEnd);
@@ -224,13 +225,7 @@ public partial class Chapter1PerformanceController
 
     List<Chapter1IncidentRig> WatchWitnesses()
     {
-        var actors = new List<Transform>();
-        AddWeddingRetreatActor(actors, groomActor);
-        AddWeddingDeliveryGuests(actors, wineDeliveryTargets);
-        AddWeddingDeliveryGuests(actors, foodDeliveryTargets);
-        foreach (var dancer in weddingCrowdDancers)
-            if (dancer != null) AddWeddingRetreatActor(actors, dancer.transform);
-        AddWeddingRetreatActor(actors, femaleVillagerActor);
+        var actors = WeddingIncidentCast();
         var result = new List<Chapter1IncidentRig>();
         foreach (Transform actor in actors)
         {
@@ -281,6 +276,10 @@ public partial class Chapter1PerformanceController
         var moving = new List<WeddingRetreatActor>();
         Vector3 fire = WatchFireObstacleCenter();
         var routes = new WeddingRetreatRoutes(this, fire, doorwayHeight);
+        if (secondaryPoliceActor) routes.AvoidActor(secondaryPoliceActor.position);
+        if (primaryPoliceActor && incidentHutDoor)
+            routes.AvoidWalk(new List<Vector3> { primaryPoliceActor.position,
+                incidentHutDoor.Threshold - doorwayOut * (.50f * doorwayHeight) + doorwayRight * (.18f * doorwayHeight) });
         foreach (Vector3 slot in slots)
         {
             Chapter1IncidentRig closest = null;
@@ -343,6 +342,8 @@ public partial class Chapter1PerformanceController
 
         // Follow the lane around the house in single file. Both final marks are
         // behind its far wall from the witnesses, even when the viewer turns.
+        firstMark = first.transform.position;
+        secondMark = second.transform.position;
         var leaveFirst = WatchLaneBehindHut(firstMark);
         var leaveSecond = new List<Vector3> { secondMark };
         leaveSecond.AddRange(leaveFirst);
@@ -414,6 +415,8 @@ public partial class Chapter1PerformanceController
         Chapter1IncidentRig second, List<Vector3> secondPath, List<Chapter1IncidentRig> crowd, float speedInHeights, float trailingGap = 0f)
     {
         var routes = new WeddingRetreatRoutes(this, WatchFireObstacleCenter(), doorwayHeight);
+        foreach (var witness in crowd)
+            if (witness && witness.gameObject.activeInHierarchy) routes.AvoidActor(witness.transform.position);
         firstPath = routes.Follow(firstPath);
         secondPath = routes.Follow(secondPath);
         float a = WatchPathLength(firstPath), b = Mathf.Max(0f, WatchPathLength(secondPath) - trailingGap);

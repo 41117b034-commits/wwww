@@ -59,7 +59,8 @@ public sealed class Chapter1WeddingFishPlate : MonoBehaviour
     }
 
     private ServingHand left, right;
-    private float stature;
+    private float stature, leftHandShare;
+    internal bool RightHandHoldsCup { get; set; }
     [SerializeField] private Transform fishRest, leftSupport, rightSupport;
     [SerializeField] private ReceiverPalms[] receiverPalms;
     public Transform FishRest => fishRest;
@@ -91,8 +92,11 @@ public sealed class Chapter1WeddingFishPlate : MonoBehaviour
         Vector3 forward = Vector3.Cross(across, Vector3.up);
         Vector3 center = (left.shoulder.position + right.shoulder.position) * .5f
             + (forward * .218f - Vector3.up * .144f) * stature;
+        leftHandShare = Mathf.MoveTowards(leftHandShare, RightHandHoldsCup ? 1f : 0f, Time.deltaTime * 3.2f);
+        center -= across * (.14f * stature * leftHandShare);
         transform.SetPositionAndRotation(center, Quaternion.LookRotation(forward) * Quaternion.Euler(9f, 0f, 0f));
-        left.Support(leftSupport.position, leftSupport.forward, leftSupport.up, -across);
-        right.Support(rightSupport.position, rightSupport.forward, rightSupport.up, across);
+        Vector3 support = Vector3.Lerp(leftSupport.position, center - transform.up * (.014f * stature), leftHandShare);
+        left.Support(support, leftSupport.forward, leftSupport.up, -across);
+        if (!RightHandHoldsCup) right.Support(rightSupport.position, rightSupport.forward, rightSupport.up, across);
     }
 }

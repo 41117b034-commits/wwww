@@ -103,8 +103,16 @@ public partial class Chapter1PerformanceController
         firstRig.batonVisible = secondRig.batonVisible = true;
         if (incidentHutDoor) incidentHutDoor.gameObject.SetActive(true);
         LeaveElderCupAtStand();
+        LeaveBrideCupAtFeast();
 
-        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring);
+        var entranceLanes = new WeddingRetreatRoutes(this, ring, height);
+        entranceLanes.AvoidWalk(firstPath);
+        entranceLanes.AvoidWalk(secondPath);
+        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring, entranceLanes);
+        var guardPath = routes.Follow(new List<Vector3> { secondEnd, guardMark });
+        var guestRoutes = new WeddingRetreatRoutes(this, ring, height);
+        guestRoutes.AvoidActor(firstEnd);
+        guestRoutes.AvoidWalk(guardPath);
         incidentCameraView = GetPlayerViewTransform();
         if (incidentCameraView)
         {
@@ -128,6 +136,14 @@ public partial class Chapter1PerformanceController
             Vector3 focus = Vector3.Lerp(pair, ring, .66f) + Vector3.up * (.57f * height);
             return (eye, focus);
         }
+        // At the cut away from the banquet, release the serving pose before the
+        // bride needs her hands for the incident. The plate also drives both wrists.
+        if (femaleVillagerActor)
+            foreach (var dish in femaleVillagerActor.GetComponentsInChildren<Chapter1WeddingFishPlate>(true))
+            {
+                dish.gameObject.SetActive(false);
+                Destroy(dish.gameObject);
+            }
         var rear = BehindOfficers();
         SetDoorwayCamera(rear.eye, rear.focus, 57f);
         if (weddingPlayerSlotActive) SetWeddingPlayerSlotActive(false);
@@ -191,7 +207,7 @@ public partial class Chapter1PerformanceController
             guest.recoilStart = routes.ClearStart(guest.actor.position);
             if (guest.recoilStart != guest.actor.position) PlaceDoorwayActor(guest.rig, guest.recoilStart);
             float clearance = height * (1.12f + .095f * (i % 4));
-            guest.path = routes.Follow(BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance));
+            guest.path = guestRoutes.Follow(BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance));
             guest.length = WatchPathLength(guest.path);
             guest.duration = Mathf.Max(1.15f, guest.length / (height * .74f));
             if ((i % 3) == 2) yield return null;
@@ -199,7 +215,6 @@ public partial class Chapter1PerformanceController
         var wide = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
         SetDoorwayCamera(wide.eye, wide.focus, 50f);
         SetWeddingDramaBeat("crowd-retreat-wide");
-        var guardPath = routes.Follow(new List<Vector3> { secondEnd, guardMark });
         float guardLength = WatchPathLength(guardPath);
         float guardDuration = guardLength / (.74f * height);
         float guardTime = 0f;
@@ -319,16 +334,10 @@ public partial class Chapter1PerformanceController
         return (eye, focus);
     }
 
-    private List<WeddingRetreatActor> PlanWeddingCrowdRetreat(Vector3 center, float height, Vector3 officer, Vector3 fire)
+    private List<WeddingRetreatActor> PlanWeddingCrowdRetreat(Vector3 center, float height, Vector3 officer, Vector3 fire, WeddingRetreatRoutes entranceLanes)
     {
         var crowd = new List<WeddingRetreatActor>();
-        var actors = new List<Transform>();
-        AddWeddingRetreatActor(actors, groomActor);
-        AddWeddingRetreatActor(actors, femaleVillagerActor);
-        AddWeddingDeliveryGuests(actors, wineDeliveryTargets);
-        AddWeddingDeliveryGuests(actors, foodDeliveryTargets);
-        foreach (var dancer in weddingCrowdDancers)
-            if (dancer) AddWeddingRetreatActor(actors, dancer.transform);
+        var actors = WeddingIncidentCast();
 
         // The reception guests are at distant tables before this cut. The twelve
         // dancers keep their actual circle and animation until the order is complete.
@@ -415,7 +424,7 @@ public partial class Chapter1PerformanceController
                     for (int n = 0; n < 5; n++)
                     {
                         Vector3 spot = edge + Vector3.forward * ((1.05f - .22f * n) * height);
-                        if (!routes.CanStand(spot) || crowd.Exists(other => other.rig &&
+                        if (!entranceLanes.CanStand(spot) || crowd.Exists(other => other.rig &&
                             GetFlatDistance(other.actor.position, spot) < .48f * height)) continue;
                         start = spot;
                         break;
@@ -431,7 +440,7 @@ public partial class Chapter1PerformanceController
             if (!dancing)
             {
                 PrepareRetreatRig(member);
-                PlaceDoorwayActor(member.rig, routes.ClearStart(start));
+                PlaceDoorwayActor(member.rig, entranceLanes.ClearStart(start));
                 member.rig.Face((actor == groomActor ? officer : fire) - start);
             }
             crowd.Add(member);
@@ -462,6 +471,18 @@ public partial class Chapter1PerformanceController
         guest.rig.smoothLocomotion = true;
         guest.rig.strideScale = .9f;
         if (actor.TryGetComponent(out Chapter1NpcGrounding grounding)) grounding.enabled = false;
+    }
+
+    private List<Transform> WeddingIncidentCast()
+    {
+        var actors = new List<Transform>();
+        AddWeddingRetreatActor(actors, groomActor);
+        AddWeddingRetreatActor(actors, femaleVillagerActor);
+        AddWeddingDeliveryGuests(actors, wineDeliveryTargets);
+        AddWeddingDeliveryGuests(actors, foodDeliveryTargets);
+        foreach (var dancer in weddingCrowdDancers)
+            if (dancer) AddWeddingRetreatActor(actors, dancer.transform);
+        return actors;
     }
 
     private void AddWeddingDeliveryGuests(List<Transform> actors, Transform[] targets)

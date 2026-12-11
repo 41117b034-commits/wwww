@@ -15,6 +15,51 @@ public partial class Chapter1PerformanceController
         readonly List<Bounds> props = new List<Bounds>();
         readonly List<Bounds> furnitureClearance = new List<Bounds>();
 
+        // Centre lines occupied by another actor for this shot, with clearance for both shoulders.
+        readonly List<(Vector2 from, Vector2 to)> occupied = new List<(Vector2, Vector2)>();
+        static Vector2 Ground(Vector3 p) => new Vector2(p.x, p.z);
+
+        public void AvoidActor(Vector3 position) => occupied.Add((Ground(position), Ground(position)));
+
+        public void AvoidWalk(List<Vector3> path)
+        {
+            for (int i = 1; i < path.Count; i++) occupied.Add((Ground(path[i - 1]), Ground(path[i])));
+        }
+
+        static float SqrDistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+        {
+            Vector2 delta = b - a;
+            float t = delta.sqrMagnitude > .000001f ? Mathf.Clamp01(Vector2.Dot(point - a, delta) / delta.sqrMagnitude) : 0f;
+            return (point - a - delta * t).sqrMagnitude;
+        }
+
+        static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
+
+        bool SpaceBetweenActors(Vector3 from, Vector3 to)
+        {
+            if (occupied.Count == 0) return true;
+            Vector2 a = Ground(from), b = Ground(to), travel = b - a;
+            float clearance = height * .43f;
+            float limit = clearance * clearance;
+            foreach (var lane in occupied)
+            {
+                if (SqrDistanceToSegment(b, lane.from, lane.to) < limit) return false;
+                if (travel.sqrMagnitude < .000001f) continue;
+                // A dancer can already be in the guard's forthcoming lane when the music stops.
+                // Their first step may increase separation from there, never cut closer.
+                float initial = SqrDistanceToSegment(a, lane.from, lane.to);
+                float required = initial < limit ? initial - .00001f : limit;
+                if (SqrDistanceToSegment(lane.from, a, b) < required ||
+                    SqrDistanceToSegment(lane.to, a, b) < required) return false;
+                Vector2 other = lane.to - lane.from, offset = lane.from - a;
+                float denominator = Cross(travel, other);
+                if (Mathf.Abs(denominator) < .00001f) continue;
+                float t = Cross(offset, other) / denominator, u = Cross(offset, travel) / denominator;
+                if (required > 0f && t >= 0f && t <= 1f && u >= 0f && u <= 1f) return false;
+            }
+            return true;
+        }
+
         public WeddingRetreatRoutes(Chapter1PerformanceController owner, Vector3 fire, float height)
         {
             this.owner = owner;
@@ -42,7 +87,9 @@ public partial class Chapter1PerformanceController
             }
         }
 
-        public bool CanStand(Vector3 spot)
+        public bool CanStand(Vector3 spot) => SpaceBetweenActors(spot, spot) && ClearGround(spot);
+
+        bool ClearGround(Vector3 spot)
         {
             if (owner.GetFlatDistance(spot, fire) < height * .76f) return false;
             foreach (Bounds bounds in props)
@@ -77,7 +124,7 @@ public partial class Chapter1PerformanceController
             !(hit is TerrainCollider) && !(hit is CharacterController) && !hit.GetComponentInParent<Animator>()
             && hit.bounds.max.y >= floor + height * .12f && !(owner.playerRoot && hit.transform.IsChildOf(owner.playerRoot));
 
-        public Vector3 ClearStart(Vector3 spot, Vector3 companion = default)
+        public Vector3 ClearStart(Vector3 spot, Vector3 companion = default, bool walkOut = false)
         {
             if (ClearAt(spot, companion)) return spot;
             Vector3 radial = Vector3.ProjectOnPlane(spot - fire, Vector3.up).normalized;
@@ -87,7 +134,7 @@ public partial class Chapter1PerformanceController
             {
                 float turn = ((i + 1) / 2) * (i % 2 == 0 ? 22.5f : -22.5f);
                 Vector3 candidate = spot + Quaternion.AngleAxis(turn, Vector3.up) * radial * (height * .10f * ring);
-                if (ClearAt(candidate, companion)) return candidate;
+                if (ClearAt(candidate, companion) && (!walkOut || OpenLane(spot, candidate, companion))) return candidate;
             }
             return spot;
         }
@@ -98,16 +145,23 @@ public partial class Chapter1PerformanceController
                 (CanWalkAt(spot + companion) && CanWalkAt(spot - companion)));
         }
 
-        bool CanWalkAt(Vector3 spot)
+        bool CanWalkAt(Vector3 spot) => SpaceBetweenActors(spot, spot) && ClearFooting(spot);
+
+        bool ClearFooting(Vector3 spot)
         {
             foreach (var box in furnitureClearance)
                 if (box.Contains(new Vector3(spot.x, box.center.y, spot.z))) return false;
-            return CanStand(spot);
+            return ClearGround(spot);
         }
 
         public List<Vector3> Follow(List<Vector3> marks, Vector3 companion = default)
         {
             var path = new List<Vector3> { marks[0] };
+            if (occupied.Count > 0 && !ClearAt(marks[0], companion))
+            {
+                Vector3 escape = ClearStart(marks[0], companion, walkOut: true);
+                if (escape != marks[0]) path.Add(escape);
+            }
             for (int i = 1; i < marks.Count; i++)
             {
                 Vector3 start = path[path.Count - 1], end = ClearStart(marks[i], companion);
@@ -193,7 +247,7 @@ public partial class Chapter1PerformanceController
 
         bool CanTraverse(Vector3 start, Vector3 end)
         {
-            if (!CanWalkAt(start) || !CanWalkAt(end)) return false;
+            if (!SpaceBetweenActors(start, end) || !ClearFooting(start) || !ClearFooting(end)) return false;
             Vector3 flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
             float length = flat.magnitude;
             if (length < .001f) return true;
