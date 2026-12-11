@@ -87,6 +87,14 @@ public partial class Chapter1PerformanceController
         Vector3 guardMark = firstEnd - (side * .78f + heading * 2.18f) * height;
         Vector3 firstStart = firstEnd - heading * (1.55f * height);
         Vector3 secondStart = secondEnd - heading * (1.76f * height);
+        var routes = new WeddingRetreatRoutes(this, ring, height);
+        firstStart = routes.ClearStart(firstStart);
+        secondStart = routes.ClearStart(secondStart);
+        var firstPath = routes.Follow(new List<Vector3> { firstStart, firstEnd });
+        var secondPath = routes.Follow(new List<Vector3> { secondStart, secondEnd });
+        firstEnd = firstPath[firstPath.Count - 1];
+        secondEnd = secondPath[secondPath.Count - 1];
+        float firstLength = WatchPathLength(firstPath), secondLength = WatchPathLength(secondPath);
         PlaceDoorwayActor(firstRig, firstStart);
         PlaceDoorwayActor(secondRig, secondStart);
         firstRig.Face(heading);
@@ -125,13 +133,13 @@ public partial class Chapter1PerformanceController
         if (weddingPlayerSlotActive) SetWeddingPlayerSlotActive(false);
         yield return Fade(1f, 0f, .23f);
         SetWeddingDramaBeat("police-entrance-short");
-        const float walkSeconds = 3.1f;
+        float walkSeconds = Mathf.Max(3.1f, Mathf.Max(firstLength, secondLength) / (.60f * height));
         for (float elapsed = 0f; elapsed < walkSeconds + .25f; elapsed += Time.deltaTime)
         {
             firstRig.walking = elapsed < walkSeconds;
             secondRig.walking = elapsed > .25f;
-            PlaceDoorwayActor(firstRig, Vector3.Lerp(firstStart, firstEnd, WatchWalkProgress(Mathf.Clamp01(elapsed / walkSeconds))));
-            PlaceDoorwayActor(secondRig, Vector3.Lerp(secondStart, secondEnd, WatchWalkProgress(Mathf.Clamp01((elapsed - .25f) / walkSeconds))));
+            SampleWatchPath(firstRig, firstPath, firstLength * WatchWalkProgress(Mathf.Clamp01(elapsed / walkSeconds)));
+            SampleWatchPath(secondRig, secondPath, secondLength * WatchWalkProgress(Mathf.Clamp01((elapsed - .25f) / walkSeconds)));
             rear = BehindOfficers();
             SetDoorwayCamera(rear.eye, rear.focus, 57f);
             yield return null;
@@ -180,9 +188,10 @@ public partial class Chapter1PerformanceController
         {
             var guest = crowd[i];
             PrepareRetreatRig(guest);
-            guest.recoilStart = guest.actor.position;
+            guest.recoilStart = routes.ClearStart(guest.actor.position);
+            if (guest.recoilStart != guest.actor.position) PlaceDoorwayActor(guest.rig, guest.recoilStart);
             float clearance = height * (1.12f + .095f * (i % 4));
-            guest.path = BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance);
+            guest.path = routes.Follow(BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance));
             guest.length = WatchPathLength(guest.path);
             guest.duration = Mathf.Max(1.15f, guest.length / (height * .74f));
             if ((i % 3) == 2) yield return null;
@@ -190,8 +199,9 @@ public partial class Chapter1PerformanceController
         var wide = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
         SetDoorwayCamera(wide.eye, wide.focus, 50f);
         SetWeddingDramaBeat("crowd-retreat-wide");
-        Vector3 guardTravel = Vector3.ProjectOnPlane(guardMark - secondEnd, Vector3.up);
-        float guardDuration = guardTravel.magnitude / (.74f * height);
+        var guardPath = routes.Follow(new List<Vector3> { secondEnd, guardMark });
+        float guardLength = WatchPathLength(guardPath);
+        float guardDuration = guardLength / (.74f * height);
         float guardTime = 0f;
         secondRig.pointTarget = null;
         secondRig.pointProgress = 0f;
@@ -200,12 +210,13 @@ public partial class Chapter1PerformanceController
             bool gathered = UpdateWeddingCrowdRetreat(crowd, elapsed, first.position, true);
             if (guardTime < guardDuration)
             {
+                WatchPathPoint(guardPath, guardLength * WatchWalkProgress(guardTime / guardDuration), out var guardTravel);
                 TurnDoorwayActor(secondRig, guardTravel, 190f);
                 secondRig.walking = Vector3.Angle(secondRig.Forward, guardTravel) < 6f;
                 if (secondRig.walking)
                 {
                     guardTime = Mathf.Min(guardTime + Time.deltaTime, guardDuration);
-                    PlaceDoorwayActor(secondRig, Vector3.Lerp(secondEnd, guardMark, WatchWalkProgress(guardTime / guardDuration)));
+                    SampleWatchPath(secondRig, guardPath, guardLength * WatchWalkProgress(guardTime / guardDuration));
                 }
             }
             else
@@ -420,7 +431,7 @@ public partial class Chapter1PerformanceController
             if (!dancing)
             {
                 PrepareRetreatRig(member);
-                PlaceDoorwayActor(member.rig, start);
+                PlaceDoorwayActor(member.rig, routes.ClearStart(start));
                 member.rig.Face((actor == groomActor ? officer : fire) - start);
             }
             crowd.Add(member);
@@ -446,7 +457,7 @@ public partial class Chapter1PerformanceController
         var animator = actor.GetComponentInChildren<Animator>(true);
         if (animator) animator.applyRootMotion = false;
         if (!actor.TryGetComponent(out guest.rig)) guest.rig = actor.gameObject.AddComponent<Chapter1IncidentRig>();
-        guest.rig.Initialize(animator, false, .35f);
+        guest.rig.Initialize(animator, false, .35f, useBindFootHeading: true);
         guest.rig.walking = false;
         guest.rig.smoothLocomotion = true;
         guest.rig.strideScale = .9f;

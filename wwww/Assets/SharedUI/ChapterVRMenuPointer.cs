@@ -13,6 +13,7 @@ using UnityEngine.XR.OpenXR;
 public sealed class ChapterVRMenuPointer : MonoBehaviour
 {
     internal float Reach { get; set; } = 5f;
+    internal float UnitsPerMetre { get; set; } = 1f;
     const InputTrackingState PoseTracked = InputTrackingState.Position | InputTrackingState.Rotation;
     static readonly InputFeatureUsage<Vector3> AimPosition = new InputFeatureUsage<Vector3>("PointerPosition");
     static readonly InputFeatureUsage<Quaternion> AimRotation = new InputFeatureUsage<Quaternion>("PointerRotation");
@@ -151,9 +152,10 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         if (device != hand.device) { Clear(hand, other); hand.device = device; }
         if (!TryAimPose(device, out var pose)) { Clear(hand, other); return; }
         trackedFrame = Time.frameCount;
-        Vector3 origin = camera.transform.position + rotation * (pose.position - head);
+        Vector3 origin = camera.transform.position + rotation * ((pose.position - head) * UnitsPerMetre);
         Vector3 direction = rotation * pose.rotation * Vector3.forward;
-        Vector3 end = origin + direction * Reach;
+        float reach = Reach * UnitsPerMetre;
+        Vector3 end = origin + direction * reach;
         Selectable target = null;
         bool show = modal;
         if (modal || visibleContextButtons.Count > 0)
@@ -164,10 +166,10 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
                 if (!caster) caster = board.gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
             }
             var plane = new Plane(board.transform.forward, board.transform.position);
-            if (plane.Raycast(new Ray(origin, direction), out var distance) && distance < Reach)
+            if (plane.Raycast(new Ray(origin, direction), out var distance) && distance <= reach)
                 end = origin + direction * distance;
             hand.points[0] = origin;
-            hand.points[1] = origin + direction * Reach;
+            hand.points[1] = origin + direction * reach;
             hits.Clear();
             caster.Raycast(hand.pointer, hits);
             if (hits.Count > 0)
@@ -264,7 +266,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         line.useWorldSpace = true;
         line.positionCount = count;
         line.loop = loop;
-        line.startWidth = line.endWidth = width;
+        line.startWidth = line.endWidth = width * UnitsPerMetre;
         line.shadowCastingMode = ShadowCastingMode.Off;
         line.receiveShadows = false;
         line.sortingOrder = board.sortingOrder + 1;
@@ -285,7 +287,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             if (!hand.ring) hand.ring = MakeLine(hand.node + " UI cursor", Circle.Length, .0035f, true);
             hand.ring.enabled = true;
             hand.ring.startColor = hand.ring.endColor = color;
-            Vector3 across = board.transform.right * .015f, up = board.transform.up * .015f;
+            float radius = .015f * UnitsPerMetre;
+            Vector3 across = board.transform.right * radius, up = board.transform.up * radius;
             for (int i = 0; i < Circle.Length; ++i)
                 hand.ring.SetPosition(i, end + across * Circle[i].x + up * Circle[i].y);
         }

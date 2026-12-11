@@ -82,7 +82,7 @@ public partial class Chapter1PerformanceController
     {
         var rig = actor.GetComponent<Chapter1IncidentRig>();
         if (rig == null) rig = actor.gameObject.AddComponent<Chapter1IncidentRig>();
-        rig.Initialize(actor.GetComponentInChildren<Animator>(true), isPolice);
+        rig.Initialize(actor.GetComponentInChildren<Animator>(true), isPolice, useBindFootHeading: true);
         return rig;
     }
     void PreparePoliceProportions()
@@ -165,6 +165,9 @@ public partial class Chapter1PerformanceController
         Vector3 aisle = brideStart - (doorwayRight * .28f + doorwayOut * 1.28f) * doorwayHeight;
         var path = BuildWeddingRetreatPath(officer.position, aisle, WatchFireObstacleCenter(), doorwayHeight * 1.2f);
         path.Add(officerAtBride);
+        var routes = new WeddingRetreatRoutes(this, WatchFireObstacleCenter(), doorwayHeight);
+        path = routes.Follow(path);
+        officerAtBride = path[path.Count - 1];
         float distance = WatchPathLength(path);
         float runSeconds = Mathf.Max(0.95f, distance / (doorwayHeight * 1.38f));
         SetWeddingDramaBeat("police-run-to-bride");
@@ -234,6 +237,10 @@ public partial class Chapter1PerformanceController
         var escort = BuildWeddingRetreatPath(besideJars, arrival, fire,
             fireRadius + halfWidth.magnitude + .30f * doorwayHeight);
         escort.Insert(0, pickup);
+        escort = routes.Follow(escort, halfWidth);
+        arrival = escort[escort.Count - 1];
+        doorwayPoliceRest = arrival + halfWidth;
+        doorwayVictimRest = arrival - halfWidth;
         float escortLength = WatchPathLength(escort);
         bool atDoorView = false;
         float dragSeconds = Mathf.Max(incidentDoorDragSeconds, escortLength / (doorwayHeight * 0.49f));

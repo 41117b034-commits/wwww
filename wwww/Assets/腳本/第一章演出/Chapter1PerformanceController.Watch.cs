@@ -280,6 +280,7 @@ public partial class Chapter1PerformanceController
         };
         var moving = new List<WeddingRetreatActor>();
         Vector3 fire = WatchFireObstacleCenter();
+        var routes = new WeddingRetreatRoutes(this, fire, doorwayHeight);
         foreach (Vector3 slot in slots)
         {
             Chapter1IncidentRig closest = null;
@@ -292,6 +293,7 @@ public partial class Chapter1PerformanceController
             if (closest == null) break;
             available.Remove(closest);
             var path = BuildWeddingRetreatPath(closest.transform.position, slot, fire, doorwayHeight * 1.3f);
+            path = routes.Follow(path);
             float length = WatchPathLength(path);
             float seconds = Mathf.Max(3f, length / (doorwayHeight * 0.60f));
             moving.Add(new WeddingRetreatActor { actor = closest.transform, rig = closest,
@@ -411,7 +413,10 @@ public partial class Chapter1PerformanceController
     IEnumerator WalkWatchPaths(Chapter1IncidentRig first, List<Vector3> firstPath,
         Chapter1IncidentRig second, List<Vector3> secondPath, List<Chapter1IncidentRig> crowd, float speedInHeights, float trailingGap = 0f)
     {
-        float a = WatchPathLength(firstPath), b = WatchPathLength(secondPath) - trailingGap;
+        var routes = new WeddingRetreatRoutes(this, WatchFireObstacleCenter(), doorwayHeight);
+        firstPath = routes.Follow(firstPath);
+        secondPath = routes.Follow(secondPath);
+        float a = WatchPathLength(firstPath), b = Mathf.Max(0f, WatchPathLength(secondPath) - trailingGap);
         // Finish the turn before travelling so the first steps do not slide
         // sideways while the officers are still facing the courtyard.
         Quaternion firstFrom = first.transform.rotation, secondFrom = second.transform.rotation;
@@ -477,7 +482,7 @@ public partial class Chapter1PerformanceController
     {
         Vector3 point = WatchPathPoint(path, distance, out var tangent);
         TurnDoorwayActor(rig, tangent, 130f);
-        rig.walking = true;
+        rig.walking = GetFlatDistance(point, rig.transform.position) > .0002f;
         PlaceWatchActor(rig, point);
     }
 

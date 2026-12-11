@@ -22,6 +22,37 @@ public class Chapter1ChoiceUI : MonoBehaviour
         HideInstant();
     }
 
+    RectTransform[] layoutRects;
+    Vector2[] savedMin, savedMax;
+
+    public void SetHeadsetLayout(bool headset)
+    {
+        if (!optionAButton || !optionBButton || !questionText) return;
+        if (layoutRects == null)
+        {
+            layoutRects = new[] { (RectTransform)transform, questionText.rectTransform,
+                (RectTransform)optionAButton.transform, (RectTransform)optionBButton.transform };
+            savedMin = System.Array.ConvertAll(layoutRects, r => r.anchorMin);
+            savedMax = System.Array.ConvertAll(layoutRects, r => r.anchorMax);
+        }
+        if (!headset)
+        {
+            for (int i = 0; i < layoutRects.Length; ++i)
+                SetAnchors(layoutRects[i], savedMin[i], savedMax[i]);
+            return;
+        }
+        SetAnchors(layoutRects[0], new Vector2(.29f, .27f), new Vector2(.71f, .70f));
+        SetAnchors(layoutRects[1], new Vector2(.06f, .71f), new Vector2(.94f, .96f));
+        SetAnchors(layoutRects[2], new Vector2(.09f, .39f), new Vector2(.91f, .66f));
+        SetAnchors(layoutRects[3], new Vector2(.09f, .07f), new Vector2(.91f, .34f));
+    }
+
+    static void SetAnchors(RectTransform rect, Vector2 min, Vector2 max)
+    {
+        rect.anchorMin = min;
+        rect.anchorMax = max;
+    }
+
     public void Bind(Chapter1PerformanceController target)
     {
         controller = target;

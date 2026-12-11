@@ -35,6 +35,7 @@ public partial class Chapter1PerformanceController
             case "今天的事，族人不會忘記。": id = "memory"; break;
             case "住手！放開她！": id = "intervene"; break;
             case "不要！放開我！": id = "refuse"; break;
+            case DoorwayProtest: id = "bride_protest"; break;
             default: return null;
         }
         return Resources.Load<AudioClip>("Chapter1Voice/Wedding/" + id);

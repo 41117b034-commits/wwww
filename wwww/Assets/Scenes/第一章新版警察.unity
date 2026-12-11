@@ -3352,6 +3352,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 81a9b45bb50eb924797ea1a8ad2a5819, type: 3}
       insertIndex: -1
       addedObject: {fileID: 422558636}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 81a9b45bb50eb924797ea1a8ad2a5819, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 422558637}
   m_SourcePrefab: {fileID: 100100000, guid: 81a9b45bb50eb924797ea1a8ad2a5819, type: 3}
 --- !u!1 &286379329 stripped
 GameObject:
@@ -4598,8 +4601,8 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 81a9b45bb50eb924797ea1a8ad2a5819, type: 3}
   m_PrefabInstance: {fileID: 285941723}
   m_PrefabAsset: {fileID: 0}
---- !u!65 &422558635
-BoxCollider:
+--- !u!64 &422558635
+MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -4616,9 +4619,25 @@ BoxCollider:
   m_IsTrigger: 0
   m_ProvidesContacts: 0
   m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 0.009775088, y: 0.009812929, z: 0.0061759986}
-  m_Center: {x: 0.0000019838553, y: -0.000003509266, z: -0.001231766}
+  serializedVersion: 5
+  m_Convex: 1
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 4300000, guid: c6f3dcc89b26489da04740f1986a187b, type: 2}
+--- !u!114 &422558637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 422558631}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5ac75ceb448466aba12de1dc89271f2, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  distantRoast: {fileID: 4300000, guid: 22dbbbd65b0f49578c743aa0fd700537, type: 2}
+  nearRoast: {fileID: 4300000, guid: a11a43e65c8a40538fa70734ab8ef4a9, type: 2}
+  nearStand: {fileID: 4300000, guid: 651f472a6279e4e41aa925c0347e5fe3, type: 2}
 --- !u!82 &422558636
 AudioSource:
   m_ObjectHideFlags: 0
@@ -5018,7 +5037,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1
@@ -6799,7 +6818,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1
@@ -7105,7 +7124,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1
@@ -8592,7 +8611,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1
@@ -16203,7 +16222,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1
@@ -16928,7 +16947,7 @@ MonoBehaviour:
   pelvisBobHeightRatio: 0.012
   pelvisWeightShiftRatio: 0.007
   useSkeletonLegBendAxis: 1
-  stabilizeFootFacing: 0
+  stabilizeFootFacing: 1
   footFacingWeight: 1
   maxFootYawCorrection: 120
   faceCenter: 1

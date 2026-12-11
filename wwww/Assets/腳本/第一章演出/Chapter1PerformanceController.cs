@@ -7927,8 +7927,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
                 handHoldDriver.enabled = false;
             }
 
-            // Bone offsets are only safe on a validated Humanoid avatar.
-            // Generic rigs keep their authored pose so their meshes stay intact.
+            // Add knee and pelvis motion only to a validated Humanoid avatar.
             bool hasSafeHumanoidRig = animator.avatar != null
                 && animator.avatar.isValid
                 && animator.isHuman;
@@ -7937,7 +7936,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             dancer.kneeBendDegrees = 16f;
             dancer.pelvisBobHeightRatio = 0.007f;
             dancer.pelvisWeightShiftRatio = 0.004f;
-            dancer.stabilizeFootFacing = false;
+            dancer.stabilizeFootFacing = true;
             dancer.individualTempoVariation = 0f;
             dancer.individualPhaseVariation = 0f;
             dancer.faceCenter = true;

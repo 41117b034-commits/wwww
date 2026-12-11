@@ -139,6 +139,9 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
     public bool smoothLocomotion;
     public float weddingAlarm;
     float locomotionWeight;
+    // Fore/aft ankle reach in half a stance. An unencumbered officer can take
+    // a longer step than the bride and her escort moving side by side.
+    float WalkReach => Height * strideScale * (police && !running && !gripPartner ? .155f : .115f);
     Vector3 pushRearAnkle;
     bool pushing;
 
@@ -743,7 +746,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         if (!frozen)
         {
             float stridePhase = walking ? Mathf.Min(distance, Height * .2f)
-                / Mathf.Max(.1f, Height * .23f * strideScale / .6f) * Mathf.PI * 2f : 0f;
+                / Mathf.Max(.1f, 2f * WalkReach / .6f) * Mathf.PI * 2f : 0f;
             float recoveryPhase = resisting ? Time.deltaTime * (5.4f + .45f * Mathf.Sin(Time.time * 1.31f))
                 * (1f - locomotionWeight) : 0f;
             phase += Mathf.Max(stridePhase, recoveryPhase);
@@ -759,19 +762,21 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Transform spine = B(HumanBodyBones.Spine);
             if (spine != null) spine.rotation = Quaternion.AngleAxis(12f * effort, right) * spine.rotation;
         }
-        if (departureWalk)
+        bool marching = police && !running && !gripPartner && (walking || locomotionWeight > 0f);
+        if (departureWalk || marching)
         {
             // Longer steps need some knee flexion. Keep the chest open and the gaze
             // steady while the weight moves from one boot to the other.
-            float shift = Mathf.Sin(phase) * locomotionWeight;
-            hips.position += (Vector3.down * (.036f + .004f * Mathf.Cos(phase * 2f)) * locomotionWeight
+            float shift = Mathf.Sin(phase + .25f) * locomotionWeight;
+            // Rise over the supporting leg at midstance; lower only at weight transfer.
+            hips.position += (Vector3.down * (.010f + .009f * Mathf.Cos(phase * 2f)) * locomotionWeight
                 + right * (.009f * shift)) * Height;
             hips.rotation = Quaternion.AngleAxis(4f * shift, Vector3.up) * hips.rotation;
             var spine = B(HumanBodyBones.Spine);
-            if (spine) spine.rotation = Quaternion.AngleAxis(-8f * shift, Vector3.up)
-                * Quaternion.AngleAxis(-5f, right) * spine.rotation;
+            if (spine) spine.rotation = Quaternion.AngleAxis(-6f * shift, Vector3.up)
+                * Quaternion.AngleAxis(3f * locomotionWeight, right) * spine.rotation;
             head.rotation = Quaternion.AngleAxis(4f * shift, Vector3.up)
-                * Quaternion.AngleAxis(-4f, right) * head.rotation;
+                * Quaternion.AngleAxis(-2f * locomotionWeight, right) * head.rotation;
         }
         if (weddingStepProgress >= 0f)
             hips.position -= Vector3.up * (Height * .035f * weddingStepProgress);
@@ -793,7 +798,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         ApplyLeg(rightThigh, rightCalf, rightFoot, rightAnkle, rightFootRotation, phase + Mathf.PI);
         if (locomotionWeight > 0f)
         {
-            float swing = departureWalk
+            float swing = departureWalk || marching
                 ? Mathf.Cos(phase) * 14f * strideScale * locomotionWeight
                 : Mathf.Sin(phase) * 14f * strideScale * locomotionWeight;
             leftArm.rotation = Quaternion.AngleAxis(swing, right) * leftArm.rotation;
@@ -848,7 +853,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             Vector3 side = batonInLeftHand ? -right : right;
             Transform arm = batonInLeftHand ? leftArm : rightArm, elbow = batonInLeftHand ? leftElbow : rightElbow, hand = batonInLeftHand ? leftHand : rightHand;
             Vector3 hold = arm.position - Vector3.up * Height * 0.30f + side * Height * 0.09f + Forward * Height * 0.055f;
-            if (departureWalk)
+            if (departureWalk || marching)
             {
                 float handSwing = Mathf.Cos(phase + (batonInLeftHand ? 0f : Mathf.PI));
                 hold = arm.position - Vector3.up * Height * .29f + side * Height * .082f
@@ -856,7 +861,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
             }
             Solve(arm, elbow, hand, hold, -Forward + side * 0.4f);
         }
-        if (police && departureWalk && gripPartner == null && !strike && pointTarget == null)
+        if (police && (departureWalk || marching) && gripPartner == null && !strike && pointTarget == null)
         {
             // Solve the free arm too: the imported idle pose places its wrist
             // against the hip even when the shoulder is swung for locomotion.
@@ -1150,9 +1155,8 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         else if (locomotionWeight > 0f)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
-            float stride = Height * 0.115f * strideScale;
-            float offset = WalkFootOffset(p) * stride;
-            float liftHeight = running ? 0.085f : departureWalk ? .047f : .035f;
+            float offset = WalkFootOffset(p) * WalkReach;
+            float liftHeight = running ? .085f : police || departureWalk ? .058f : .038f;
             float lift = cycle < 0.6f ? 0f : Mathf.Pow(Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI), 2f) * Height * liftHeight;
             Vector3 travel = gripPartner && dragDirection.sqrMagnitude > .01f ? dragDirection : Forward;
             target += (travel * offset + Vector3.up * lift) * locomotionWeight;
@@ -1203,11 +1207,14 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         Solve(thigh, calf, foot, target, kneeDirection);
         foot.rotation = footRotation;
-        if (departureWalk && locomotionWeight > 0f)
+        if ((police || departureWalk) && locomotionWeight > 0f && !running && !kicking && !gripPartner)
         {
             float cycle = Mathf.Repeat(p / (2f * Mathf.PI), 1f);
-            float swing = cycle < 0.6f ? 0f : Mathf.Sin((cycle - 0.6f) / 0.4f * Mathf.PI);
-            foot.rotation = Quaternion.AngleAxis(-9f * swing * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
+            // Heel contact, flat supporting sole, then toe-off and clearance on the return.
+            float roll = cycle < .14f ? Mathf.Lerp(-9f, 0f, Mathf.SmoothStep(0f, 1f, cycle / .14f))
+                : cycle < .42f ? 0f : cycle < .62f ? 13f * Mathf.SmoothStep(0f, 1f, (cycle - .42f) / .20f)
+                : Mathf.Lerp(13f, -9f, Mathf.SmoothStep(0f, 1f, (cycle - .62f) / .38f));
+            foot.rotation = Quaternion.AngleAxis(roll * locomotionWeight, Vector3.Cross(Vector3.up, Forward)) * foot.rotation;
         }
     }
     float RecoveryStepWeight => strugglingInPlace ? 1f : Mathf.Lerp(1f, .32f + .48f * braceWeight, locomotionWeight);

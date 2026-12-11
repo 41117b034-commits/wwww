@@ -83,7 +83,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         if (!wedding || !place) return;
         hostRig = GetComponent<Chapter1IncidentRig>();
         if (!hostRig) hostRig = gameObject.AddComponent<Chapter1IncidentRig>();
-        hostRig.Initialize(GetComponentInChildren<Animator>(), false);
+        hostRig.Initialize(GetComponentInChildren<Animator>(), false, useBindFootHeading: true);
         hostRig.smoothLocomotion = true;
         hostRig.strideScale = 1.08f;
         wearsWeddingShawl = wearsShawl;

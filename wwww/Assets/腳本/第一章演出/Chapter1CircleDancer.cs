@@ -278,6 +278,8 @@ public class Chapter1CircleDancer : MonoBehaviour
 
     private Transform leftHandBone;
     private Transform rightHandBone;
+    private Vector3 leftShoeForward, rightShoeForward;
+    private Transform calibratedLeftFoot, calibratedRightFoot;
     private Transform leftFootBone;
     private Transform rightFootBone;
     private Transform leftToesBone;
@@ -456,6 +458,7 @@ public class Chapter1CircleDancer : MonoBehaviour
     private void LateUpdate()
     {
         ApplyProceduralStepping();
+        if (IsActivelyDancing) StabilizeAnimatedFootFacing();
         if (IsActivelyDancing && headBone && danceCaller && danceCaller.TryGetDanceGuest(this, out Vector3 guest))
         {
             Vector3 inward = Vector3.ProjectOnPlane(center.position - transform.position, Vector3.up);
@@ -999,7 +1002,6 @@ public class Chapter1CircleDancer : MonoBehaviour
                 * sideShift;
         }
 
-        StabilizeAnimatedFootFacing();
     }
 
     private Vector3 GetProceduralLegBendAxis()
@@ -1032,11 +1034,33 @@ public class Chapter1CircleDancer : MonoBehaviour
             : Vector3.right;
     }
 
+    private void CacheShoeDirections()
+    {
+        // The scanned dancers have no toe bones. Read their anatomical forward in
+        // the undeformed skin, then express it separately in each ankle's axes.
+        foreach (var skin in animator.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (!skin.sharedMesh) continue;
+            var bones = skin.bones;
+            int l = System.Array.IndexOf(bones, leftFootBone), r = System.Array.IndexOf(bones, rightFootBone);
+            int h = System.Array.IndexOf(bones, hipsBone), head = System.Array.IndexOf(bones, headBone);
+            if (l < 0 || r < 0 || h < 0 || head < 0) continue;
+            var bind = skin.sharedMesh.bindposes;
+            if (bind.Length != bones.Length) continue;
+            Vector3 across = (Vector3)bind[r].inverse.GetColumn(3) - (Vector3)bind[l].inverse.GetColumn(3);
+            Vector3 up = (Vector3)bind[head].inverse.GetColumn(3) - (Vector3)bind[h].inverse.GetColumn(3);
+            Vector3 forward = Vector3.Cross(across, up).normalized;
+            leftShoeForward = bind[l].MultiplyVector(forward).normalized;
+            rightShoeForward = bind[r].MultiplyVector(forward).normalized;
+            return;
+        }
+    }
+
     private void StabilizeAnimatedFootFacing()
     {
         if (!stabilizeFootFacing
             || footFacingWeight <= 0f
-            || (leftToesBone == null && rightToesBone == null))
+            || (!leftToesBone && !rightToesBone && leftShoeForward == Vector3.zero && rightShoeForward == Vector3.zero))
         {
             return;
         }
@@ -1048,17 +1072,8 @@ public class Chapter1CircleDancer : MonoBehaviour
         Vector3 bodyForward = Vector3.Cross(bodyRight, bodyUp);
         bodyForward = Vector3.ProjectOnPlane(bodyForward, Vector3.up);
 
-        if (center != null)
-        {
-            Vector3 towardCenter = Vector3.ProjectOnPlane(
-                center.position - transform.position,
-                Vector3.up);
-            if (towardCenter.sqrMagnitude > 0.001f
-                && Vector3.Dot(bodyForward, towardCenter) < 0f)
-            {
-                bodyForward = -bodyForward;
-            }
-        }
+        if ((!leftUpperLegBone || !rightUpperLegBone) && center)
+            bodyForward = Vector3.ProjectOnPlane(center.position - transform.position, Vector3.up);
 
         if (bodyForward.sqrMagnitude < 0.001f)
         {
@@ -1066,22 +1081,23 @@ public class Chapter1CircleDancer : MonoBehaviour
         }
 
         bodyForward.Normalize();
-        StabilizeSingleFootFacing(leftFootBone, leftToesBone, bodyForward);
-        StabilizeSingleFootFacing(rightFootBone, rightToesBone, bodyForward);
+        StabilizeSingleFootFacing(leftFootBone, leftToesBone, leftShoeForward, bodyForward);
+        StabilizeSingleFootFacing(rightFootBone, rightToesBone, rightShoeForward, bodyForward);
     }
 
     private void StabilizeSingleFootFacing(
         Transform foot,
         Transform toes,
+        Vector3 shoeForward,
         Vector3 bodyForward)
     {
-        if (foot == null || toes == null)
+        if (!foot || (!toes && shoeForward == Vector3.zero))
         {
             return;
         }
 
         Vector3 currentForward = Vector3.ProjectOnPlane(
-            toes.position - foot.position,
+            toes ? toes.position - foot.position : foot.TransformDirection(shoeForward),
             Vector3.up);
         if (currentForward.sqrMagnitude < 0.0001f)
         {
@@ -1092,10 +1108,10 @@ public class Chapter1CircleDancer : MonoBehaviour
             currentForward.normalized,
             bodyForward,
             Vector3.up);
-        float correction = Mathf.Clamp(
-            yawError * Mathf.Clamp01(footFacingWeight),
-            -Mathf.Max(0f, maxFootYawCorrection),
-            Mathf.Max(0f, maxFootYawCorrection));
+        float limit = Mathf.Abs(yawError) > 120f ? 180f : Mathf.Max(0f, maxFootYawCorrection);
+        // Keep a dancer's natural toe-out and crossed-step accents within a comfortable cone.
+        float excess = yawError - Mathf.Clamp(yawError, -18f, 18f);
+        float correction = Mathf.Clamp(excess * Mathf.Clamp01(footFacingWeight), -limit, limit);
 
         foot.rotation = Quaternion.AngleAxis(correction, Vector3.up) * foot.rotation;
     }
@@ -1766,6 +1782,13 @@ public class Chapter1CircleDancer : MonoBehaviour
         rightToesBone = rightToesBone != null
             ? rightToesBone
             : FindRigBone(rigTransforms, "R_Toe", "RightToe", "RightToes", "Toe.R", "toe_r", "J_Bip_R_ToeBase");
+        if ((!leftToesBone || !rightToesBone) && leftFootBone && rightFootBone
+            && (calibratedLeftFoot != leftFootBone || calibratedRightFoot != rightFootBone))
+        {
+            calibratedLeftFoot = leftFootBone;
+            calibratedRightFoot = rightFootBone;
+            CacheShoeDirections();
+        }
         if (leftHandBone && rightHandBone && leftLowerArmBone && rightLowerArmBone && leftUpperArmBone && rightUpperArmBone &&
             (leftHandBone != calibratedLeftHand || rightHandBone != calibratedRightHand))
             CalibrateDancePalms();

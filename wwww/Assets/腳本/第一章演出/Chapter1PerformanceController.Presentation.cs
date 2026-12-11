@@ -97,7 +97,7 @@ public partial class Chapter1PerformanceController
             foodActionBadge = CreateActionBadge(foodDirection);
         }
         GameDialogueOverlay.Ensure(chapterCanvas);
-        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas);
+        if (chapterCanvas) ChapterVRMenuPointer.For(chapterCanvas).UnitsPerMetre = Chapter1PlayerScale.UnitsPerMetre;
         if (fadeCanvas)
             fadeCanvas.alpha = autoStartOnAwake || autoBeginStoryIfControllerExists ? 1f : 0f;
     }
@@ -268,16 +268,21 @@ public partial class Chapter1PerformanceController
         return rect;
     }
 
+    bool choiceBoardPlaced;
+
     private void ConfigureChapterCanvas(bool vr)
     {
         RenderMode mode = vr ? RenderMode.WorldSpace : RenderMode.ScreenSpaceOverlay;
-        if (chapterCanvas.renderMode == mode) return;
+        bool placeChoice = vr && waitingForChoice && choiceUI && chapterViewCamera;
+        if (chapterCanvas.renderMode == mode && placeChoice == choiceBoardPlaced) return;
         RectTransform rect = (RectTransform)chapterCanvas.transform;
         // Desktop glyphs need pixel coordinates, especially in this village at
         // (3700, -5800). A tiny camera-space canvas loses precision there.
-        rect.SetParent(vr && chapterViewCamera ? chapterViewCamera.transform : null, false);
+        rect.SetParent(vr && !placeChoice && chapterViewCamera ? chapterViewCamera.transform : null, false);
         chapterCanvas.renderMode = mode;
         chapterCanvas.worldCamera = chapterViewCamera;
+        choiceBoardPlaced = placeChoice;
+        if (choiceUI) choiceUI.SetHeadsetLayout(vr);
         RefreshChoicePanel();
         if (!vr) return;
 
@@ -287,6 +292,15 @@ public partial class Chapter1PerformanceController
         rect.localScale = Vector3.one * .0017f;
         rect.localRotation = Quaternion.identity;
         rect.localPosition = Vector3.forward * 2.3f;
+        if (placeChoice)
+        {
+            // Hold the decision in the courtyard while the player looks and points.
+            var view = chapterViewCamera.transform;
+            float units = Chapter1PlayerScale.UnitsPerMetre;
+            rect.localScale = Vector3.one * (.0017f * units);
+            rect.SetPositionAndRotation(view.position + view.forward * (2.0f * units),
+                Quaternion.LookRotation(view.forward, Vector3.up));
+        }
     }
 
     // The board uses world units. Looking to the side moves the hint out of view
