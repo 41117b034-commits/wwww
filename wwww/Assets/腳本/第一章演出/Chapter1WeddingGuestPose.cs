@@ -53,6 +53,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     public bool HasWeddingWalk => wedding;
     private Chapter1IncidentRig hostRig;
     private bool atFeast;
+    private Vector3? servingMark;
     private bool wearsWeddingShawl;
     private Vector3 feastFacing;
 
@@ -107,6 +108,39 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         wedding.GroundWeddingHost(hostRig);
     }
 
+    // A guest may approach the bride from the groom's end of the table.
+    // Let him use his normal walk to clear the space between that guest and the cup.
+    internal bool MakeRoomForToast(Vector3 viewer, Vector3 bride)
+    {
+        if (!hostRig || servingMark.HasValue) return servingMark.HasValue;
+        Vector3 sight = Vector3.ProjectOnPlane(bride - viewer, Vector3.up);
+        float length = sight.magnitude;
+        if (length < .01f) return false;
+        sight /= length;
+        Vector3 offset = Vector3.ProjectOnPlane(transform.position - viewer, Vector3.up);
+        float along = Vector3.Dot(offset, sight);
+        Vector3 side = Vector3.Cross(Vector3.up, sight);
+        float across = Vector3.Dot(offset, side);
+        float clearance = Height * .54f;
+        if (along < -Height * .1f || along > length + Height * .12f || Mathf.Abs(across) >= clearance) return false;
+        side *= across < 0f ? -1f : 1f;
+        Vector3 step = side * (clearance - Mathf.Abs(across));
+        // Walk along the table or towards its open side, keeping the player's standing space free.
+        if (Vector3.Dot(step, feastFacing) > Height * .14f)
+            step = -side * (clearance + Mathf.Abs(across));
+        if (along > 0f) step += sight * Mathf.Min(.24f * Height, Mathf.Max(0f, length - along));
+        servingMark = transform.position + step;
+        atFeast = false;
+        return true;
+    }
+
+    internal void EndToastVisit()
+    {
+        if (!servingMark.HasValue) return;
+        servingMark = null;
+        atFeast = false;
+    }
+
     private void Update()
     {
         if (!wedding) return;
@@ -126,7 +160,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         if (hostRig)
         {
             if (atFeast) return;
-            Vector3 toFeast = Vector3.ProjectOnPlane(visit - transform.position, Vector3.up);
+            Vector3 toFeast = Vector3.ProjectOnPlane((servingMark ?? visit) - transform.position, Vector3.up);
             if (toFeast.magnitude < .02f)
             {
                 atFeast = TurnTowards(feastFacing, dt);

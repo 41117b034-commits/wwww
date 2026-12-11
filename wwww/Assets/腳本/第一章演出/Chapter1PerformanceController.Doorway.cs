@@ -18,7 +18,6 @@ public partial class Chapter1PerformanceController
     float doorwayHeight;
     Texture2D doorwayVignette;
     float doorwayVignetteAmount;
-    Mesh doorwayHandMesh;
     GameObject doorwayFallenHand;
 
     void OnDestroy()
@@ -28,7 +27,6 @@ public partial class Chapter1PerformanceController
             Destroy(actionBadgeSprite.texture);
             Destroy(actionBadgeSprite);
         }
-        if (doorwayHandMesh != null) Destroy(doorwayHandMesh);
         if (doorwayFallenHand != null) Destroy(doorwayFallenHand);
         if (doorwayVignette != null) Destroy(doorwayVignette);
     }
@@ -42,40 +40,16 @@ public partial class Chapter1PerformanceController
         Vector3 center = cameraPosition + (forward * .22f - right * .18f) * doorwayHeight;
         if (TryGetIncidentSurfaceY(center, out float floor)) center.y = floor + doorwayHeight * .025f;
 
-        var hands = GetPlayerHandsRoot();
-        SkinnedMeshRenderer source = null;
-        if (hands)
-            foreach (var candidate in hands.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                if (candidate.name.ToLowerInvariant().Contains("hand.l")) { source = candidate; break; }
-        if (!source)
-        {
-            if (!cupHandMesh || !cupHandSkin) return;
-            doorwayFallenHand = new GameObject("Player fallen left hand", typeof(MeshFilter), typeof(MeshRenderer));
-            doorwayFallenHand.GetComponent<MeshFilter>().sharedMesh = cupHandMesh;
-            doorwayFallenHand.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
-            doorwayFallenHand.transform.localScale = new Vector3(-1f, 1f, 1f) * (doorwayHeight / 1.75f);
-            doorwayFallenHand.transform.SetPositionAndRotation(center, Quaternion.LookRotation(forward + right * .30f));
-            return;
-        }
-        doorwayHandMesh = new Mesh { name = "Incident fallen left hand" }; source.BakeMesh(doorwayHandMesh);
-        Bounds bounds = doorwayHandMesh.bounds; Vector3 size = bounds.size;
-        Vector3 longAxis = size.x > size.y ? (size.x > size.z ? Vector3.right : Vector3.forward) : (size.y > size.z ? Vector3.up : Vector3.forward);
-        Vector3 thinAxis = size.x < size.y ? (size.x < size.z ? Vector3.right : Vector3.forward) : (size.y < size.z ? Vector3.up : Vector3.forward);
-        if (longAxis == thinAxis) return;
-        float length = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-        foreach (var bone in source.bones)
-        {
-            if (bone == null) continue; string name = bone.name.ToLowerInvariant();
-            if (name.Contains("wrist") || name == "hand.l")
-            { if (Vector3.Dot(bounds.center - source.transform.InverseTransformPoint(bone.position), longAxis) < 0) longAxis = -longAxis; break; }
-        }
-        Quaternion rotation = Quaternion.LookRotation((right * 0.75f + forward).normalized, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(-longAxis, thinAxis));
-        float scale = doorwayHeight * 0.36f / Mathf.Max(0.001f, length);
-        doorwayFallenHand = new GameObject("Player fallen left hand");
-        doorwayFallenHand.AddComponent<MeshFilter>().sharedMesh = doorwayHandMesh;
-        doorwayFallenHand.AddComponent<MeshRenderer>().sharedMaterials = source.sharedMaterials;
-        doorwayFallenHand.transform.localScale = Vector3.one * scale;
-        doorwayFallenHand.transform.SetPositionAndRotation(center - rotation * (bounds.center * scale), rotation);
+        var mesh = fishHandMesh ? fishHandMesh : cupHandMesh;
+        if (!mesh || !cupHandSkin) return;
+        doorwayFallenHand = new GameObject("Player fallen left hand", typeof(MeshFilter), typeof(MeshRenderer));
+        var hand = doorwayFallenHand.transform;
+        hand.GetComponent<MeshFilter>().sharedMesh = mesh;
+        hand.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
+        hand.localScale = new Vector3(-1f, 1f, 1f) * (doorwayHeight / 1.75f);
+        Quaternion rotation = Quaternion.LookRotation((right * .75f + forward).normalized, Vector3.up);
+        hand.SetPositionAndRotation(center - rotation * Vector3.Scale(mesh.bounds.center, hand.localScale), rotation);
+        Chapter3RifleSleeve.AttachCuff(hand, true, mesh, carrySleeveFabric);
     }
 
     Chapter1IncidentRig PrepareDoorwayRig(Transform actor, bool isPolice)
@@ -389,6 +363,7 @@ public partial class Chapter1PerformanceController
             obj.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
             obj.transform.SetParent(transform, true);
             obj.transform.localScale = Vector3.one * (doorwayHeight / 1.75f);
+            Chapter3RifleSleeve.AttachCuff(obj.transform, false, cupHandMesh, carrySleeveFabric);
             hand = obj.AddComponent<Chapter1HelpingHand>();
             hand.Configure(near, forward, wrist, doorwayHeight);
         }

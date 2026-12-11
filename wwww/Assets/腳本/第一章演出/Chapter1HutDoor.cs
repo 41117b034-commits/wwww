@@ -47,7 +47,18 @@ public sealed class Chapter1HutDoor : MonoBehaviour
             Straight(new Vector3(sign*12.45f,9.8f,5.4f),new Vector3(.48f,18.7f,10.6f));
         }
         Straight(new Vector3(0,9.8f,10.7f),new Vector3(25.2f,18.7f,.5f));
-        Finish("門廊竹編牆面", wovenMaterial ? wovenMaterial : timber, out wallMesh);
+        // A continuous lining under the thatch covers the porch, threshold and room.
+        // Adjacent woven panels share edges and the perimeter rails meet the walls.
+        const float panelWidth = 3.32f;
+        for (int i = 0; i < 8; i++)
+            Straight(new Vector3((i - 3.5f) * panelWidth, 19.85f, 5f), new Vector3(panelWidth, .4f, 19f));
+        Finish("門廊竹編牆面與頂棚", wovenMaterial ? wovenMaterial : timber, out wallMesh);
+        foreach (float side in new[] { -12.45f, 12.45f })
+            Straight(new Vector3(side, 19.35f, 5.4f), new Vector3(.65f, .9f, 11.15f));
+        Straight(new Vector3(0f, 19.35f, 10.7f), new Vector3(25.3f, .9f, .6f));
+        Straight(new Vector3(0f, 19.54f, .48f), new Vector3(25.3f, .56f, .66f));
+        foreach (float z in new[] { -2.4f, 3.25f, 7f })
+            Straight(new Vector3(0f, 19.48f, z), new Vector3(26.4f, .4f, .46f));
         foreach (int sign in new[]{-1,1})
         {
             foreach(float z in new[]{-.05f,10.6f})

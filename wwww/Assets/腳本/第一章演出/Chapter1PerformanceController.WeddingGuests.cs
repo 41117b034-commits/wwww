@@ -9,6 +9,7 @@ public partial class Chapter1PerformanceController
     [SerializeField] private Transform weddingBride;
     [SerializeField] private Avatar weddingBrideAvatar;
     [SerializeField] private GameObject weddingFeastModel;
+    [SerializeField] private GameObject weddingFeastDishes;
     [SerializeField] private GameObject bambooCupModel;
     [SerializeField] private GameObject cupStandModel;
     [SerializeField] private Material cupStandMaterial;
@@ -18,7 +19,6 @@ public partial class Chapter1PerformanceController
     [SerializeField] private Material cupHandSkin;
     [SerializeField] private Material carrySleeveFabric;
     private GameObject playerCarryHand;
-    private Chapter3RifleSleeve carrySleeve;
     private const float PlayerCupHeight = .19f;
     private const float CupGripHeight = PlayerCupHeight * .46f;
 
@@ -199,9 +199,19 @@ public partial class Chapter1PerformanceController
         if ((actor == groomActor || actor == weddingBride) && (!IsFreeExplorationActive() || Time.time < greetingUntil))
             return true;
         if (danceRoutineRunning) return true;
+        if (actor == groomActor && groomPose && weddingBride)
+        {
+            bool approachingBride = carriedWeddingItem == WeddingCarryItem.Wine && activeDeliveryTarget == weddingBride
+                && GetFlatDistance(GetCurrentPlayerPosition(), weddingBride.position) < physicalDeliveryRange * 1.8f;
+            if (approachingBride || ((physicalDeliveryAnimating || interactionAnimationRunning) && walkingConversationGuest == weddingBride))
+            {
+                var eye = GetPlayerViewTransform();
+                return !eye || !groomPose.MakeRoomForToast(eye.position, weddingBride.position);
+            }
+            groomPose.EndToastVisit();
+        }
         if (physicalDeliveryAnimating || interactionAnimationRunning)
-            return !walkingConversationGuest || actor == walkingConversationGuest ||
-                (actor == groomActor && walkingConversationGuest == weddingBride);
+            return !walkingConversationGuest || actor == walkingConversationGuest;
         if (carriedWeddingItem == WeddingCarryItem.None || actor != activeDeliveryTarget) return false;
         return GetFlatDistance(actor.position, GetCurrentPlayerPosition()) < physicalDeliveryRange + 1f;
     }
@@ -249,6 +259,7 @@ public partial class Chapter1PerformanceController
             Quaternion.LookRotation(Quaternion.AngleAxis(-16f, Vector3.up) * ahead)
             * weddingFeastModel.transform.localRotation).transform;
         feast.localScale *= height / 1.7f;
+        if (weddingFeastDishes) Instantiate(weddingFeastDishes, feast, false);
         feastBowl = feast.Find("FeastBowl");
         feastCup = feast.Find("FeastCup");
         Chapter1CupWine.Fill(feastCup);
@@ -357,12 +368,7 @@ public partial class Chapter1PerformanceController
         hand.localRotation = Quaternion.Euler(0f, 32f, 0f);
         playerCarryHand.GetComponent<MeshFilter>().sharedMesh = handMesh;
         playerCarryHand.GetComponent<MeshRenderer>().sharedMaterial = cupHandSkin;
-        if (carrySleeveFabric)
-        {
-            carrySleeve = Chapter3RifleSleeve.Create(hand, false, carrySleeveFabric);
-            carrySleeve.transform.SetParent(hand, false);
-            carrySleeve.FitGrip(handMesh);
-        }
+        Chapter3RifleSleeve.AttachCuff(hand, false, handMesh, carrySleeveFabric);
     }
 
     private void PositionWeddingGrip(Transform view, Vector3 localGrip)
