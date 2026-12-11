@@ -326,8 +326,11 @@ public sealed class MenuPresentationController : MonoBehaviour
         // still do synchronous preparation at the start of LoadSceneAsync.
         yield return null;
         var previousPriority = Application.backgroundLoadingPriority;
+        var surround = MenuLoadingSurround.Begin(transform, view, sceneName);
+        bool chapterLoaded = false;
         try
         {
+            if (surround) yield return surround.Capture(view);
             Application.backgroundLoadingPriority = HeadsetConnected
                 ? UnityEngine.ThreadPriority.Low : UnityEngine.ThreadPriority.High;
             AsyncOperation opening = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
@@ -338,10 +341,12 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
             opening.priority = 10;
             yield return opening;
+            chapterLoaded = true;
         }
         finally
         {
             Application.backgroundLoadingPriority = previousPriority;
+            if (surround && !chapterLoaded) Destroy(surround.gameObject);
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
             if (loading) Destroy(loading);

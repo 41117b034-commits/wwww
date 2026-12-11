@@ -17,7 +17,7 @@ public sealed class Chapter3BackgroundMusic : MonoBehaviour
     [Min(0)] public float lossStartSeconds;
     [Min(0)] public float rollCallStartSeconds;
     [Header("音量與轉場")]
-    [Range(0,1)] public float musicVolume=.3f;
+    [Range(0,1)] public float musicVolume=.35f;
     [Tooltip("有人說話時的音樂倍率；1 表示不降低音量。")]
     [Range(0,1)] public float duckFactor=.3f;
     [Min(0)] public float musicFadeSeconds=1f;

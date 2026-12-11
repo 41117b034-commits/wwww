@@ -17,6 +17,7 @@ Shader "MenuVista/Mountain Morning"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.0
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
 
@@ -50,10 +51,17 @@ Shader "MenuVista/Mountain Morning"
                 float3 direction = normalize(input.direction);
                 float u = frac(0.5 - atan2(direction.z, direction.x) / (2 * UNITY_PI) + _SurroundRotation / 360.0);
                 float v = 0.5 + asin(clamp(direction.y, -1, 1)) / UNITY_PI;
-                half3 surround = tex2D(_MainTex, float2(u, v)).rgb;
+                // Across the longitude wrap adjacent rays are still one pixel apart.
+                // Implicit mip selection treats that jump as the width of the whole sky.
+                float2 uv = float2(u, v);
+                float2 dx = ddx(uv), dy = ddy(uv);
+                dx.x -= round(dx.x);
+                dy.x -= round(dy.x);
+                half3 surround = tex2Dgrad(_MainTex, uv, dx, dy).rgb;
                 // Join the opposite edges of the panorama around the back of the viewing terrace.
                 float seam = 0.5 * (1.0 - smoothstep(0.0, 0.022, min(u, 1.0-u)));
-                surround = lerp(surround, tex2D(_MainTex, float2(1.0-u, v)).rgb, seam);
+                half3 opposite = tex2Dgrad(_MainTex, float2(1.0-u, v), float2(-dx.x, dx.y), float2(-dy.x, dy.y)).rgb;
+                surround = lerp(surround, opposite, seam);
 
                 // The sunlit side of the ridge keeps a warmer hue than the shaded valley.
                 half luminance = dot(surround, half3(0.2126, 0.7152, 0.0722));

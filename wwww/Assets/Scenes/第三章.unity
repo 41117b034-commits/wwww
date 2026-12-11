@@ -146638,7 +146638,7 @@ MonoBehaviour:
   rollCallMusic: {fileID: 8300000, guid: 6f5c535a93210d44b8daebed635634c4, type: 3}
   lossStartSeconds: 1.35
   rollCallStartSeconds: 4.03
-  musicVolume: 0.3
+  musicVolume: 0.35
   duckFactor: 0.3
   musicFadeSeconds: 1
   musicOutput: {fileID: 0}
