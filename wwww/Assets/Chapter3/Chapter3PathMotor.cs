@@ -40,6 +40,7 @@ public sealed class Chapter3PathMotor
     Vector2Int first,last;
     Transform boundActor;
     Chapter3SchoolCrowdActor boundCrowd;
+    public bool AvoidPeople { get; set; }
     int width,height,iterations;
     bool searching;
     float nextPlan;
@@ -197,6 +198,9 @@ public sealed class Chapter3PathMotor
     public static bool Clear(Vector3 from,Vector3 to)
     {return Clear(from,to,null);}
 
+    public static bool ClearForLeader(Chapter2Actor actor,Vector3 target)
+    {return Clear(actor.transform.position,target,actor.transform,true);}
+
     // A shared corner can be occupied even while its static geometry is clear.
     // Use the same people-aware check as a retreat follower's actual path.
     public static bool ClearCrowdPoint(Vector3 point,Chapter3SchoolCrowdActor walker)
@@ -221,7 +225,7 @@ public sealed class Chapter3PathMotor
     }
 
     bool ClearForActor(Vector3 from,Vector3 to)
-    {return Clear(from,to,boundCrowd?boundActor:null);}
+    {return Clear(from,to,boundCrowd||AvoidPeople?boundActor:null,!boundCrowd);}
 
     static bool Blocks(Collider collider,Vector3 from,Vector3 to,Transform separating)
     {
@@ -253,16 +257,17 @@ public sealed class Chapter3PathMotor
         }
         return true;
     }
-    static bool Clear(Vector3 from,Vector3 to,Transform separating)
+    static bool Clear(Vector3 from,Vector3 to,Transform separating,bool leaderSize=false)
     {
         from.y=to.y=0;Vector3 delta=to-from;
         // A crowd member can legitimately stop 0.25 m from a table while
         // patrolling with its 0.23 m capsule. Planning its withdrawal with the
         // leader's 0.36 m capsule then starts inside that table and has no exit.
         // Match the actual crowd sweep, including its lower capsule endpoint.
-        float radius=separating?Chapter3SchoolCrowdActor.MovementRadius:LeaderRadius;
-        float bottom=separating?Chapter3SchoolCrowdActor.MovementBottom:.42f;
-        float top=separating?Chapter3SchoolCrowdActor.MovementTop:1.25f;
+        bool crowdSize=separating&&!leaderSize;
+        float radius=crowdSize?Chapter3SchoolCrowdActor.MovementRadius:LeaderRadius;
+        float bottom=crowdSize?Chapter3SchoolCrowdActor.MovementBottom:.42f;
+        float top=crowdSize?Chapter3SchoolCrowdActor.MovementTop:1.25f;
         int count=Overlaps(to+Vector3.up*bottom,to+Vector3.up*top,radius);
         for(int i=0;i<count;i++)if(Blocks(overlaps[i],from,to,separating))return false;
         if(delta.sqrMagnitude<.000001f)return true;

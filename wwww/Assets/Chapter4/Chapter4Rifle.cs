@@ -73,7 +73,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
                 if (p.AcceptsWeaponMotion && knifeMotion.Read(InputDevices.GetDeviceAtXRNode(XRNode.Head), hand)) Slash();
                 if (!p.AcceptsWeaponMotion) knifeMotion = default;
             }
-            else if (p.FirePressed) Slash();
+            else if (p.KnifePressed) Slash();
             return;
         }
         if (Reloading)
@@ -87,7 +87,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
             if (p.IsVR && owner.NearSupply) Refill();
             Reload();
         }
-        if (p.FirePressed) Fire();
+        if (p.FirePressed && (!p.IsVR || (!p.ChoseThisFrame && owner.Chapter.evacuation.Action?.ShowForkButtons != true))) Fire();
     }
     bool TrackGrip()
     {

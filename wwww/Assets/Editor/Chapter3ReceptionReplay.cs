@@ -156,10 +156,10 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         rescue.Begin(school, battle);
         rescue.Ending.PersistResult = false;
         Vector3 injury = rescue.InjuryPosition;
-        school.bawan.transform.position = injury + Vector3.left * 2f;
         school.tado.transform.position = injury + Vector3.right * 2f;
         school.pihu.transform.position = injury;
         Player.Warp(injury + Vector3.back * 1.35f, injury);
+        school.bawan.transform.position = Vector3.Lerp(Player.InteractionPosition, rescue.AmbushFiringPosition, .48f);
         var injurySequence = (IEnumerator)typeof(Chapter3Rescue).GetMethod("Injury", Members).Invoke(rescue, null);
         rescue.StartCoroutine(injurySequence);
         yield return WaitFor(() => rescue.CurrentStage == Chapter3Rescue.Stage.Choice, 75f, "比胡受傷、救援選項出現");
@@ -167,7 +167,24 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         Require(choiceButton.isActiveAndEnabled && choiceButton.IsInteractable(), "救援選項可以操作");
         choiceButton.onClick.Invoke();
         Require(rescue.Selected == choice && rescue.CombatActive, "選擇 " + choice);
-        rescue.AmbushGuard.Hit(100, injury);
+        var guard = rescue.AmbushGuard;
+        var torso = Array.Find(guard.GetComponentsInChildren<Chapter3EnemyHitZone>(),
+            zone => zone.Region == Chapter3EnemyHitZone.BodyRegion.Body && zone.GetComponent<BoxCollider>());
+        Require(torso, "警察身體命中區");
+        Vector3 eyePosition = Player.view.transform.position;
+        Vector3 sight = torso.Centre - eyePosition;
+        Physics.SyncTransforms();
+        Require(flow.combat.Trace(eyePosition, sight.normalized, sight.magnitude + .3f, out var hit)
+            && hit.collider.GetComponentInParent<Chapter3Enemy>() == guard, "巴萬已讓開玩家和警察之間的位置");
+        if (Player.IsVR) guard.HitByRifle(hit.collider.GetComponent<Chapter3EnemyHitZone>(), eyePosition);
+        else
+        {
+            Player.FocusOn(torso.Centre);
+            Require(flow.combat.weapons.Attack(), "玩家使用步槍");
+        }
+        Require(guard.Defeated, "林路警察倒下");
+        var body = guard.GetComponentInChildren<ChapterNpcBody>();
+        Require(body && body.GetComponent<CapsuleCollider>().enabled, "倒地後保留實體身體碰撞");
         yield return null;
         if (choice == Chapter3Rescue.Decision.Rescue)
         {

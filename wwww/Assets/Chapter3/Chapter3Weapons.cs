@@ -118,7 +118,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         if (k?.digit2Key.wasPressedThisFrame == true) Select(Weapon.Rifle);
         Pose rightHandPose = default;
         bool rightTracked = !player.IsVR || player.TryGetHandPose(XRNode.RightHand, out rightHandPose);
-        Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld && !HandNeededForInteraction() : m?.rightButton.isPressed == true);
+        Aiming = rightTracked && Selected == Weapon.Rifle && !Reloading && (player.IsVR ? player.RifleAimHeld && !HandNeededForInteraction() : m?.leftButton.isPressed == true);
         if (player.IsVR ? player.LeftXPressed : k?.rKey.wasPressedThisFrame == true) RequestReload();
         if (player.IsVR)
         {
@@ -132,9 +132,9 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
             {
                 TrackBlade(rightHandPose);
             }
-            else if (player.RifleTriggerPressed) RequestAttack();
+            else if (player.RifleFirePressed) RequestAttack();
         }
-        else if (m?.leftButton.wasPressedThisFrame == true)
+        else if ((Selected == Weapon.Rifle ? m?.rightButton : m?.leftButton)?.wasPressedThisFrame == true)
         {
             if (!captured) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
             RequestAttack();
@@ -363,7 +363,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         if (!combat || !combat.Fighting) return;
         if (combat.SchoolEncounter && combat.SchoolEncounter.Rescue && combat.SchoolEncounter.Rescue.Supporting)
             Notice("正在扶行，放下比胡後才能使用武器。");
-        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 R2 扳機射擊。" : "正在裝填，完成後才能再次射擊。");
+        else if (Reloading) Notice(combat.player.IsVR ? "正在裝填，完成後再按右手 A 射擊。" : "正在裝填，完成後才能再次射擊。");
         else Notice(Selected == Weapon.Rifle ? "槍械復位中，稍後再操作。" : "正在揮刀，稍後再操作。", 1);
     }
     public bool Reload()
@@ -391,7 +391,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         {
             if (!combat.player.IsVR) return Selected == Weapon.Knife ? "獵刀已攜帶" : "步槍已攜帶";
             if (!combat.player.TryGetHandPose(XRNode.RightHand, out _)) return "等待右手手把恢復追蹤";
-            return Selected == Weapon.Knife ? "揮動右手手把出刀 · B 蹲下／起身" : "按住 A 開鏡 · X 換彈 · B 蹲下／起身 · 右手扳機射擊";
+            return Selected == Weapon.Knife ? "揮動右手手把出刀 · B 蹲下／起身" : "按住右手扳機開鏡 · 右手 A 射擊 · X 換彈 · B 蹲下／起身";
         }
     }
     void Notice(string text, float seconds = 1.6f) { Feedback = text; feedbackUntil = Time.time + seconds; }

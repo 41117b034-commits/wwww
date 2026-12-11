@@ -22,6 +22,7 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool SubmitPressed { get; private set; }
     public ChapterVRButtons Buttons { get; } = new ChapterVRButtons();
     int choiceFrame = -1;
+    internal bool ChoseThisFrame => choiceFrame == Time.frameCount;
     public int ReadChoice()
     {
         if (choiceFrame == Time.frameCount) return 0;
@@ -34,6 +35,7 @@ public sealed class Chapter4Player : MonoBehaviour
     public bool RetryPressed { get; private set; }
     public bool ContactPressed { get; private set; }
     public bool FirePressed { get; private set; }
+    public bool KnifePressed { get; private set; }
     bool InputFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : focused;
     internal bool AcceptsWeaponMotion => InputFocused && canMove && !ChapterVRMenuPointer.OwnsRightTrigger;
     public bool ReloadPressed { get; private set; }
@@ -215,7 +217,8 @@ public sealed class Chapter4Player : MonoBehaviour
         var keyboard = Keyboard.current;
         left.TryGetFeatureValue(XRUsages.menuButton, out bool leftMenu);
         right.TryGetFeatureValue(XRUsages.menuButton, out bool rightMenu);
-        right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger);
+        if (!right.TryGetFeatureValue(XRUsages.triggerButton, out bool trigger) && right.TryGetFeatureValue(XRUsages.trigger, out float pressure))
+            trigger = pressure >= (previousTrigger ? .35f : .7f);
         bool menu = leftMenu || rightMenu;
         MenuPressed = (focused && keyboard?.escapeKey.wasPressedThisFrame == true) || (InputFocused && menu && !previousMenu);
         SubmitPressed = InputFocused && trigger && !previousTrigger && !ChapterVRMenuPointer.OwnsRightTrigger;
@@ -223,10 +226,12 @@ public sealed class Chapter4Player : MonoBehaviour
         bool overUI = Cursor.lockState != CursorLockMode.Locked && EventSystem.current && EventSystem.current.IsPointerOverGameObject();
         InteractPressed = (focused && Keyboard.current?.eKey.wasPressedThisFrame == true) || Buttons.APressed;
         MoveStonePressed = canMove && (IsVR ? Buttons.XPressed : focused && keyboard?.xKey.wasPressedThisFrame == true);
-        FirePressed = InputFocused && canMove && !menu && !overUI && (IsVR ? SubmitPressed : Mouse.current?.leftButton.wasPressedThisFrame == true);
+        bool weaponInput = InputFocused && canMove && !menu && !MenuPressed && !overUI;
+        FirePressed = weaponInput && (IsVR ? Buttons.APressed : Mouse.current?.rightButton.wasPressedThisFrame == true);
+        KnifePressed = weaponInput && !IsVR && Mouse.current?.leftButton.wasPressedThisFrame == true;
         ReloadPressed = canMove && !MenuPressed && (IsVR ? Buttons.XPressed : focused && keyboard != null &&
             (keyboard.bKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame));
-        AimHeld = InputFocused && canMove && !MenuPressed && (IsVR ? Buttons.AHeld : Mouse.current?.rightButton.isPressed == true);
+        AimHeld = weaponInput && (IsVR ? trigger && !ChapterVRMenuPointer.OwnsRightTrigger && (SubmitPressed || AimHeld) : Mouse.current?.leftButton.isPressed == true);
         crouch.Tick(InputFocused && canMove && !MenuPressed,
             IsVR && Buttons.BPressed, !IsVR && keyboard?.ctrlKey.isPressed == true);
         IsBracing = crouch.Lowered;

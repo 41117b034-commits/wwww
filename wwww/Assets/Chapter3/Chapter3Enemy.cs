@@ -202,7 +202,10 @@ public sealed class Chapter3Enemy : MonoBehaviour
                 weaponRenderers=rifle.weapon.GetComponentsInChildren<Renderer>();
             }
         }
-        foreach(var c in GetComponentsInChildren<Collider>())c.enabled=false;
+        foreach(var c in GetComponentsInChildren<Collider>())
+            if(!c.TryGetComponent<ChapterNpcBody>(out _))c.enabled=false;
+        // The upright capsule and hit zones stop with combat. The solid torso follows the falling skeleton.
+        if(actor.Rig)ChapterNpcBody.Ensure(actor.transform,actor.Rig.animator,actor.Rig.Height);
         actor.BeginFall(from,FloorAt);
         if(weaponRenderers!=null)fallenWeaponPosition.y=FloorAt(fallenWeaponPosition);
     }

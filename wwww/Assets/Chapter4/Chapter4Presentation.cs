@@ -166,7 +166,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
             case AmmoDisplay.Empty: rifleStatus.text = "備彈用盡"; break;
             case AmmoDisplay.Shoot:
             case AmmoDisplay.Aiming:
-                rifleStatus.text = HighlightKeys(vr ? "A 開鏡　B 蹲下　右扳機射擊" : "滑鼠左鍵　射擊");
+                rifleStatus.text = HighlightKeys(vr ? "右扳機開鏡　A 射擊　B 蹲下" : "左鍵瞄準　右鍵射擊");
                 if (state == AmmoDisplay.Aiming) rifleStatus.text += "　備彈 " + gun.Reserve;
                 break;
         }

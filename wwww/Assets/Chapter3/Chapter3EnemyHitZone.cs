@@ -43,6 +43,8 @@ public sealed class Chapter3EnemyHitZone : MonoBehaviour
         // Disable only the old generic actor capsule. Scenery, friendlies and
         // civilians retain their original blocking/protection colliders.
         foreach(var old in enemy.GetComponents<Collider>())old.enabled=false;
+        // Keep a continuous movement collider between the articulated hit zones.
+        ChapterNpcBody.Ensure(enemy.actor.transform,animator,rig.Height);
         Add(enemy,"Head",BodyRegion.Head,neck,rig.Head,Vector3.zero,Vector3.up*h*.045f,h*.085f);
         Add(enemy,"Torso",BodyRegion.Body,rig.Hips,neck,Vector3.down*h*.04f,Vector3.down*h*.025f,h*.16f,true);
         for(int i=0;i<2;i++)

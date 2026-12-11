@@ -8,6 +8,40 @@ public sealed partial class Chapter3Rescue
     public Vector3 AmbushHiddenPosition=>new Vector3(-9.35f,0,93.85f);
     public Vector3 AmbushFiringPosition=>new Vector3(-6.65f,0,93.65f);
     Renderer[] hiddenOfficer;
+    bool MoveBawanBesideAmbush()
+    {
+        if(!AmbushRevealed||!AmbushGuard||AmbushGuard.Defeated||Supporting||
+            !(CombatActive||CurrentStage==Stage.Injury||CurrentStage==Stage.InjuryDialogue||CurrentStage==Stage.Choice))return false;
+        Vector3 feet=player.InteractionPosition;
+        if(Flat(feet,InjuryPosition)>5f)return false;
+        Vector3 toOfficer=Vector3.ProjectOnPlane(AmbushGuard.transform.position-feet,Vector3.up);
+        if(toOfficer.sqrMagnitude<.01f)return false;
+        var bawan=school.bawan;
+        Vector3 forward=toOfficer.normalized,side=Vector3.Cross(Vector3.up,forward);
+        Vector3 fromPlayer=Vector3.ProjectOnPlane(bawan.transform.position-feet,Vector3.up);
+        float along=Vector3.Dot(fromPlayer,forward),across=Vector3.Dot(fromPlayer,side);
+        bool inView=along>=-.45f&&along<=toOfficer.magnitude+.55f&&Mathf.Abs(across)<1.35f;
+        if(inView||fromPlayer.sqrMagnitude<1.4f*1.4f||Flat(bawan.transform.position,AmbushGuard.transform.position)<1.4f)
+        {
+            // Step sideways at his current depth first, without crossing the player or the officer.
+            if(across<-.1f || (Mathf.Abs(across)<=.1f && side.x<0))side=-side;
+            Vector3 middle=feet+forward*Mathf.Clamp(along,-.9f,Mathf.Max(0,toOfficer.magnitude-1.4f));
+            Vector3 target=middle+side*1.75f;
+            if(!Chapter3PathMotor.ClearForLeader(bawan,target))
+            {
+                Vector3 other=middle-side*1.75f;
+                if(Chapter3PathMotor.ClearForLeader(bawan,other))target=other;
+                else if(!Chapter3PathMotor.Clear(target,target))target=feet-forward*.9f+side*1.75f;
+            }
+            bawanMotor.Move(bawan,target,Chapter3Player.WalkSpeed);
+        }
+        else
+        {
+            if(CurrentStage==Stage.Leaving)return false;
+            if(!bawan.speaking)bawan.Face(AmbushGuard.transform.position);
+        }
+        return true;
+    }
     void ShowAmbushOfficer(bool visible)
     {
         if (hiddenOfficer == null) return;

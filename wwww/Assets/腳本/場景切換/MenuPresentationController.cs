@@ -305,8 +305,7 @@ public sealed class MenuPresentationController : MonoBehaviour
     {
         TextMeshProUGUI title = FindTextStartingWith("霧社事件");
         Canvas canvas = pages ? pages.GetComponentInParent<Canvas>() : title ? title.GetComponentInParent<Canvas>() : null;
-        Transform content = pages ? pages.Current : canvas ? canvas.transform : null;
-        Image board = pages ? pages.Current.Find("Panel")?.GetComponent<Image>() : null;
+        RectTransform content = pages ? pages.Current : canvas ? (RectTransform)canvas.transform : null;
         var hidden = new List<GameObject>();
         if (content)
         {
@@ -322,9 +321,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (view) view.rect = new Rect(0, 0, 1, 1);
         var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
-        GameObject loading = board
-            ? ShowLoadingOnBoard(board, chapterIndex, title)
-            : ShowChapterLoading(view, title, chapterIndex).gameObject;
+        GameObject loading = ShowChapterLoading(content, view, title, chapterIndex);
         // Present the new heading before opening the scene file. Some platforms
         // still do synchronous preparation at the start of LoadSceneAsync.
         yield return null;
@@ -354,70 +351,53 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
     }
 
-    private static GameObject ShowLoadingOnBoard(Image board, int chapterIndex, TextMeshProUGUI title)
+    private static GameObject ShowChapterLoading(RectTransform page, Camera view, TextMeshProUGUI title, int chapterIndex)
     {
-        var background = CreateDialogImage("Chapter Loading Panel", board.transform.parent, new Color(.91f, .82f, .66f, .95f));
-        background.sprite = board.sprite;
-        background.type = board.type;
-        background.material = board.material;
-        background.pixelsPerUnitMultiplier = board.pixelsPerUnitMultiplier;
-        var rect = background.rectTransform;
-        var source = board.rectTransform;
-        rect.anchorMin = source.anchorMin;
-        rect.anchorMax = source.anchorMax;
-        rect.pivot = source.pivot;
-        rect.sizeDelta = source.sizeDelta;
-        rect.anchoredPosition3D = source.anchoredPosition3D;
-        rect.localRotation = source.localRotation;
-        rect.localScale = source.localScale;
-        CreateChapterBriefing(rect, title, chapterIndex, new Color(.19f, .095f, .055f), new Color(.25f, .065f, .035f));
-        return background.gameObject;
-    }
-
-    private static Canvas ShowChapterLoading(Camera view, TextMeshProUGUI title, int chapterIndex)
-    {
-        var root = new GameObject("Chapter Loading Canvas", typeof(RectTransform), typeof(Canvas));
+        var root = new GameObject("Chapter Loading Text", typeof(RectTransform));
         root.layer = LayerMask.NameToLayer("UI");
-        var canvas = root.GetComponent<Canvas>();
         var rect = (RectTransform)root.transform;
-        canvas.sortingOrder = 1000;
-        if (view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive))
+        bool stereo = view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive);
+        var menuCanvas = page ? page.GetComponentInParent<Canvas>() : null;
+        if (menuCanvas && (!stereo || (menuCanvas.rootCanvas.renderMode == RenderMode.WorldSpace && !page.IsChildOf(view.transform))))
         {
-            canvas.renderMode = RenderMode.WorldSpace;
-            canvas.worldCamera = view;
-            rect.SetParent(view.transform, false);
-            rect.sizeDelta = new Vector2(160f, 90f);
-            rect.localScale = Vector3.one * .017f;
-            rect.localPosition = Vector3.forward * 2.5f;
+            // Keep the briefing at the menu location while the same camera renders the village.
+            root.layer = page.gameObject.layer;
+            rect.SetParent(page, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
         else
         {
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = root.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(160f, 90f);
-            scaler.matchWidthOrHeight = .5f;
+            var canvas = root.AddComponent<Canvas>();
+            canvas.sortingOrder = 1000;
+            if (stereo)
+            {
+                canvas.renderMode = RenderMode.WorldSpace;
+                canvas.worldCamera = view;
+                rect.sizeDelta = new Vector2(160f, 90f);
+                rect.localScale = Vector3.one * .017f;
+                rect.SetPositionAndRotation(view.transform.position + view.transform.forward * 2.5f, view.transform.rotation);
+                GameDialogueOverlay.Ensure(canvas);
+            }
+            else
+            {
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                var scaler = root.AddComponent<CanvasScaler>();
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(160f, 90f);
+                scaler.matchWidthOrHeight = .5f;
+            }
         }
-        var shade = new GameObject("Chapter Entry", typeof(RectTransform), typeof(RawImage));
-        shade.layer = root.layer;
-        shade.transform.SetParent(rect, false);
-        var background = shade.GetComponent<RawImage>();
-        background.material = Resources.Load<Material>("DialogueUI/ChapterLoadingShade");
-        background.color = new Color(.065f, .055f, .045f, .91f);
-        background.raycastTarget = false;
-        var full = background.rectTransform;
-        full.anchorMin = Vector2.zero;
-        full.anchorMax = Vector2.one;
-        full.offsetMin = full.offsetMax = Vector2.zero;
-        CreateChapterBriefing(rect, title, chapterIndex, new Color(1f, .95f, .84f), new Color(1f, .85f, .64f));
-        if (canvas.renderMode == RenderMode.WorldSpace) GameDialogueOverlay.Ensure(canvas);
+        CreateChapterBriefing(rect, title, chapterIndex);
         Canvas.ForceUpdateCanvases();
-        return canvas;
+        return root;
     }
 
-    private static void CreateChapterBriefing(RectTransform panel, TextMeshProUGUI fontTemplate,
-        int chapterIndex, Color ink, Color accent)
+    private static void CreateChapterBriefing(RectTransform panel, TextMeshProUGUI fontTemplate, int chapterIndex)
     {
+        Color ink = new Color(1f, .97f, .91f);
+        Color accent = new Color(1f, .88f, .65f);
         var chapter = Chapters[chapterIndex];
         var heading = CreateDialogText("Chapter", panel, fontTemplate, chapter.title.Replace("\n", "　"),
             Vector2.zero, Vector2.zero, 8.5f, accent);
@@ -427,6 +407,11 @@ public sealed class MenuPresentationController : MonoBehaviour
             Vector2.zero, Vector2.zero, 5.5f, ink);
         var status = CreateDialogText("Status", panel, fontTemplate, "載入中…",
             Vector2.zero, Vector2.zero, 5f, accent);
+        foreach (var label in new[] { heading, duration, description, status })
+        {
+            label.outlineColor = new Color32(36, 26, 21, 255);
+            label.outlineWidth = .23f;
+        }
         description.alignment = TextAlignmentOptions.MidlineLeft;
         description.textWrappingMode = TextWrappingModes.Normal;
         description.lineSpacing = 12f;

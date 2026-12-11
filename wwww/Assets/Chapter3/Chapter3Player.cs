@@ -30,13 +30,12 @@ public sealed class Chapter3Player : MonoBehaviour
         : transform.position;
     public bool ControlsFocused => IsVR ? UnityEngine.XR.OpenXR.OpenXRUtility.IsSessionFocused : Application.isFocused;
     public bool ActionPressed { get; private set; }
-    public bool RifleTriggerPressed { get; private set; }
+    public bool RifleFirePressed => IsVR && ControlsFocused && canMove && !DialogueFraming && RightAPressed;
     public bool SupplyPressed => IsVR ? buttons.YPressed : ActionPressed;
     public string SupplyKey => IsVR ? "左手 Y" : "互動鍵";
     readonly ChapterVRButtons buttons = new ChapterVRButtons();
     int menuFrame = -1;
     bool holdingAction;
-    bool usedAimPress;
     public bool RightAPressed => buttons.APressed && menuFrame != Time.frameCount;
     public bool RightAHeld => buttons.AHeld;
     public bool RightBPressed => buttons.BPressed && menuFrame != Time.frameCount;
@@ -55,7 +54,7 @@ public sealed class Chapter3Player : MonoBehaviour
         if (buttons.XPressed || keys?.digit1Key.wasPressedThisFrame == true) choice = 1;
         else if (buttons.APressed || keys?.digit2Key.wasPressedThisFrame == true) choice = 2;
         else if (count == 3 && (buttons.BPressed || keys?.digit3Key.wasPressedThisFrame == true)) choice = 3;
-        if (choice != 0) { menuFrame = Time.frameCount; usedAimPress=buttons.AHeld; }
+        if (choice != 0) menuFrame = Time.frameCount;
         return choice;
     }
 
@@ -63,7 +62,6 @@ public sealed class Chapter3Player : MonoBehaviour
     {
         if (menuFrame == Time.frameCount || !(RightAPressed || Keyboard.current?.rKey.wasPressedThisFrame == true)) return false;
         menuFrame = Time.frameCount;
-        usedAimPress=buttons.AHeld;
         RifleAimHeld=false;
         return true;
     }
@@ -254,20 +252,19 @@ public sealed class Chapter3Player : MonoBehaviour
     {
         bool vrInput = IsVR && ControlsFocused;
         buttons.Read(vrInput, left, right);
-        if(!buttons.AHeld)usedAimPress=false;
-        RifleAimHeld = vrInput && canMove && !DialogueFraming && buttons.AHeld && !usedAimPress;
         if (!buttons.AHeld) holdingAction = false;
-        RifleTriggerPressed = false;
         ActionPressed = ControlsFocused && Keyboard.current?.eKey.wasPressedThisFrame == true;
         if (!vrInput || !right.isValid)
         {
             ResetKnifeMotion();
+            RifleAimHeld = false;
             triggerArmed = false;
             return;
         }
         if (right != previousRightDevice)
         {
             ResetKnifeMotion();
+            RifleAimHeld = false;
             previousRightDevice = right;
             triggerArmed = false;
         }
@@ -277,11 +274,11 @@ public sealed class Chapter3Player : MonoBehaviour
             down = pressure >= (triggerArmed ? .7f : .35f);
             hasTrigger = true;
         }
-        if (hasTrigger)
-        {
-            if (down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger) RifleTriggerPressed = ActionPressed = true;
-            triggerArmed = !down;
-        }
+        bool pressed = hasTrigger && down && triggerArmed && !ChapterVRMenuPointer.OwnsRightTrigger;
+        ActionPressed |= pressed;
+        RifleAimHeld = hasTrigger && down && canMove && !DialogueFraming && !ChapterVRMenuPointer.OwnsRightTrigger &&
+            (pressed || RifleAimHeld);
+        triggerArmed = hasTrigger && !down;
     }
     Vector3 signalHand, signalHead, signalFacing, previousSignalHand, previousSignalHead;
     float signalStart, lastSignalSample = -1f, lastSignalMotion;

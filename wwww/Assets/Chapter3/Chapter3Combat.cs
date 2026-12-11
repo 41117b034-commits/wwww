@@ -296,6 +296,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
             var hit=traceHits[i];
             if(hit.distance>=nearest)continue;
             if(hit.collider.transform.IsChildOf(player.transform)||hit.collider.transform.IsChildOf(weapons.transform))continue;
+            if(hit.collider.TryGetComponent<ChapterNpcBody>(out _) && hit.collider.GetComponentInParent<Chapter3Enemy>())continue;
             var posed=hit.collider.GetComponent<Chapter3CompanionHitZone>();
             if(hit.collider.isTrigger&&!posed)continue;
             var companion=hit.collider.GetComponentInParent<Chapter3CompanionReaction>();

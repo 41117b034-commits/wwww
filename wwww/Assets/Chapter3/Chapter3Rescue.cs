@@ -74,7 +74,9 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     void Update()
     {
         if(!Active||!school)return;
+        bawanMotor.AvoidPeople=AmbushRevealed&&AmbushGuard&&Flat(school.bawan.transform.position,AmbushGuard.transform.position)<9f;
         if(CurrentStage==Stage.Advancing){AdvanceTogether();return;}
+        bool besideAmbush=MoveBawanBesideAmbush();
         if(CurrentStage==Stage.Choice)
         {
             int choice=player.ReadChoice(2);
@@ -90,11 +92,15 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(Selected==Decision.Leave)
         {
             UpdateLeavingFootsteps();
-            MoveAlong(school.bawan,bawanMotor,exit,ref bawanIndex,Chapter3Player.WalkSpeed,true,Vector3.left*1.1f);
+            if(!besideAmbush)
+            {
+                var flank=AmbushGuard&&!AmbushGuard.Defeated?Vector3.right:Vector3.left;
+                MoveAlong(school.bawan,bawanMotor,exit,ref bawanIndex,Chapter3Player.WalkSpeed,true,flank*1.1f);
+            }
         }
-        else
+        else if(!besideAmbush)
         {
-            Vector3 escort=player.InteractionPosition+Vector3.left*1.8f+Vector3.forward*2;
+            Vector3 escort=player.InteractionPosition+Vector3.left*1.45f+Vector3.back*1.15f;
             // Follow the moving formation slot continuously. A one-metre gate
             // made Bawan alternate full-speed strides and idle every few frames
             // while the supported player moved at 1.15 m/s.
@@ -208,7 +214,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         school.pihu.transform.position=InjuryPosition;school.pihu.Face(InjuryPosition+Vector3.back);
         if(retry)
         {
-            school.bawan.transform.position=P(-5,93);school.tado.transform.position=P(-.8f,94);
+            school.bawan.transform.position=P(-1.3f,92);school.tado.transform.position=P(-.8f,94);
             player.Warp(P(-3.7f,90.5f)+Vector3.up*.06f,InjuryPosition+Vector3.up*.7f);
         }
         if(AmbushGuard){AmbushGuard.StagedAimTarget=null;AmbushGuard.AttackEnabled=true;AmbushGuard.HoldFire(2);}
@@ -256,6 +262,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         get
         {
             if(CurrentStage!=Stage.AwaitingLift||combat.weapons.Reloading||Time.time<hurtAt+.5f)return false;
+            if(player.IsVR&&player.RifleAimHeld&&combat.weapons.Selected==Chapter3Weapons.Weapon.Rifle)return false;
             float distance=Flat(player.InteractionPosition,school.pihu.transform.position);
             return distance>=.65f&&distance<=2f;
         }
