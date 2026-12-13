@@ -93,11 +93,14 @@ public sealed class Chapter2ReluctantWalk : MonoBehaviour
             {
                 float distance=i==0?(step==0?Mathf.SmoothStep(0,StepLength,k):step==1?StepLength:Mathf.SmoothStep(StepLength,StepLength*3,k))
                     :(step==0?0:step==1?Mathf.SmoothStep(0,StepLength*2,k):StepLength*2);
-                float lift=i==step%2?Mathf.Sin(k*Mathf.PI)*.055f:0;
+                float arch=Mathf.Sin(k*Mathf.PI);
+                float lift=i==step%2?arch*arch*.055f:0;
                 target=turnedFeet[i]+forward*distance+Vector3.up*lift;
             }
             Chapter1IncidentRig.Solve(thighs[i],knees[i],feet[i],target,rig.Forward);
             feet[i].rotation=Quaternion.Slerp(Quaternion.identity,Quaternion.FromToRotation(initialForward,forward),Mathf.SmoothStep(0,1,turn))*footRotations[i];
+            if(time>=TurnSeconds && i==step%2)
+                feet[i].rotation=Quaternion.AngleAxis(6f*Mathf.Sin(2f*k*Mathf.PI),right)*feet[i].rotation;
             Vector3 side=right*(i==0?-1:1);
             Vector3 wrist=rig.Hips.position+side*rig.Height*.17f+rig.Forward*rig.Height*(.025f+.045f*sway*(i==0?-1:1));
             Chapter1IncidentRig.Solve(arms[i],elbows[i],hands[i],Vector3.Lerp(hands[i].position,wrist,settle),side-rig.Forward*.3f);

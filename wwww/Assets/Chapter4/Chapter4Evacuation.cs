@@ -233,8 +233,10 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public void LeaveAlongForestTrail()
     {
         int slot = 0;
+        float spacing = Mathf.Min(1.45f, Mathf.Max(0f, RouteLength - ridgeProgress - .6f) /
+            Mathf.Max(1, RequiredPartyCount - 1));
         foreach (var actor in party)
-            if (RequiredForArrival(actor)) actor.FollowTo(RouteLength - 1.45f * slot++, 0);
+            if (RequiredForArrival(actor)) actor.FollowTo(RouteLength - spacing * slot++, 0);
     }
 
     public void Announce(string actorId, string text, float seconds) { Say(actorId, text, seconds); }

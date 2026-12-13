@@ -43,7 +43,6 @@ public sealed class Chapter4Ending : MonoBehaviour
             gumuArrived = true, lubiArrived = true, epilogueSeen = false };
         flow.LeaveAlongForestTrail();
         chapter.player.WatchTrail(flow.PointOnRoute(flow.CaveExit.BlockedAt + 10));
-        chapter.Voice.Stop();
         flow.Announce("lubi", "這一段終於走過來了。古慕，先站穩，抓好我的肩，我不會把你留在這裡。", 0);
         flow.Announce("tado", "傷患跟著我，腳步放穩。走到轉彎處先看清前一個人，別只顧著往聲音的方向跑。", 0);
         chapter.presentation.SetContactStatus("", false);
@@ -60,17 +59,20 @@ public sealed class Chapter4Ending : MonoBehaviour
         if (CurrentStage == Stage.LeavingTrail || CurrentStage == Stage.FadingOut)
         {
             bool lastPage = CurrentStage == Stage.FadingOut;
+            var flow = chapter.evacuation;
+            if (!lastPage && (!flow.PartyBehindRidge || chapter.Voice.Busy))
+            {
+                CardElapsed = 0;
+                return;
+            }
             CardElapsed += step;
-            float duration = lastPage ? 1.65f : .22f;
-            chapter.presentation.SetFade(Mathf.SmoothStep(0,1,CardElapsed/duration));
-            // Give the fully dark frame time to reach the display before changing scenes.
-            if (CardElapsed < duration + (lastPage ? .20f : 0)) return;
+            float hold = lastPage ? 0f : 1.1f;
+            float duration = lastPage ? 1.65f : 1.25f;
+            chapter.presentation.SetFade(Mathf.SmoothStep(0, 1, (CardElapsed - hold) / duration));
+            if (CardElapsed < hold + duration + .20f) return;
             if (lastPage)
             {
-                var flow = chapter.evacuation;
                 if (!flow.PartyGathered) return;
-                // The last actors can still finish their performances under the film.
-                // All four values must describe the same final group.
                 pending.departed = flow.DepartedCount;
                 pending.fallen = flow.FallenCount;
                 pending.fallenNames = flow.FallenNames;
@@ -90,7 +92,7 @@ public sealed class Chapter4Ending : MonoBehaviour
         CardElapsed += Time.deltaTime;
         if (CurrentStage == Stage.ExitFilm)
         {
-            chapter.presentation.SetFade(1-Mathf.SmoothStep(0,1,CardElapsed/.22f));
+            chapter.presentation.SetFade(1-Mathf.SmoothStep(0,1,CardElapsed/.75f));
             if (CardElapsed >= .75f && chapter.presentation.ExitFilmFinished) Show(Stage.Personal);
             return;
         }

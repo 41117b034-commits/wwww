@@ -20,8 +20,9 @@ public sealed class Chapter1PoliceRunAnimator : MonoBehaviour
     private Transform hips;
     private bool running;
     private bool poseApplied;
-    private float runStartedAt;
-    private float phaseOffset;
+    private float phase;
+    private float strideLength;
+    private Vector3 lastRoot;
     private float blend;
 
     private int leftUpperLeg = -1;
@@ -59,8 +60,11 @@ public sealed class Chapter1PoliceRunAnimator : MonoBehaviour
         }
 
         CaptureBasePose();
-        phaseOffset = startPhaseOffset;
-        runStartedAt = Time.time;
+        phase = startPhaseOffset;
+        lastRoot = transform.position;
+        var head = animator.GetBoneTransform(HumanBodyBones.Head);
+        var foot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+        strideLength = head && foot ? Mathf.Max(.1f, Vector3.Distance(head.position, foot.position) * .86f) : 1.3f;
         running = true;
         poseApplied = true;
         enabled = true;
@@ -100,7 +104,9 @@ public sealed class Chapter1PoliceRunAnimator : MonoBehaviour
         // and accumulates until the character bends over while walking.
         Array.Copy(baseMuscles, pose.muscles, baseMuscles.Length);
 
-        float phase = (Time.time - runStartedAt) * cadence * Mathf.PI * 2f + phaseOffset;
+        float travel = Vector3.ProjectOnPlane(transform.position - lastRoot, Vector3.up).magnitude;
+        lastRoot = transform.position;
+        phase += Mathf.Min(travel / strideLength, Time.deltaTime * cadence * 1.25f) * Mathf.PI * 2f;
         float stride = Mathf.Sin(phase);
         float leftKneeLift = Mathf.Max(0f, -stride);
         float rightKneeLift = Mathf.Max(0f, stride);
@@ -110,8 +116,9 @@ public sealed class Chapter1PoliceRunAnimator : MonoBehaviour
         SetMuscle(leftLowerLeg, -leftKneeLift * kneeBend * blend);
         SetMuscle(rightLowerLeg, -rightKneeLift * kneeBend * blend);
 
-        SetMuscle(leftArm, -stride * armSwing * blend);
-        SetMuscle(rightArm, stride * armSwing * blend);
+        float counter = Mathf.Sin(phase - .16f);
+        SetMuscle(leftArm, -counter * armSwing * blend);
+        SetMuscle(rightArm, counter * armSwing * blend);
         SetMuscle(leftForearm, -(elbowBend + rightKneeLift * 0.12f) * blend);
         SetMuscle(rightForearm, -(elbowBend + leftKneeLift * 0.12f) * blend);
         SetMuscle(chestTwist, stride * 0.1f * blend);
