@@ -112,13 +112,15 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         }
         if(CurrentStage==Stage.AwaitingLift)
         {
-            bool near=Flat(player.InteractionPosition,school.pihu.transform.position)<=2;
+            float distanceToPihu = Flat(player.InteractionPosition, school.pihu.transform.position);
             WorkLift(player.HoldAction(CanLift),Time.deltaTime);
             if(!Supporting)
             {
                 player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
                 ui.objective.text="救援比胡 · 靠近並背起他";
-                ui.hint.text=Flat(player.InteractionPosition,school.pihu.transform.position)<.65f?"退後半步，站到比胡身旁再按住"+player.HoldKey+"背起。":near?"按住"+player.HoldKey+"背起比胡　"+Mathf.FloorToInt(LiftProgress*100)+"%":"靠近比胡 · 先處理掩體後的警察，再背他離開";
+                if (distanceToPihu < .65f) ui.hint.text = "退後半步，站到比胡身旁再按住"+player.HoldKey+"背起。";
+                else if (distanceToPihu <= 2f) ui.hint.text = "按住"+player.HoldKey+"背起比胡　"+Mathf.FloorToInt(LiftProgress*100)+"%";
+                else ui.hint.text = bawanIntervening ? "巴萬正在牽制警察，靠近比胡並背起他。" : "靠近比胡，背他離開林路。";
             }
         }
         else if(Supporting)
@@ -129,7 +131,11 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
             ui.hint.text=CarryTransition?"扶穩比胡，完成背起或放下的動作……":(player.IsVR?"左搖桿移動 · 右扳機放下比胡":"背比胡前往接應處，放下後可使用武器");
         }
         else
-        {player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;ui.objective.text="跟上巴萬，前往林間接應處";ui.hint.text="比胡留在林路轉折處 · "+combat.weapons.Controls;}
+        {
+            player.speed=combat.weapons.Aiming?1.7f:Chapter3Player.WalkSpeed;
+            ui.objective.text="跟著達多前往林間接應處";
+            ui.hint.text=bawanIntervening?"巴萬正在牽制警察，沿黃色箭頭撤離。":"比胡留在林路轉折處 · "+combat.weapons.Controls;
+        }
         UpdateHud();
         bool playerArrived=Flat(player.InteractionPosition,ReceptionPosition)<2.6f;
         bool pihuArrived=Selected==Decision.Leave||(Supporting&&Flat(school.pihu.transform.position,ReceptionPosition)<3.5f);
@@ -187,20 +193,23 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         AmbushShotFired=true;
         ShowPihuHit(true);
         SetPihuCollision(false);
-        StartCoroutine(InterveneAfterShot());
         for(float t=0;t<1.35f;t+=Time.deltaTime)
         {
-            if(AmbushGuard && (t<.32f || !bawanIntervening))AmbushGuard.StagedCrouch=.35f*(1-Mathf.SmoothStep(0,1,t/.32f));
+            if (AmbushGuard)
+            {
+                AmbushGuard.StagedCrouch = .35f * (1f - Mathf.SmoothStep(0f, 1f, t / .32f));
+                AmbushGuard.StagedAimWeight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .55f, t));
+            }
             Pose.SetInjured(Mathf.SmoothStep(0,1,t/1.35f));yield return null;
         }
         Pose.SetInjured(1);
         CurrentStage=Stage.InjuryDialogue;
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
-        while (bawanIntervening) yield return null;
         yield return Say(school.bawan,"比胡！前面還有警察。你背他，我替你看著路！",4.5f);
         yield return Say(school.tado,"我先到前面的接應棚。把他帶過來！",3.5f);
         CurrentStage=Stage.Choice;ui.hint.text="";
         choicePanel.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+        StartCoroutine(ScuffleAfterDialogue());
     }
     public bool Choose(Decision decision)
     {
@@ -225,13 +234,17 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         battle.Menu.Hide();combat.weapons.ResetEquipment();combat.hud.SetActive(true);combat.downPanel.SetActive(false);combat.hurtOverlay.color=Color.clear;
         player.canMove=player.canLook=true;player.speed=Chapter3Player.WalkSpeed;player.view.fieldOfView=60;
         ui.Say("",null);ui.fade.color=Color.clear;Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;
-        if(Selected==Decision.Rescue)Notice(school.bawan.DisplayName,"把比胡背穩，沿著林路慢慢走。我跟著你們。",5.5f);
-        else Notice(school.bawan.DisplayName,"……跟上。別再有人落在後面。",3.5f);
+        if (!bawanIntervening) SayDepartureLine();
         if(Selected==Decision.Leave)
         {
             BeginLeavingFootsteps();
-            FollowGuide.Show(player.transform.position,exit,player.transform,school.bawan.transform);
+            FollowGuide.Show(player.transform.position,exit,player.transform,school.tado.transform);
         }
+    }
+    void SayDepartureLine()
+    {
+        if(Selected==Decision.Rescue)Notice(school.bawan.DisplayName,"把比胡背穩，沿著林路慢慢走。我跟著你們。",5.5f);
+        else Notice(school.bawan.DisplayName,"……跟上。別再有人落在後面。",3.5f);
     }
     void BeginLeavingFootsteps()
     {
@@ -315,7 +328,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(CurrentStage==Stage.AwaitingLift){LiftProgress=0;Pose.SetSupported(0,player.transform);}
         if(Health>0)return;
         if(footsteps)footsteps.Stop();
-        StopAllCoroutines();CarryTransition=false;
+        EndIntervention();StopAllCoroutines();CarryTransition=false;
         CurrentStage=Stage.Down;combat.weapons.Suspend();combat.hud.SetActive(false);combat.hurtOverlay.color=Color.clear;
         FollowGuide.Hide();
         player.canMove=player.canLook=false;player.view.fieldOfView=60;ui.Say("",null);ui.hint.text=player.IsVR?"按右手 A 從林路檢查點重試":"從林路檢查點重試";
@@ -433,6 +446,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     }
     void ClearGuard()
     {
+        EndIntervention();
         if(!battle)return;
         foreach(var enemy in battle.Enemies)if(enemy){enemy.gameObject.SetActive(false);Destroy(enemy.gameObject);}
         battle.Enemies.Clear();

@@ -4,7 +4,7 @@ using UnityEngine;
 
 // Persistent rear pursuit is gameplay staging, not a claimed historical skirmish.
 [DefaultExecutionOrder(10)]
-public sealed class Chapter4RearGuard : MonoBehaviour
+public sealed partial class Chapter4RearGuard : MonoBehaviour
 {
     public enum Phase { LeavingCamp, Pursued, FinalRetreat }
     public Chapter4SceneController Chapter { get; private set; }
@@ -45,6 +45,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     int nextEscort;
     float nextReport = 6;
     Transform world;
+    GameObject pursuerPrefab;
     LineRenderer tracer;
     Material tracerMaterial;
     float tracerClock;
@@ -54,30 +55,24 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         Chapter = chapter;
         world = new GameObject("沿後方山路追趕的軍警").transform; world.SetParent(transform, false);
         var weapon = Resources.Load<Chapter4Rifle>("Chapter4Combat/PlayerRifle");
-        var pursuer = Resources.Load<GameObject>("Chapter4Combat/Pursuer");
+        pursuerPrefab = Resources.Load<GameObject>("Chapter4Combat/Pursuer");
         var supply = Resources.Load<GameObject>("Chapter4Combat/Supply");
-        if (!weapon || !pursuer || !supply) throw new InvalidOperationException("Chapter4 combat prefabs are missing.");
+        if (!weapon || !pursuerPrefab || !supply) throw new InvalidOperationException("Chapter4 combat prefabs are missing.");
         Gun = Instantiate(weapon); Gun.Initialize(this);
         foreach (string id in new[] { "tado", "bawan" })
         {
             var companion = Array.Find(chapter.evacuation.cast, member => member.actorId == id);
             if (!companion || !companion.isActiveAndEnabled || companion.wounded) continue;
             var escort = companion.gameObject.AddComponent<Chapter4CompanionRifle>();
-            escort.Initialize(companion, this, pursuer.GetComponent<Chapter2Rifle>());
+            escort.Initialize(companion, this, pursuerPrefab.GetComponent<Chapter2Rifle>());
             companion.EscortRifle = escort;
             escorts.Add(escort);
         }
-        // All opponents start behind the camp and traverse the same physical world.
+        // The original patrol starts behind the camp.
         for (int i = 0; i < 6; i++)
         {
             float start = -8 - i * 2.4f;
-            var root = new GameObject("後方追兵 " + (i + 1)); root.transform.SetParent(world, false);
-            var visual = Instantiate(pursuer, root.transform); visual.name = "日方軍警";
-            visual.transform.localPosition = Vector3.zero; visual.transform.localRotation = Quaternion.identity; visual.SetActive(true);
-            var enemy = root.AddComponent<Chapter4Pursuer>(); enemy.actor = visual.GetComponent<Chapter2Actor>(); enemy.rifle = visual.GetComponent<Chapter2Rifle>();
-            enemy.Initialize(this, i, 1, PursuitPoint(start, 4.6f + i % 3 * .65f), start);
-            foreach (var other in enemies) Physics.IgnoreCollision(enemy.GetComponent<CharacterController>(), other.GetComponent<CharacterController>());
-            enemies.Add(enemy);
+            CreatePursuer(1, PursuitPoint(start, 4.6f + i % 3 * .65f), start);
         }
         foreach (float distance in new[] { 3f, 110f })
         {
@@ -101,10 +96,29 @@ public sealed class Chapter4RearGuard : MonoBehaviour
                 break;
             }
         }
+        BuildSidePaths();
         tracerMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")); tracerMaterial.color = new Color(.67f, .65f, .53f);
         tracer = new GameObject("短促彈道").AddComponent<LineRenderer>(); tracer.transform.SetParent(world, false);
         tracer.sharedMaterial = tracerMaterial; tracer.positionCount = 2; tracer.startWidth = .012f; tracer.endWidth = .005f; tracer.enabled = false;
         chapter.presentation.EnsureCombatUI();
+    }
+    Chapter4Pursuer CreatePursuer(int group, Vector3 position, float progress)
+    {
+        int index = enemies.Count;
+        var root = new GameObject((group == 1 ? "後方追兵 " : "岔路追兵 ") + (index + 1));
+        root.transform.SetParent(world, false);
+        var visual = Instantiate(pursuerPrefab, root.transform);
+        visual.name = "日方軍警";
+        visual.transform.localPosition = Vector3.zero;
+        visual.transform.localRotation = Quaternion.identity;
+        visual.SetActive(true);
+        var enemy = root.AddComponent<Chapter4Pursuer>();
+        enemy.actor = visual.GetComponent<Chapter2Actor>();
+        enemy.rifle = visual.GetComponent<Chapter2Rifle>();
+        enemy.Initialize(this, index, group, position, progress);
+        foreach (var other in enemies) Physics.IgnoreCollision(enemy.GetComponent<CharacterController>(), other.GetComponent<CharacterController>());
+        enemies.Add(enemy);
+        return enemy;
     }
     Vector3 At(float d, float side)
     {
@@ -136,11 +150,12 @@ public sealed class Chapter4RearGuard : MonoBehaviour
         if (!Frozen) Clock += dt;
         foreach (var enemy in enemies)
         {
-            enemy.Tick(dt, Clock >= 6 + enemy.Index * 2);
+            enemy.Tick(dt, enemy.Group != 1 || Clock >= 6 + enemy.Index * 2);
         }
         if (!Frozen)
         {
             var flow = Chapter.evacuation;
+            TickSidePaths(dt);
             if (!Assisting && Clock >= nextReport && escorts.Count > 0)
             {
                 bool started = escorts[nextEscort].TryTurn();
@@ -304,6 +319,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     [Serializable] public sealed class Snapshot
     {
         public Phase phase; public float clock, nextReport; public int suppressingShots, hits, escortDowns, nextEscort;
+        public int usedSidePaths; public float gapTime, nextSideEntry;
         public Chapter4Rifle.Snapshot gun; public Chapter4Pursuer.Snapshot[] enemies;
         public Chapter4CompanionRifle.Snapshot[] escorts;
     }
@@ -311,6 +327,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     {
         var s = new Snapshot { phase = CurrentPhase, clock = Clock, suppressingShots = SuppressingShots, hits = Hits, escortDowns = EscortDowns, gun = Gun.Capture(), enemies = new Chapter4Pursuer.Snapshot[enemies.Count] };
         for (int i = 0; i < enemies.Count; i++) s.enemies[i] = enemies[i].Capture();
+        s.usedSidePaths = usedSidePaths; s.gapTime = gapTime; s.nextSideEntry = nextSideEntry;
         s.nextEscort = nextEscort; s.nextReport = nextReport;
         s.escorts = escorts.ConvertAll(escort => escort.Capture()).ToArray();
         return s;
@@ -319,7 +336,20 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     {
         if (s == null) return;
         CurrentPhase = s.phase; Clock = s.clock; SuppressingShots = s.suppressingShots; Hits = s.hits; EscortDowns = s.escortDowns;
-        Gun.Restore(s.gun); for (int i = 0; i < enemies.Count; i++) enemies[i].Restore(s.enemies[i]); tracerClock = 0;
+        Gun.Restore(s.gun);
+        usedSidePaths = s.usedSidePaths; gapTime = s.gapTime; nextSideEntry = s.nextSideEntry;
+        for (int i = enemies.Count - 1; i >= s.enemies.Length; i--)
+        {
+            var extra = enemies[i]; enemies.RemoveAt(i);
+            extra.gameObject.SetActive(false); Destroy(extra.gameObject);
+        }
+        for (int i = 0; i < s.enemies.Length; i++)
+        {
+            var saved = s.enemies[i];
+            if (i >= enemies.Count) CreatePursuer(2, saved.position, saved.progress);
+            enemies[i].Restore(saved);
+        }
+        tracerClock = 0;
         nextEscort = s.nextEscort; nextReport = s.nextReport;
         for (int i = 0; i < escorts.Count; i++) escorts[i].Restore(s.escorts != null && i < s.escorts.Length ? s.escorts[i] : null);
     }

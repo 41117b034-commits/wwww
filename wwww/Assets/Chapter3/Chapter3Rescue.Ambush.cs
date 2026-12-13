@@ -11,7 +11,13 @@ public sealed partial class Chapter3Rescue
     Renderer[] hiddenOfficer;
     bool bawanIntervening;
 
-    IEnumerator InterveneAfterShot()
+    bool ScuffleContinues(Chapter3Enemy guard)
+    {
+        return guard && !guard.Defeated && !guard.LegWounded &&
+            (CurrentStage == Stage.Choice || (CombatActive && Flat(player.InteractionPosition, InjuryPosition) < 7f));
+    }
+
+    IEnumerator ScuffleAfterDialogue()
     {
         var guard = AmbushGuard;
         var bawan = school.bawan;
@@ -21,55 +27,82 @@ public sealed partial class Chapter3Rescue
         bawanMotor.AvoidPeople = true;
         var rig = bawan.Rig;
         var other = guard.actor.Rig;
-        Vector3 towardsViewer = Vector3.ProjectOnPlane(player.InteractionPosition - guard.transform.position, Vector3.up).normalized;
-        if (towardsViewer.sqrMagnitude < .01f) towardsViewer = other.Forward;
-        Vector3 side = Vector3.Cross(Vector3.up, towardsViewer);
-        if (Vector3.Dot(side, bawan.transform.position - guard.transform.position) < 0f) side = -side;
-        float spacing = Mathf.Clamp((rig.Height + other.Height) * .23f, .72f, .86f);
-        Vector3 mark = InterventionMark(bawan, guard.transform.position, towardsViewer, side, spacing);
-        // Keep the officer facing Pihu for the shot while Bawan starts moving.
-        // A guest on the approach mark must not hold up the rescue choice.
-        float shotAt = Time.time;
-        while (Time.time - shotAt < 5f)
+        guard.ScufflePartner = bawan;
+        float spacing = Mathf.Clamp((rig.Height + other.Height) * .22f, .70f, .80f);
+        Vector3 mark = bawan.transform.position;
+        float nextCheck = 0f;
+        bool hasMark = false;
+        while (ScuffleContinues(guard))
         {
-            float elapsed = Time.time - shotAt;
-            guard.StagedAimWeight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .55f, elapsed));
-            if (Flat(bawan.transform.position, mark) > .10f)
-                bawanMotor.Move(bawan, mark, 3.05f, .06f);
-            else if (elapsed >= .55f) break;
+            if (Time.time >= nextCheck)
+            {
+                hasMark = FindScuffleMark(bawan, guard, spacing, out mark);
+                nextCheck = Time.time + 1.25f;
+            }
+            if (hasMark)
+            {
+                if (Flat(bawan.transform.position, mark) < .12f) break;
+                bawanMotor.Move(bawan, mark, 3.05f, .07f);
+            }
             yield return null;
         }
-        guard.StagedAimWeight = 0f;
-        guard.StagedAimTarget = bawan;
-        bawan.Face(guard.transform.position);
-        if (Flat(bawan.transform.position, guard.transform.position) <= spacing + .19f)
+        if (ScuffleContinues(guard))
         {
+            Vector3 bawanStart = bawan.transform.position, officerStart = guard.transform.position;
+            Vector3 along = Vector3.ProjectOnPlane(officerStart - bawanStart, Vector3.up).normalized;
+            bawan.Face(officerStart);
             rig.pushTarget = other;
-            Vector3 start = guard.transform.position;
-            Vector3 away = Vector3.ProjectOnPlane(start - bawan.transform.position, Vector3.up).normalized;
-            for (float t = 0f; t < 1.22f; t += Time.deltaTime)
+            float phase = 0f;
+            int round = 0;
+            while (ScuffleContinues(guard))
             {
-                float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .38f, t));
-                float release = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.50f, 1.02f, t));
-                rig.pushWeight = reach * (1f - release);
-                float recoil = Mathf.InverseLerp(.38f, .88f, t);
-                guard.StagedCrouch = .24f * Mathf.Sin(recoil * Mathf.PI);
-                Vector3 step = start + away * (.32f * Mathf.SmoothStep(0f, 1f, recoil));
-                if (Chapter3PathMotor.ClearForLeader(guard.actor, step)) guard.transform.position = step;
+                // Each performer gives ground and recovers, keeping the exchange beside the trail.
+                float press = ScuffleBeat(phase);
+                float answer = ScuffleBeat(Mathf.Repeat(phase + .50f, 1f));
+                rig.pushWeight = press;
+                guard.ScuffleReach = answer;
+                guard.StagedCrouch = .18f * press + .055f * answer;
+                Vector3 officerStep = officerStart + along * (.17f * press - .10f * answer);
+                Vector3 bawanStep = bawanStart + along * (.07f * press - .08f * answer);
+                if (Chapter3PathMotor.ClearForLeader(guard.actor, officerStep)) guard.transform.position = officerStep;
+                if (Chapter3PathMotor.ClearForLeader(bawan, bawanStep)) bawan.transform.position = bawanStep;
                 yield return null;
+                phase += Time.deltaTime / (round % 2 == 0 ? 1.95f : 2.25f);
+                if (phase >= 1f) { phase %= 1f; round++; }
             }
         }
         EndIntervention();
+        if (CombatActive) SayDepartureLine();
     }
 
-    static Vector3 InterventionMark(Chapter2Actor bawan, Vector3 officer, Vector3 view, Vector3 side, float spacing)
+    static float ScuffleBeat(float phase)
     {
-        // Approach in profile so the player can see both performers.
-        Vector3 near = officer + (side + view * .55f).normalized * spacing;
-        if (Chapter3PathMotor.ClearForLeader(bawan, near)) return near;
-        Vector3 far = officer + (view * .55f - side).normalized * spacing;
-        if (Chapter3PathMotor.ClearForLeader(bawan, far)) return far;
-        return Chapter3PathMotor.Clear(near, near) ? near : far;
+        float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.025f, .18f, phase));
+        float release = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .49f, phase));
+        return reach * (1f - release);
+    }
+
+    // Prefer a clear profile beside the officer. A guest, the player or the rock can occupy either side.
+    static readonly float[] scuffleAngles = { 74f, -74f, 105f, -105f, 52f, -52f, 137f, -137f };
+    bool FindScuffleMark(Chapter2Actor bawan, Chapter3Enemy guard, float spacing, out Vector3 mark)
+    {
+        Vector3 centre = guard.transform.position;
+        Vector3 view = Vector3.ProjectOnPlane(player.InteractionPosition - centre, Vector3.up).normalized;
+        if (view.sqrMagnitude < .01f) view = guard.actor.Rig.Forward;
+        float side = Vector3.Dot(Vector3.Cross(Vector3.up, view), bawan.transform.position - centre) >= 0f ? 1f : -1f;
+        mark = centre;
+        bool canWalkAround = false;
+        for (int radius = 0; radius < 3; radius++)
+        {
+            foreach (float angle in scuffleAngles)
+            {
+                Vector3 point = centre + Quaternion.AngleAxis(angle * side, Vector3.up) * view * (spacing + .09f * radius);
+                if (Chapter3PathMotor.ClearForLeader(bawan, point)) { mark = point; return true; }
+                if (!canWalkAround && Chapter3PathMotor.CanStandForLeader(bawan, point))
+                { mark = point; canWalkAround = true; }
+            }
+        }
+        return canWalkAround;
     }
 
     void EndIntervention()
@@ -80,7 +113,12 @@ public sealed partial class Chapter3Rescue
             school.bawan.Rig.pushWeight = 0f;
             school.bawan.Rig.pushTarget = null;
         }
-        if (AmbushGuard) AmbushGuard.StagedCrouch = 0f;
+        if (AmbushGuard)
+        {
+            AmbushGuard.ScufflePartner = null;
+            AmbushGuard.ScuffleReach = AmbushGuard.StagedCrouch = 0f;
+            if (CombatActive && !AmbushGuard.Defeated) AmbushGuard.HoldFire(2f);
+        }
         bawanMotor.Reset();
         bawanIntervening = false;
     }
@@ -88,7 +126,7 @@ public sealed partial class Chapter3Rescue
     bool MoveBawanBesideAmbush()
     {
         if(!AmbushRevealed||!AmbushGuard||AmbushGuard.Defeated||Supporting||
-            !(CombatActive||CurrentStage==Stage.Injury||CurrentStage==Stage.InjuryDialogue||CurrentStage==Stage.Choice))return false;
+            !CombatActive)return false;
         Vector3 feet=player.InteractionPosition;
         if(Flat(feet,InjuryPosition)>5f)return false;
         Vector3 toOfficer=Vector3.ProjectOnPlane(AmbushGuard.transform.position-feet,Vector3.up);
@@ -131,6 +169,7 @@ public sealed partial class Chapter3Rescue
         go.name="林路岩石後埋伏的警察";
         go.transform.position=checkpoint?AmbushFiringPosition:AmbushHiddenPosition;
         AmbushGuard=go.GetComponent<Chapter3Enemy>();
+        go.AddComponent<Chapter3AmbushScufflePose>();
         AmbushGuard.combat=combat;AmbushGuard.advances=false;AmbushGuard.attackInterval=7;
         AmbushGuard.engagementRange=17;AmbushGuard.escortTarget=null;
         AmbushGuard.AttackEnabled=false;AmbushGuard.StagedAimTarget=school.pihu;AmbushGuard.StagedAimWeight=1f;

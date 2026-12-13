@@ -198,6 +198,9 @@ public sealed class Chapter3PathMotor
     public static bool Clear(Vector3 from,Vector3 to)
     {return Clear(from,to,null);}
 
+    internal static bool CanStandForLeader(Chapter2Actor actor,Vector3 point)
+    {return Clear(point,point,actor.transform,true);}
+
     public static bool ClearForLeader(Chapter2Actor actor,Vector3 target)
     {return Clear(actor.transform.position,target,actor.transform,true);}
 
