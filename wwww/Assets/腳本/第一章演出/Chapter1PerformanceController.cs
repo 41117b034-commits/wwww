@@ -7715,7 +7715,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         if (AreWineAndFoodTasksComplete()) return weddingDeliveriesSkipped ? DanceJoinPrompt : WeddingDanceObjective;
         int wineTarget = Mathf.Max(1, wineTargetCount), fishTarget = Mathf.Max(1, foodTargetCount);
         int wine = Mathf.Clamp(deliveredWineCount, 0, wineTarget), fish = Mathf.Clamp(sharedFoodCount, 0, fishTarget);
-        return $"送酒　已送 {wine} 杯，還差 {wineTarget - wine} 杯\n送烤魚　已送 {fish} 份，還差 {fishTarget - fish} 份";
+        return $"酒 {wine}/{wineTarget}　烤魚 {fish}/{fishTarget}";
     }
 
     private void UpdateWeddingQuestMission()

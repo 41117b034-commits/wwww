@@ -14,11 +14,10 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         var rect=(RectTransform)root.transform;rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;
         var ui=root.AddComponent<Chapter3MissionUI>();var font=presentation.subtitle.font;
         var choice=Panel(root.transform,"分工",new Vector2(.12f,.32f),new Vector2(.88f,.70f));ui.choice=choice.gameObject;
-        Label(choice,"選擇你要跟隨的同伴",font,34,new Vector2(.04f,.73f),new Vector2(.96f,.95f));
-        ui.tado=Button(choice,"左手 X　達多",font,new Vector2(.035f,.31f),new Vector2(.335f,.64f));
-        ui.bawan=Button(choice,"右手 A　巴萬",font,new Vector2(.35f,.31f),new Vector2(.65f,.64f));
-        ui.pihu=Button(choice,"右手 B　比胡",font,new Vector2(.665f,.31f),new Vector2(.965f,.64f));
-        Label(choice,"左手 X　／　右手 A　／　右手 B",font,24,new Vector2(.04f,.05f),new Vector2(.96f,.24f));
+        Label(choice,"選擇你要跟隨的同伴",font,34,new Vector2(.04f,.71f),new Vector2(.96f,.95f)).alignment=TextAnchor.MiddleCenter;
+        ui.tado=TeamButton(choice,font,.035f,"達多","前往運動場");
+        ui.bawan=TeamButton(choice,font,.35f,"巴萬","打通左側通道");
+        ui.pihu=TeamButton(choice,font,.665f,"比胡","掩護右側同伴");
         var action=Panel(root.transform,"目前操作提示",new Vector2(.29f,.32f),new Vector2(.79f,.46f));ui.actionPrompt=action.gameObject;
         ui.actionButton=action.gameObject.AddComponent<Button>();
         ui.actionButton.targetGraphic=action.GetComponent<Image>();
@@ -36,6 +35,25 @@ public sealed class Chapter3MissionUI : MonoBehaviour
         ui.retry=Button(end,"右手 A　重試目前任務",font,new Vector2(.06f,.08f),new Vector2(.49f,.25f));
         ui.replay=Button(end,"從頭重玩第三章",font,new Vector2(.53f,.08f),new Vector2(.94f,.25f));
         ui.Hide();return ui;
+    }
+    static Button TeamButton(Transform parent,Font font,float left,string name,string task)
+    {
+        var button=Button(parent,name,font,new Vector2(left,.10f),new Vector2(left+.30f,.65f));
+        var title=button.GetComponentInChildren<Text>();
+        title.rectTransform.anchorMin=new Vector2(.03f,.45f);
+        title.fontSize=34;
+        title.fontStyle=FontStyle.Bold;
+        var detail=Label(button.transform,task,font,30,new Vector2(.03f,.06f),new Vector2(.97f,.49f));
+        detail.alignment=TextAnchor.MiddleCenter;
+        detail.color=new Color(.96f,.96f,.89f);
+        return button;
+    }
+    public void ShowTeams(bool vr)
+    {
+        tado.GetComponentInChildren<Text>(true).text=(vr?"左手 X":"1")+"　達多";
+        bawan.GetComponentInChildren<Text>(true).text=(vr?"右手 A":"2")+"　巴萬";
+        pihu.GetComponentInChildren<Text>(true).text=(vr?"右手 B":"3")+"　比胡";
+        choice.SetActive(true);
     }
     public void Hide(){choice.SetActive(false);result.SetActive(false);HideAction();}
     public void HideAction(){actionPrompt.SetActive(false);}

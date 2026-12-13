@@ -41,7 +41,9 @@ public sealed partial class Chapter2Exploration
         sendLabel.text = layoutVR ? "右手 A　送出" : "送出";
         if (keyboardOpen)
         {
-            Area(panel.transform, layoutVR ? .13f : .075f, .055f, layoutVR ? .87f : .925f, .925f);
+            // Same dimensions and touch targets below the speaker's face, fixed in the world.
+            if (layoutVR) Area(panel.transform, .13f, -.455f, .87f, .415f);
+            else Area(panel.transform, .075f, .055f, .925f, .925f);
             Area(title, .03f, .92f, .39f, .985f);
             Area(chatTime, .39f, .92f, .64f, .985f);
             Area(keyboardToggle, .65f, .92f, .80f, .985f);
@@ -53,7 +55,7 @@ public sealed partial class Chapter2Exploration
         }
         else
         {
-            if (layoutVR) Area(panel.transform, .17f, .22f, .83f, .76f);
+            if (layoutVR) Area(panel.transform, .17f, -.125f, .83f, .415f);
             else Area(panel.transform, .10f, .025f, .90f, .46f);
             Area(title, .035f, .87f, .39f, .985f);
             Area(chatTime, .40f, .87f, .68f, .985f);

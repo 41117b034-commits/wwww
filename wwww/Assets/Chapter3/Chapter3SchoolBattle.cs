@@ -113,8 +113,8 @@ public sealed partial class Chapter3SchoolBattle : MonoBehaviour
         yield return Say(school.tado,"前面就是學校了，裡面正在舉行運動會，大家都埋伏好了。",5.5f,true);
         yield return Say(school.tado,"等等聽到信號，我會進去運動場。巴萬打通左側通道，比胡負責右側掩護。你選一隊跟上。",8f,false);
         yield return Say(school.bawan,"跟緊各自的領隊，別落單。最後在校後空地集合。",4.2f,true);
-        CurrentStage=Stage.Choice;ui.Say("",null);ui.hint.text=player.IsVR?"左手 X 達多　｜　右手 A 巴萬　｜　右手 B 比胡":"選擇要跟隨的同伴";ui.objective.text="決定分工";
-        Menu.choice.SetActive(true);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
+        CurrentStage=Stage.Choice;ui.Say("",null);ui.hint.text="";ui.objective.text="決定分工";
+        Menu.ShowTeams(player.IsVR);Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
     }
     public bool Choose(Mission mission)
     {

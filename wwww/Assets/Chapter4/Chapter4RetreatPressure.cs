@@ -167,8 +167,11 @@ public sealed class Chapter4RetreatPressure : MonoBehaviour
         }
         if (!sheltered) UpdateAircraft(dt);
         float duck = chapter.Voice.Speaking ? .58f : 1;
-        MixEngine(Aircraft, leadAirFilter, .88f * duck, sheltered, dt);
-        MixEngine(wingmanEngine, wingAirFilter, .65f * duck, sheltered, dt);
+        // About one extra dB of attenuation on the engines alone during speech.
+        float engineDuck = chapter.Voice.Speaking ? .52f : 1;
+        MixEngine(Aircraft, leadAirFilter, .88f * engineDuck, sheltered, dt);
+        MixEngine(wingmanEngine, wingAirFilter, .65f * engineDuck, sheltered, dt);
+        if (flow.Orienting) return;
         if (sheltered)
         {
             warningRemaining = 0;

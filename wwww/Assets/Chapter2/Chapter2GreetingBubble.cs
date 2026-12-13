@@ -87,6 +87,7 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
         var t=go.GetComponent<Text>();t.font=owner.chapter.ui.font;t.fontSize=size;t.text=value;t.color=new Color(.92f,.88f,.76f);
         t.supportRichText=false;t.raycastTarget=false;t.alignment=TextAnchor.MiddleLeft;t.verticalOverflow=VerticalWrapMode.Overflow;return t;
     }
+    bool onRight;
     public bool PlaceAndShow(bool nearby)
     {
         if(!nearby || !Npc || !Npc.isActiveAndEnabled){gameObject.SetActive(false);return false;}
@@ -115,6 +116,23 @@ public sealed class Chapter2GreetingBubble : MonoBehaviour
         }
         float width=Mathf.Max(400,canvasRect.rect.width),height=Mathf.Max(300,canvasRect.rect.height);
         float half=rect.sizeDelta.x*.5f/width;
+        if (owner.chapter.player.IsVR)
+        {
+            // The head-locked board covers only part of the headset's field of view.
+            // Project the speaker onto that board, keeping a margin beside the face.
+            Vector3 eye = canvasRect.InverseTransformPoint(camera.transform.position);
+            Vector3 ray = canvasRect.InverseTransformPoint(head) - eye;
+            if (Mathf.Abs(ray.z) > .001f)
+            {
+                Vector3 face = eye + ray * (-eye.z / ray.z);
+                v.x = (face.x - canvasRect.rect.xMin) / width;
+                v.y = (face.y - canvasRect.rect.yMin) / height;
+                // Avoid swapping shoulders with every small head movement.
+                if (!gameObject.activeSelf || v.x < .39f || v.x > .61f) onRight = v.x < .48f;
+                v.x += (onRight ? 1 : -1) * (half + .14f);
+                v.y = Mathf.Min(v.y - .21f, .59f);
+            }
+        }
         rect.anchorMin=rect.anchorMax=new Vector2(Mathf.Clamp(v.x,half+.015f,1-half-.015f),Mathf.Clamp(v.y,.08f,.98f-rect.sizeDelta.y/height));
         rect.anchoredPosition=Vector2.zero;
         gameObject.SetActive(true);return true;

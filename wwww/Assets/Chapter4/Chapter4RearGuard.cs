@@ -17,7 +17,7 @@ public sealed class Chapter4RearGuard : MonoBehaviour
     public int SuppressingShots { get; private set; }
     public int Hits { get; private set; }
     public int EscortDowns { get; private set; }
-    public bool Frozen => !Chapter || Chapter.WorldFrozen || Chapter.gas.IsCollapsed || Chapter.evacuation.PartyGathered || Chapter.evacuation.PlayerInShelter;
+    public bool Frozen => !Chapter || Chapter.WorldFrozen || Chapter.evacuation.Orienting || Chapter.gas.IsCollapsed || Chapter.evacuation.PartyGathered || Chapter.evacuation.PlayerInShelter;
     public float NearestDistance
     {
         get { float distance = 999; foreach (var enemy in enemies) if (enemy.Engaged && !enemy.Down) distance = Mathf.Min(distance, Chapter4Evacuation.FlatDistance(enemy.transform.position, Chapter.player.transform.position)); return distance; }

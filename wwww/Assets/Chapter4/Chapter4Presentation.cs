@@ -292,10 +292,24 @@ public sealed class Chapter4Presentation : MonoBehaviour
 
     public void EnsureGasUI()
     {
-        if (gasVeil) return;
-        var veil=Panel(canvas.transform,"毒氣影響",Vector2.zero,Vector2.one,Color.clear,false);
-        gasVeil=veil.GetComponent<Image>();
-        veil.SetAsFirstSibling();
+        if (!gasVeil)
+        {
+            var veil=Panel(canvas.transform,"毒氣影響",Vector2.zero,Vector2.one,Color.clear,false);
+            gasVeil=veil.GetComponent<Image>();
+            veil.SetAsFirstSibling();
+        }
+        gasVeil.raycastTarget = false;
+        // Same full-view geometry as the chapter fade, including head turns in a paused menu.
+        GameViewFade.Attach(gasVeil);
+        KeepReadable(menuPanel);
+    }
+
+    // Keep text and its backing together above the fog and passing companions.
+    static void KeepReadable(GameObject panel)
+    {
+        foreach (var graphic in panel.GetComponentsInChildren<Graphic>(true))
+            if (!graphic.TryGetComponent<GameDialogueOverlayGraphic>(out _))
+                graphic.gameObject.AddComponent<GameDialogueOverlayGraphic>();
     }
 
     public void SetGasVeil(float exposure,float collapse,float mist=0)
@@ -323,6 +337,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (retreatWarning) retreatWarning.transform.parent.gameObject.SetActive(false);
         if (impactTarget) impactTarget.transform.parent.gameObject.SetActive(false);
         Place(speechPanel.transform,.16f,.075f,.84f,.21f);
+        KeepReadable(speechPanel);
         speechPanel.GetComponent<Image>().color=new Color(.035f,.047f,.04f,.78f);
         speakerName.fontSize=20; speechText.fontSize=25;
     }

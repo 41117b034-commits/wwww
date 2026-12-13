@@ -95,7 +95,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
             }
             return;
         }
-        if (!Active || chapter.WorldFrozen) return;
+        if (!Active || chapter.WorldFrozen || flow.Orienting) return;
         float dt = Time.deltaTime;
         bool sheltered = flow.PlayerInShelter || flow.PartyGathered;
         WaveAge = sheltered ? WaveDuration : Mathf.Min(WaveDuration, WaveAge + dt);
@@ -143,7 +143,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
 
     public void ReleaseGasAt(Vector3 point, bool harmless)
     {
-        if (!initialized || chapter.WorldFrozen || IsCollapsed || flow.PlayerInShelter || flow.PartyGathered) return;
+        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || flow.PlayerInShelter || flow.PartyGathered) return;
         GasOrigin = point; WaveAge = 0; GasWaves++; waveHarmless = harmless;
         atmosphere.GasAt(point);
     }
@@ -277,7 +277,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
 
     public void ReceiveBlast(float strength)
     {
-        if (!initialized || chapter.WorldFrozen || IsCollapsed || grace > 0) return;
+        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || grace > 0) return;
         ImpactCause = "落彈衝擊";
         BlastStress = Mathf.Clamp01(BlastStress + Mathf.Max(0, strength));
     }
@@ -288,7 +288,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
     }
     public void ReceiveGunfire(float strength)
     {
-        if (!initialized || chapter.WorldFrozen || IsCollapsed || grace > 0) return;
+        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || grace > 0) return;
         ImpactCause = "追兵射擊";
         BlastStress = Mathf.Clamp01(BlastStress + Mathf.Max(0, strength));
     }

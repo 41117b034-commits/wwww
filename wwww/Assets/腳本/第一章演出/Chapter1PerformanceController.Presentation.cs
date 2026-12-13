@@ -8,9 +8,8 @@ public partial class Chapter1PerformanceController
     [Header("開場與章節目標")]
     public Chapter1EyeOpening openingSequence;
     [SerializeField] private Text chapterObjective;
-    private static readonly Vector2 NormalTaskCorner = new Vector2(.30f, .36f);
-    private static readonly Vector2 TaskPanelSpan = new Vector2(.40f, .16f);
-    private static readonly Vector2 ToastTaskCorner = new Vector2(.59f, .82f);
+    private static readonly Vector2 TaskCorner = new Vector2(.615f, .84f);
+    private static readonly Vector2 TaskPanelSpan = new Vector2(.35f, .115f);
     private Canvas chapterCanvas;
     private Camera chapterViewCamera;
     private Text weddingDirection;
@@ -42,11 +41,13 @@ public partial class Chapter1PerformanceController
             if (child != chapterObjective.transform && child.TryGetComponent<Text>(out Text label) && label.text.StartsWith("第一章"))
                 child.gameObject.SetActive(false);
         // The task board shares the tracked canvas. Keep its position fixed in that space.
-        taskPanel.anchorMin = NormalTaskCorner;
-        taskPanel.anchorMax = NormalTaskCorner + TaskPanelSpan;
-        taskPanel.anchoredPosition = Vector2.zero;
+        taskPanel.anchorMin = TaskCorner;
+        taskPanel.anchorMax = TaskCorner + TaskPanelSpan;
+        taskPanel.offsetMin = taskPanel.offsetMax = Vector2.zero;
         chapterObjective.alignment = TextAnchor.MiddleCenter;
-        chapterObjective.rectTransform.anchorMax = new Vector2(.97f, .92f);
+        chapterObjective.rectTransform.anchorMin = new Vector2(.04f, .06f);
+        chapterObjective.rectTransform.anchorMax = new Vector2(.96f, .94f);
+        chapterObjective.rectTransform.offsetMin = chapterObjective.rectTransform.offsetMax = Vector2.zero;
         chapterObjective.resizeTextForBestFit = true;
         taskPanel.gameObject.SetActive(false);
         if (weddingElder && chapterCanvas)
@@ -174,20 +175,13 @@ public partial class Chapter1PerformanceController
             }
         }
         ConfigureChapterCanvas(xrActive);
-        bool showTasks = showWeddingQuestProgress && IsFreeExplorationActive() && !openingStoryPlaying
+        bool showTasks = showWeddingQuestProgress && IsFreeExplorationActive() && !openingStoryPlaying && Time.time >= greetingUntil
             && !danceRoutineRunning && !(cinematicStoryPlaying && hideGameplayHudDuringCinematic);
         var taskPanel = (RectTransform)chapterObjective.transform.parent;
         bool wasVisible = taskPanel.gameObject.activeSelf;
         if (wasVisible != showTasks) taskPanel.gameObject.SetActive(showTasks);
         if (showTasks)
         {
-            // Keep the delivery totals visible beside the raised cup and the bride's face.
-            Vector2 corner = bridePose && bridePose.ShowingBridalToast ? ToastTaskCorner : NormalTaskCorner;
-            if (taskPanel.anchorMin != corner)
-            {
-                taskPanel.anchorMin = corner;
-                taskPanel.anchorMax = corner + TaskPanelSpan;
-            }
             var counts = (deliveredWineCount, sharedFoodCount, wineTargetCount, foodTargetCount, weddingDeliveriesSkipped);
             if (!wasVisible || counts != shownWeddingTasks)
             {

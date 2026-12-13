@@ -18,6 +18,9 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public Leg[] legs;
     public Collider terrain;
     public Stage CurrentStage { get; private set; }
+    const float OrientationSeconds = 6f;
+    public bool Orienting => initialized && CurrentStage == Stage.Opening;
+    bool foundTrail;
     public BihuState InheritedBihu { get; private set; }
     public int LegIndex { get; private set; }
     public int SignalCount { get; private set; }
@@ -129,7 +132,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         if (!rock) throw new InvalidOperationException("Missing Chapter 4 weathered stone.");
         Action = new Chapter4RetreatAction(this, rock);
         CaveExit = new Chapter4CaveExit(this, shelter, rock, party.Find(a => a.actorId == "mona"));
-        // People flee as the first order is spoken. No dialogue input lock.
+        // The group shows the route while the player can freely look around or walk.
         for (int i = 0; i < party.Count; i++) party[i].FollowTo(Mathf.Max(1, 12 - i * 1.2f), i * .18f);
         Say("mona", "日本軍警從霧社追上山了，槍聲就在後頭！帶上傷患，跟我往山裡走！", 0);
         UpdateHUD();
@@ -157,7 +160,7 @@ public sealed class Chapter4Evacuation : MonoBehaviour
         if (Action != null && !PartyGathered) Action.Tick(dt);
         if (CurrentStage == Stage.Opening)
         {
-            if (stageClock >= 1.5f)
+            if (stageClock >= OrientationSeconds)
             {
                 CurrentStage = Stage.Following;
                 stageClock = 0;
@@ -311,11 +314,22 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     {
         string objective;
         bool showActionHint = false;
-        if (PartyGathered) objective = "族人已逃出岩窟";
+        if (Orienting && !foundTrail && PlayerProgress < 3f)
+        {
+            var eye = chapter.player.view.transform;
+            var direction = Vector3.ProjectOnPlane(PointOnRoute(7) - eye.position, Vector3.up);
+            float angle = Vector3.SignedAngle(Vector3.ProjectOnPlane(eye.forward, Vector3.up), direction, Vector3.up);
+            objective = Mathf.Abs(angle) > 110 ? "往後看　找到隊伍" :
+                angle < -45 ? "往左看　找到隊伍" : angle > 45 ? "往右看　找到隊伍" :
+                chapter.player.IsVR ? "左搖桿往前推　跟上莫那" : "W A S D　跟上莫那";
+            showActionHint = true;
+        }
+        else if (PartyGathered) objective = "族人已逃出岩窟";
         else if (PlayerAtRefuge) objective = "已逃出岩窟";
         else if (PlayerInShelter) objective = CaveExit.GetObjective(out showActionHint);
         else
         {
+            foundTrail = true;
             objective = Action.Objective;
             showActionHint = Action.ShowForkButtons;
         }
