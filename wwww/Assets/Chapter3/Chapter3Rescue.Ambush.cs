@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 public sealed partial class Chapter3Rescue
@@ -8,6 +9,82 @@ public sealed partial class Chapter3Rescue
     public Vector3 AmbushHiddenPosition=>new Vector3(-9.35f,0,93.85f);
     public Vector3 AmbushFiringPosition=>new Vector3(-6.65f,0,93.65f);
     Renderer[] hiddenOfficer;
+    bool bawanIntervening;
+
+    IEnumerator InterveneAfterShot()
+    {
+        var guard = AmbushGuard;
+        var bawan = school.bawan;
+        if (!guard || !bawan || !bawan.Rig || !guard.actor.Rig) yield break;
+        bawanIntervening = true;
+        bawanMotor.Reset();
+        bawanMotor.AvoidPeople = true;
+        var rig = bawan.Rig;
+        var other = guard.actor.Rig;
+        Vector3 towardsViewer = Vector3.ProjectOnPlane(player.InteractionPosition - guard.transform.position, Vector3.up).normalized;
+        if (towardsViewer.sqrMagnitude < .01f) towardsViewer = other.Forward;
+        Vector3 side = Vector3.Cross(Vector3.up, towardsViewer);
+        if (Vector3.Dot(side, bawan.transform.position - guard.transform.position) < 0f) side = -side;
+        float spacing = Mathf.Clamp((rig.Height + other.Height) * .23f, .72f, .86f);
+        Vector3 mark = InterventionMark(bawan, guard.transform.position, towardsViewer, side, spacing);
+        // Keep the officer facing Pihu for the shot while Bawan starts moving.
+        // A guest on the approach mark must not hold up the rescue choice.
+        float shotAt = Time.time;
+        while (Time.time - shotAt < 5f)
+        {
+            float elapsed = Time.time - shotAt;
+            guard.StagedAimWeight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .55f, elapsed));
+            if (Flat(bawan.transform.position, mark) > .10f)
+                bawanMotor.Move(bawan, mark, 3.05f, .06f);
+            else if (elapsed >= .55f) break;
+            yield return null;
+        }
+        guard.StagedAimWeight = 0f;
+        guard.StagedAimTarget = bawan;
+        bawan.Face(guard.transform.position);
+        if (Flat(bawan.transform.position, guard.transform.position) <= spacing + .19f)
+        {
+            rig.pushTarget = other;
+            Vector3 start = guard.transform.position;
+            Vector3 away = Vector3.ProjectOnPlane(start - bawan.transform.position, Vector3.up).normalized;
+            for (float t = 0f; t < 1.22f; t += Time.deltaTime)
+            {
+                float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .38f, t));
+                float release = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.50f, 1.02f, t));
+                rig.pushWeight = reach * (1f - release);
+                float recoil = Mathf.InverseLerp(.38f, .88f, t);
+                guard.StagedCrouch = .24f * Mathf.Sin(recoil * Mathf.PI);
+                Vector3 step = start + away * (.32f * Mathf.SmoothStep(0f, 1f, recoil));
+                if (Chapter3PathMotor.ClearForLeader(guard.actor, step)) guard.transform.position = step;
+                yield return null;
+            }
+        }
+        EndIntervention();
+    }
+
+    static Vector3 InterventionMark(Chapter2Actor bawan, Vector3 officer, Vector3 view, Vector3 side, float spacing)
+    {
+        // Approach in profile so the player can see both performers.
+        Vector3 near = officer + (side + view * .55f).normalized * spacing;
+        if (Chapter3PathMotor.ClearForLeader(bawan, near)) return near;
+        Vector3 far = officer + (view * .55f - side).normalized * spacing;
+        if (Chapter3PathMotor.ClearForLeader(bawan, far)) return far;
+        return Chapter3PathMotor.Clear(near, near) ? near : far;
+    }
+
+    void EndIntervention()
+    {
+        if (!bawanIntervening) return;
+        if (school && school.bawan && school.bawan.Rig)
+        {
+            school.bawan.Rig.pushWeight = 0f;
+            school.bawan.Rig.pushTarget = null;
+        }
+        if (AmbushGuard) AmbushGuard.StagedCrouch = 0f;
+        bawanMotor.Reset();
+        bawanIntervening = false;
+    }
+
     bool MoveBawanBesideAmbush()
     {
         if(!AmbushRevealed||!AmbushGuard||AmbushGuard.Defeated||Supporting||
@@ -104,6 +181,7 @@ public sealed partial class Chapter3Rescue
 
     void ReleaseAmbush()
     {
+        EndIntervention();
         if(AmbushGuard)
         {
             if(battle)battle.Enemies.Remove(AmbushGuard);

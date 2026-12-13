@@ -76,7 +76,7 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         if(!Active||!school)return;
         bawanMotor.AvoidPeople=AmbushRevealed&&AmbushGuard&&Flat(school.bawan.transform.position,AmbushGuard.transform.position)<9f;
         if(CurrentStage==Stage.Advancing){AdvanceTogether();return;}
-        bool besideAmbush=MoveBawanBesideAmbush();
+        bool besideAmbush=bawanIntervening || MoveBawanBesideAmbush();
         if(CurrentStage==Stage.Choice)
         {
             int choice=player.ReadChoice(2);
@@ -173,9 +173,10 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
     {
         FollowGuide.Hide();
         CurrentStage=Stage.Injury;CompanionsWaiting=false;player.canMove=false;player.canLook=true;
-        ui.objective.text="比胡受傷了";ui.hint.text="";player.FocusOn(InjuryPosition+Vector3.up*.9f);
+        ui.objective.text="比胡受傷了";ui.hint.text="";player.FocusOn(Vector3.Lerp(InjuryPosition,AmbushFiringPosition,.5f)+Vector3.up*.95f);
         if (AmbushGuard)
         {
+            if (!AmbushGuard.actor.Rig || !school.bawan.Rig) yield return null;
             AmbushGuard.transform.position=AmbushFiringPosition;
             AmbushGuard.actor.Face(school.pihu.transform.position);
             ShowAmbushOfficer(true);
@@ -186,14 +187,16 @@ public sealed partial class Chapter3Rescue : MonoBehaviour
         AmbushShotFired=true;
         ShowPihuHit(true);
         SetPihuCollision(false);
+        StartCoroutine(InterveneAfterShot());
         for(float t=0;t<1.35f;t+=Time.deltaTime)
         {
-            if(AmbushGuard)AmbushGuard.StagedCrouch=.35f*(1-Mathf.SmoothStep(0,1,t/.32f));
+            if(AmbushGuard && (t<.32f || !bawanIntervening))AmbushGuard.StagedCrouch=.35f*(1-Mathf.SmoothStep(0,1,t/.32f));
             Pose.SetInjured(Mathf.SmoothStep(0,1,t/1.35f));yield return null;
         }
         Pose.SetInjured(1);
         CurrentStage=Stage.InjuryDialogue;
         yield return Say(school.pihu,"啊……我的腿！我走不動了……",3.6f);
+        while (bawanIntervening) yield return null;
         yield return Say(school.bawan,"比胡！前面還有警察。你背他，我替你看著路！",4.5f);
         yield return Say(school.tado,"我先到前面的接應棚。把他帶過來！",3.5f);
         CurrentStage=Stage.Choice;ui.hint.text="";

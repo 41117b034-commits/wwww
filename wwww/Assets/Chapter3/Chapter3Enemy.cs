@@ -74,7 +74,7 @@ public sealed class Chapter3Enemy : MonoBehaviour
         {
             CancelAim();attackGranted=false;
             if(!Defeated&&StagedAimTarget&&rifle)
-            {actor.Face(StagedAimTarget.transform.position);rifle.target=StagedAimTarget;rifle.aimTarget=null;rifle.aim=StagedAimWeight;rifle.lowered=0;}
+            {actor.Face(StagedAimTarget.transform.position);rifle.target=StagedAimTarget;rifle.aimTarget=null;rifle.aim=StagedAimWeight;rifle.lowered=1f-StagedAimWeight;}
             return;
         }
         if(HoldingFire)

@@ -159,10 +159,13 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         school.tado.transform.position = injury + Vector3.right * 2f;
         school.pihu.transform.position = injury;
         Player.Warp(injury + Vector3.back * 1.35f, injury);
-        school.bawan.transform.position = Vector3.Lerp(Player.InteractionPosition, rescue.AmbushFiringPosition, .48f);
+        // Exercise both a companion crossing the sightline and Bawan's ordinary place in the forest formation.
+        school.bawan.transform.position = choice == Chapter3Rescue.Decision.Rescue
+            ? Vector3.Lerp(Player.InteractionPosition, rescue.AmbushFiringPosition, .48f)
+            : injury + Vector3.left * 1.15f;
         var injurySequence = (IEnumerator)typeof(Chapter3Rescue).GetMethod("Injury", Members).Invoke(rescue, null);
         rescue.StartCoroutine(injurySequence);
-        yield return WaitFor(() => rescue.CurrentStage == Chapter3Rescue.Stage.Choice, 75f, "比胡受傷、救援選項出現");
+        yield return CheckAmbushPerformance();
         var choiceButton = choice == Chapter3Rescue.Decision.Rescue ? rescue.ChoiceRescue : rescue.ChoiceLeave;
         Require(choiceButton.isActiveAndEnabled && choiceButton.IsInteractable(), "救援選項可以操作");
         choiceButton.onClick.Invoke();
@@ -240,6 +243,33 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
             yield return WaitFor(() => flow.ui.subtitle.text == report, 60f, report);
         yield return WaitFor(() => ending.RollCallCompleted, 70f, "完成點名 " + choice);
         yield return WaitFor(() => SceneManager.GetActiveScene().name == "選擇章節ˊ", 40f, "結束後返回選章");
+    }
+
+    IEnumerator CheckAmbushPerformance()
+    {
+        var guard = rescue.AmbushGuard;
+        var bawan = flow.school.bawan.Rig;
+        float reach = 0f, palmGap = float.PositiveInfinity;
+        bool sawReport = false, sawLowering = false;
+        yield return WaitFor(() =>
+        {
+            if (guard.Shots == 1 && guard.StagedAimTarget == flow.school.pihu)
+            {
+                sawReport |= guard.StagedAimWeight > .98f;
+                sawLowering |= guard.StagedAimWeight > .05f && guard.StagedAimWeight < .95f;
+            }
+            if (bawan.pushTarget && bawan.pushWeight > .8f)
+            {
+                reach = Mathf.Max(reach, bawan.pushWeight);
+                palmGap = Mathf.Min(palmGap, Vector3.Distance(bawan.PropPalmPosition(false), guard.actor.Rig.ShoveChest));
+            }
+            return rescue.CurrentStage == Chapter3Rescue.Stage.Choice;
+        }, 75f, "比胡受傷、救援選項出現");
+        float step = Vector3.ProjectOnPlane(guard.transform.position - rescue.AmbushFiringPosition, Vector3.up).magnitude;
+        Require(rescue.AmbushShotFired && guard.Shots == 1 && sawReport && sawLowering, "林路劇情只響一槍，隨後放低槍口");
+        Require(reach > .9f && palmGap < .20f && step > .14f,
+            $"巴萬徒手上前、警察退步（伸手 {reach:F2}，手掌間距 {palmGap:F2}，退步 {step:F2} 公尺）");
+        Require(!bawan.pushTarget && bawan.pushWeight == 0f && !guard.Defeated, "收手後接回救援選擇");
     }
 
     IEnumerator WaitFor(Func<bool> ready, float seconds, string label)
