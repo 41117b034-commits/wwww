@@ -39,6 +39,17 @@ public sealed class Chapter4Pursuer : MonoBehaviour
     readonly Collider[] obstacles = new Collider[24];
     readonly List<Vector3> trail = new List<Vector3>();
     float replanClock;
+    int entryId, nextEntryPoint;
+    Vector3[] entryPath;
+    internal bool EnteringFromSide => entryPath != null && !Down;
+
+    internal void StartSidePath(int id, Vector3[] points, float offset)
+    {
+        entryId = id; entryPath = points; nextEntryPoint = 1; lane = offset;
+        actor.facing = points[1] - points[0];
+        if (actor.Rig) actor.Face(points[1]);
+        Engaged = false;
+    }
 
     public void Initialize(Chapter4RearGuard combat, int index, int group, Vector3 start, float progress)
     {
@@ -73,6 +84,13 @@ public sealed class Chapter4Pursuer : MonoBehaviour
         suppression = Mathf.Max(0, suppression - dt);
         crouch = Mathf.MoveTowards(crouch, Suppressed ? 1 : 0, dt * 4);
         motor.height = 1.75f - crouch * .38f; motor.center = Vector3.up * (motor.height * .5f);
+        if (EnteringFromSide)
+        {
+            Engaged = false; rifle.aim = 0; rifle.lowered = 1;
+            if (!Suppressed && !owner.Assisting) WalkSidePath(dt);
+            actor.GroundHeight = transform.position.y;
+            return;
+        }
         if (Engaged && !Suppressed && !Telegraphing && !owner.Assisting) Pursue(dt);
         actor.GroundHeight = transform.position.y;
         var player = owner.Chapter.player;
@@ -108,6 +126,23 @@ public sealed class Chapter4Pursuer : MonoBehaviour
             Telegraphing = false; aimClock = 0; attackClock = 6.5f + Index * .7f;
         }
     }
+    void WalkSidePath(float dt)
+    {
+        // A player can walk back toward an entrance that was already passed.
+        Vector3 target = entryPath[nextEntryPoint];
+        if (!owner.BehindPlayer(target, 4f) || !owner.BehindPlayer(entryPath[entryPath.Length - 1], 4f)) return;
+        Vector3 from = transform.position;
+        Vector3 delta = Vector3.ProjectOnPlane(target - from, Vector3.up);
+        if (delta.sqrMagnitude > .01f) actor.Face(target);
+        motor.Move(Vector3.ClampMagnitude(delta, 1.9f * dt) - Vector3.up * (3f * dt));
+        Travelled += Chapter4Evacuation.FlatDistance(from, transform.position);
+        var flow = owner.Chapter.evacuation;
+        RouteProgress = flow.ProjectProgress(transform.position, Mathf.Max(0, RouteProgress - 8f), Mathf.Min(flow.RouteLength, RouteProgress + 8f));
+        if (Chapter4Evacuation.FlatDistance(transform.position, target) > .16f) return;
+        nextEntryPoint++;
+        if (nextEntryPoint == entryPath.Length) entryPath = null;
+    }
+
     void Pursue(float dt)
     {
         var flow = owner.Chapter.evacuation;
@@ -186,7 +221,7 @@ public sealed class Chapter4Pursuer : MonoBehaviour
         }
         while (best != start) { trail.Insert(0, positions[best]); best = parents[best]; }
     }
-    bool ClearStep(Vector3 from, Vector3 to)
+    internal bool ClearStep(Vector3 from, Vector3 to)
     {
         Vector3 delta = to - from;
         foreach (var hit in Physics.CapsuleCastAll(from + Vector3.up * .4f, from + Vector3.up * 1.35f, .31f, delta.normalized, delta.magnitude, ~0, QueryTriggerInteraction.Ignore))
@@ -194,7 +229,7 @@ public sealed class Chapter4Pursuer : MonoBehaviour
         return true;
     }
     bool Obstacle(Collider hit) => hit != owner.Chapter.evacuation.terrain && !hit.GetComponentInParent<Chapter4Pursuer>() && !hit.GetComponentInParent<Chapter4Companion>() && !hit.GetComponentInParent<Chapter4Player>();
-    bool Fits(Vector3 feet)
+    internal bool Fits(Vector3 feet)
     {
         int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * .4f, feet + Vector3.up * 1.35f, .34f, obstacles, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
@@ -254,14 +289,18 @@ public sealed class Chapter4Pursuer : MonoBehaviour
     }
     [Serializable] public sealed class Snapshot
     {
+        public bool entering; public int entryId, nextEntryPoint;
         public Chapter4Companion companionTarget; public Vector3 position, target; public bool down, engaged, telegraph; public float suppression, attack, aim, crouch, fall, progress, travelled, lane; public int shots;
     }
-    public Snapshot Capture() => new Snapshot { companionTarget = AimingAt, position = transform.position, target = shotTarget, down = Down, engaged = Engaged, telegraph = Telegraphing, suppression = suppression, attack = attackClock, aim = aimClock, crouch = crouch, fall = fallClock, shots = Shots, progress = RouteProgress, travelled = Travelled, lane = lane };
+    public Snapshot Capture() => new Snapshot { entering = EnteringFromSide, entryId = entryId, nextEntryPoint = nextEntryPoint, companionTarget = AimingAt, position = transform.position, target = shotTarget, down = Down, engaged = Engaged, telegraph = Telegraphing, suppression = suppression, attack = attackClock, aim = aimClock, crouch = crouch, fall = fallClock, shots = Shots, progress = RouteProgress, travelled = Travelled, lane = lane };
     public void Restore(Snapshot s)
     {
         motor.enabled = false; transform.position = s.position; Down = s.down; Engaged = s.engaged; Telegraphing = s.telegraph;
         suppression = s.suppression; attackClock = s.attack; aimClock = s.aim; crouch = s.crouch; fallClock = s.fall; Shots = s.shots;
         RouteProgress = s.progress; Travelled = s.travelled; lane = s.lane; shotTarget = s.target;
+        entryId = s.entryId;
+        entryPath = s.entering ? owner.SidePath(entryId) : null;
+        nextEntryPoint = entryPath == null ? 0 : Mathf.Clamp(s.nextEntryPoint, 1, entryPath.Length - 1);
         AimingAt = s.companionTarget; trail.Clear(); replanClock = 0;
         motor.enabled = !Down; audioSource.Stop();
         fallSettled = false;

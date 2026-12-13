@@ -51,7 +51,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
     Pose? queuedKnifePose;
     public bool AttackQueued => queuedAttack;
     public bool ReloadQueued => queuedReload;
-    Vector3 boltHome;
+    ChapterRifleReloadPose reloadPose;
     bool initialized;
     Chapter3AimView aimView;
     internal float ScopeZoom => aimView ? aimView.Zoom : 1f;
@@ -65,7 +65,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         if (initialized) return;
         initialized = true;
         ChapterHuntingKnife.ReplaceArt(knife);
-        if (bolt) boltHome = bolt.localPosition;
+        reloadPose = new ChapterRifleReloadPose(bolt);
         if (rifle && rifleWood && rifleSteel)
         {
             // Only the held copy gets these finishes. The stock and moving parts
@@ -98,7 +98,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         if (combat.flow && !combat.flow.CarriedWeapon.HasValue) combat.flow.Carry(Weapon.Rifle);
         Selected = combat.flow ? combat.flow.CarriedWeapon ?? Weapon.Rifle : Weapon.Rifle; busyUntil = 0; firedAt = swingAt = -10; Feedback = ""; ReloadProgress = 0;
         Shots = Slashes = Reloads = 0; gameObject.SetActive(true); if (flash) flash.SetActive(false);
-        if (bolt) bolt.localPosition = boltHome;
+        reloadPose.PoseBolt(0f);
         if (cartridge) cartridge.gameObject.SetActive(false); if (spentCase) spentCase.gameObject.SetActive(false);
         Present();
     }
@@ -380,7 +380,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
         // Commit before reading this frame's input, using the same clock as
         // recoil and buffering. Coroutine resumption used to add another frame.
         if (combat.Fighting) { Reserve--; Loaded = true; Reloads++; Notice("已裝入一發"); }
-        StopReloadAudio(); Reloading = false; ReloadProgress = 0; if (bolt) bolt.localPosition = boltHome;
+        StopReloadAudio(); Reloading = false; ReloadProgress = 0; reloadPose.PoseBolt(0f);
     }
     public bool Refill()
     { if (!CanRefill) return false; Reserve = 8; Notice(ReloadFeedback("取得備用彈藥")); return true; }
@@ -490,11 +490,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
             rifle.localRotation = rifleMotion;
         }
         if (flash) flash.SetActive(Time.time - firedAt < .055f);
-        if (bolt)
-        {
-            float open = Reloading ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .26f, ReloadProgress)) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, .94f, ReloadProgress))) : 0;
-            bolt.localPosition = boltHome + Vector3.back * (open * .10f);
-        }
+        reloadPose.PoseBolt(Reloading ? ReloadProgress : 0f);
         if (cartridge)
         {
             cartridge.gameObject.SetActive(Reloading && ReloadProgress > .36f && ReloadProgress < .74f);
@@ -506,6 +502,7 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && ReloadProgress > .22f && ReloadProgress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f); spentCase.localRotation = Quaternion.Euler(t * 180, t * 90, 0);
         }
+        if (vr && rightTracked && Reloading) reloadPose.PoseHand(rightHand, rifle, ReloadProgress);
         UpdateSleeve(ref rightSleeve, rightHand, false, vr && rightTracked);
         UpdateSleeve(ref leftSleeve, leftHand, true, vr && Selected == Weapon.Rifle);
         if (vr) return;
@@ -514,9 +511,9 @@ public sealed partial class Chapter3Weapons : MonoBehaviour
             rightHand.gameObject.SetActive(true);
             bool holdingKnife = Selected == Weapon.Knife;
             Vector3 grip = holdingKnife ? knife.TransformPoint(KnifeGrip) : rifle.TransformPoint(RifleGrip);
-            if (Reloading && bolt) grip = Vector3.Lerp(grip, bolt.TransformPoint(new Vector3(.09f, .059f, -.285f)), reloadTilt);
-            Quaternion handPose = holdingKnife ? knife.rotation : rifle.rotation * Quaternion.AngleAxis(68f * (1 - reloadTilt), Vector3.forward) * Quaternion.Euler(-75, 0, 0);
+            Quaternion handPose = holdingKnife ? knife.rotation : rifle.rotation * RiflePalmRotation;
             PlaceGrip(rightHand, PalmGrip, grip, handPose);
+            if (Reloading && !holdingKnife) reloadPose.PoseHand(rightHand, rifle, ReloadProgress);
         }
         if (leftHand)
         {

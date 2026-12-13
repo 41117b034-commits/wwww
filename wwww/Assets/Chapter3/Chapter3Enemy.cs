@@ -19,6 +19,8 @@ public sealed class Chapter3Enemy : MonoBehaviour
     public Chapter2Actor StagedAimTarget;
     bool WaitingForStagedShot => StagedAimTarget && !AttackEnabled;
     public float StagedAimWeight;
+    internal Chapter2Actor ScufflePartner { get; set; }
+    internal float ScuffleReach { get; set; }
     public float StagedCrouch { get; set; }
     public bool AlliesOnly;
     public bool HoldingFire=>!Defeated&&Time.time<holdFireUntil;
@@ -70,11 +72,17 @@ public sealed class Chapter3Enemy : MonoBehaviour
     {
         if(AlliesOnly&&!escortTarget){CancelAim();return;}
         if(Melee){Melee.Tick();return;}
-        if(!AttackEnabled)
+        if(!AttackEnabled || ScufflePartner)
         {
             CancelAim();attackGranted=false;
-            if(!Defeated&&StagedAimTarget&&rifle)
-            {actor.Face(StagedAimTarget.transform.position);rifle.target=StagedAimTarget;rifle.aimTarget=null;rifle.aim=StagedAimWeight;rifle.lowered=0;}
+            var partner = ScufflePartner ? ScufflePartner : StagedAimTarget;
+            if (!Defeated && partner && rifle)
+            {
+                actor.Face(partner.transform.position);
+                rifle.target = partner; rifle.aimTarget = null;
+                rifle.aim = ScufflePartner ? 0f : StagedAimWeight;
+                rifle.lowered = 1f - rifle.aim;
+            }
             return;
         }
         if(HoldingFire)

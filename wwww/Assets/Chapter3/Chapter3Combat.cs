@@ -38,6 +38,7 @@ public sealed partial class Chapter3Combat : MonoBehaviour
     float warningUntil;
     float hurtAt=-10;
     bool clearedRoutine;
+    bool previewingPatrol;
     bool escortFacingActive;
     Vector3 leaderFacing,rearFacing;
     public Vector3 WorldPoint(Vector3 point)=>point+transform.position;
@@ -76,12 +77,8 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         bawan.GroundHeight=pihu.GroundHeight=0;
         localCompanions=new[]{bawan.GetComponent<Chapter3CompanionReaction>(),pihu.GetComponent<Chapter3CompanionReaction>()};
         foreach(var companion in Companions)if(companion)companion.ResetReaction();
-        foreach(var enemy in Enemies)if(enemy){enemy.gameObject.SetActive(false);Destroy(enemy.gameObject);}Enemies.Clear();
-        foreach(var template in enemyTemplates)
-        {
-            var go=Instantiate(template,runtimeEnemies);go.name=template.name.Replace("範本","");go.SetActive(true);
-            var enemy=go.GetComponent<Chapter3Enemy>();enemy.combat=this;Enemies.Add(enemy);
-        }
+        if (!previewingPatrol) SpawnRoadPatrol();
+        previewingPatrol = false;
         player.chapter=null;player.station=null;player.combat=this;player.speed=Chapter3Player.WalkSpeed;
         if(relocate)player.Warp(WorldPoint(spawn),WorldPoint(new Vector3(0,1.55f,8)));player.view.fieldOfView=60;
         weapons.ResetEquipment();ui.chat.SetActive(false);ui.ending.SetActive(false);ui.Say("",null);ui.fade.color=Color.clear;
@@ -89,8 +86,39 @@ public sealed partial class Chapter3Combat : MonoBehaviour
         retry.onClick.RemoveListener(RetryEncounter);
         retry.onClick.AddListener(RetryEncounter);
     }
+    internal void PreviewRoadPatrol()
+    {
+        SpawnRoadPatrol();
+        previewingPatrol = true;
+    }
+
+    internal bool RoadPatrolActive(Chapter3Enemy officer)
+    {
+        return !SchoolEncounter && !officer.Defeated && !officer.LegWounded &&
+            (previewingPatrol || CurrentStage == Stage.Intro || (Fighting && !CanAttack(officer)));
+    }
+
+    void SpawnRoadPatrol()
+    {
+        foreach (var enemy in localEnemies)
+            if (enemy) { enemy.gameObject.SetActive(false); Destroy(enemy.gameObject); }
+        localEnemies.Clear();
+        for (int i = 0; i < enemyTemplates.Length; i++)
+        {
+            var template = enemyTemplates[i];
+            var go = Instantiate(template, runtimeEnemies);
+            go.name = template.name.Replace("範本", "");
+            var enemy = go.GetComponent<Chapter3Enemy>();
+            enemy.combat = this;
+            go.AddComponent<Chapter3RoadPatrol>().Initialize(enemy, i);
+            localEnemies.Add(enemy);
+            go.SetActive(true);
+        }
+    }
+
     public void Suspend()
     {
+        previewingPatrol = false;
         ClearCompanionCover();
         HideCoverGuide();SchoolEncounter=null;StopAllCoroutines();CurrentStage=Stage.Inactive;EscortWaiting=false;escortFacingActive=false;
         if(weapons)weapons.Suspend();if(hud)hud.SetActive(false);if(downPanel)downPanel.SetActive(false);if(hurtOverlay)hurtOverlay.color=Color.clear;

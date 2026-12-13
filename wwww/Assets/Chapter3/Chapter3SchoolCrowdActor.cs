@@ -78,6 +78,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
     Transform boneRoot;
     Bounds body;
     float height,phase,walkWeight,lastMovement=-100,fall,strike,startle,fallSide=1;
+    float StrideLength => height * (longGarment ? .67f : skirtGarment ? .74f : .80f);
     bool initialized,animated,afraid,waiting,finalFallPoseReady,holdingAtNeck;
     bool cowering;
     float cowerWeight;
@@ -537,7 +538,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
     {restrainedGuest=guest;holdingAtNeck=posing;}
     public void ResetPose()
     {
-        phase=walkWeight=fall=strike=startle=0;lastMovement=-100;afraid=waiting=finalFallPoseReady=false;SetAnimated(false);
+        phase=Mathf.Repeat(transform.GetSiblingIndex()*.38197f,1f)*Mathf.PI*2;walkWeight=fall=strike=startle=0;lastMovement=-100;afraid=waiting=finalFallPoseReady=false;SetAnimated(false);
         meleeGuard=0;meleeVariant=0;applauseWeight=0;
         knifeReleased=false;
         if(teacherGarment&&presentationKnife)presentationKnife.gameObject.SetActive(false);
@@ -592,7 +593,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
             if(!found)return false;
         }
         transform.position=next;if(faceTravel)Face(next+direction);lastMovement=Time.time;
-        phase+=distance/Mathf.Max(.4f,height*Mathf.Abs(transform.lossyScale.y)*.80f)*Mathf.PI*2;
+        phase+=distance/Mathf.Max(.4f,StrideLength*Mathf.Abs(transform.lossyScale.y))*Mathf.PI*2;
         return (target-next).sqrMagnitude<arrivalSquared;
     }
     // Follow the shared static-obstacle planner, but still yield to actual
@@ -607,7 +608,7 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         Vector3 delta=next-transform.position;float distance=delta.magnitude;
         if(distance<.00001f)return true;
         transform.position=next;Face(next+delta.normalized);lastMovement=Time.time;
-        phase+=distance/Mathf.Max(.4f,height*Mathf.Abs(transform.lossyScale.y)*.80f)*Mathf.PI*2;
+        phase+=distance/Mathf.Max(.4f,StrideLength*Mathf.Abs(transform.lossyScale.y))*Mathf.PI*2;
         return true;
     }
     bool Clear(Vector3 next)
@@ -723,24 +724,31 @@ public sealed class Chapter3SchoolCrowdActor : MonoBehaviour
         if(!boneRoot||finalFallPoseReady){if(teacherGarment)PoseTeacherKnife();return;}
         for(int i=0;i<bones.Length;i++){bones[i].localRotation=Quaternion.identity;bones[i].localPosition=bindPositions[i]-(parents[i]<0?Vector3.zero:bindPositions[parents[i]]);}
         walkWeight=Mathf.MoveTowards(walkWeight,Time.time-lastMovement<.08f&&fall<=0?1:0,Time.deltaTime*7);
-        float stride=Mathf.Sin(phase)*walkWeight;
-        bones[0].localPosition+=Vector3.up*(Mathf.Abs(Mathf.Sin(phase))*height*.012f*walkWeight);
-        bones[1].localRotation=Quaternion.Euler(9*walkWeight+(afraid?8:0)-6*startle,0,0);
-        bones[2].localRotation=Quaternion.Euler(-8*startle,0,0);
+        float shift=Mathf.Sin(phase-.22f)*walkWeight;
+        float twist=Mathf.Cos(phase-.12f)*walkWeight;
+        bones[0].localPosition+=height*(Vector3.left*.012f*shift-Vector3.up*(.022f+.009f*Mathf.Cos(2*phase))*walkWeight);
+        bones[0].localRotation=Quaternion.Euler(0,4f*twist,2f*shift);
+        bones[1].localRotation=Quaternion.Euler(5*walkWeight+(afraid?8:0)-6*startle,-7f*twist,-3f*shift);
+        bones[2].localRotation=Quaternion.Euler(-8*startle,3f*twist,0);
         for(int side=0;side<2;side++)
         {
-            int arm=3+side*3,leg=9+side*3;float sign=side==0?-1:1,step=stride*sign;
-            // A long robe uses shorter steps instead of stretching its hem
-            // through the ground with the pupil's much wider running gait.
-            bones[leg].localRotation=Quaternion.Euler(step*(longGarment?16:skirtGarment?22:30),0,0);
-            bones[leg+1].localRotation=Quaternion.Euler(-Mathf.Max(0,-step)*(longGarment?28:skirtGarment?36:48),0,0);
-            bones[leg+2].localRotation=Quaternion.Euler(-step*12,0,0);
-            // The existing baked sleeves were weighted for lowered arms.
-            // Raising both shoulders by 135 degrees pulled the robe and
-            // torso into spikes; fear is now read through a restrained lean
-            // and bent elbows, keeping the upper arms beside the ribs.
-            bones[arm].localRotation=Quaternion.Euler(-step*(longGarment?8:18)-(afraid?18:0)-12*startle,0,sign*(afraid?4:2));
-            bones[arm+1].localRotation=Quaternion.Euler(-12-(afraid?18:0)-12*startle,0,0);
+            int arm=3+side*3,leg=9+side*3;
+            float sign=side==0?-1f:1f;
+            float footPhase=phase+side*Mathf.PI;
+            float cycle=Mathf.Repeat(footPhase/(Mathf.PI*2),1f);
+            float swing=Mathf.Sin(Mathf.InverseLerp(.6f,1f,cycle)*Mathf.PI);
+            Vector3 ankle=bindPositions[leg+2];
+            ankle.z+=Chapter1IncidentRig.WalkFootOffset(footPhase)*StrideLength*.30f*walkWeight;
+            float roll=Chapter1IncidentRig.SoleRoll(cycle,.6f)*walkWeight;
+            ankle.y+=height*(longGarment?.036f:.056f)*swing*swing*walkWeight+Chapter1IncidentRig.SoleLift(roll,height);
+            if(walkWeight>0f)
+            {
+                Chapter1IncidentRig.Solve(bones[leg],bones[leg+1],bones[leg+2],transform.TransformPoint(ankle),transform.forward+transform.right*sign*.07f);
+                bones[leg+2].rotation=transform.rotation*Quaternion.Euler(roll,0,0);
+            }
+            float counter=Mathf.Cos(footPhase-.18f)*walkWeight;
+            bones[arm].localRotation=Quaternion.Euler(counter*(longGarment?11:21)-(afraid?18:0)-12*startle,0,sign*(afraid?4:2));
+            bones[arm+1].localRotation=Quaternion.Euler(-12+(Mathf.Cos(footPhase-.48f)*5-5)*walkWeight-(afraid?18:0)-12*startle,0,0);
         }
         if(waiting)
         {

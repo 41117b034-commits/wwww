@@ -31,7 +31,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
     UnityEngine.XR.InputDevice sampledHand;
     float swingClock;
     float busy, reloadClock, recoil, aim, feedbackClock = 5;
-    Vector3 boltHome;
+    ChapterRifleReloadPose reloadPose;
     bool pausedAudio;
     const float ReloadSeconds = 2.2f;
     static readonly Vector3 Grip = new Vector3(.015f, -.055f, -.30f);
@@ -40,7 +40,8 @@ public sealed class Chapter4Rifle : MonoBehaviour
 
     public void Initialize(Chapter4RearGuard combat)
     {
-        owner = combat; boltHome = bolt ? bolt.localPosition : Vector3.zero;
+        owner = combat;
+        reloadPose = new ChapterRifleReloadPose(bolt);
         UsesKnife = MenuPresentationController.TakeChapter4Weapon() == Chapter3Weapons.Weapon.Knife;
         if (UsesKnife)
         {
@@ -208,12 +209,7 @@ public sealed class Chapter4Rifle : MonoBehaviour
             Vector3.Lerp(new Vector3(.27f, -.32f, .85f), new Vector3(0, -.115f, .95f), aim) +
             new Vector3(0, -tilt * .08f, -kick * .065f);
         if (flash) flash.SetActive(recoil > .185f && !owner.Frozen);
-        if (bolt)
-        {
-            float open = Reloading ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .26f, progress)) *
-                (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, .94f, progress))) : 0;
-            bolt.localPosition = boltHome + Vector3.back * (open * .10f);
-        }
+        reloadPose.PoseBolt(progress);
         if (cartridge)
         {
             cartridge.gameObject.SetActive(Reloading && progress > .36f && progress < .74f);
@@ -225,10 +221,12 @@ public sealed class Chapter4Rifle : MonoBehaviour
             spentCase.gameObject.SetActive(Reloading && progress > .22f && progress < .38f);
             spentCase.localPosition = new Vector3(.04f + t * .4f, .08f + Mathf.Sin(t * Mathf.PI) * .12f - t * .15f, -.28f);
         }
-        if (p.IsVR) return;
-        Vector3 grip = rifle.TransformPoint(Grip);
-        rightHand.SetPositionAndRotation(Vector3.Lerp(grip, rifle.TransformPoint(new Vector3(.085f, .06f, -.26f)), tilt), rifle.rotation * RightPalm);
-        leftHand.SetPositionAndRotation(rifle.TransformPoint(new Vector3(0, -.045f, .14f)), rifle.rotation * LeftPalm);
+        if (!p.IsVR)
+        {
+            rightHand.SetPositionAndRotation(rifle.TransformPoint(Grip), rifle.rotation * RightPalm);
+            leftHand.SetPositionAndRotation(rifle.TransformPoint(new Vector3(0, -.045f, .14f)), rifle.rotation * LeftPalm);
+        }
+        if (rightTracked && Reloading) reloadPose.PoseHand(rightHand, rifle, progress);
     }
     void PoseKnife(bool tracked)
     {

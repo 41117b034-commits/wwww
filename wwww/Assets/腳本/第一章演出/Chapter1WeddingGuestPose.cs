@@ -49,7 +49,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     private FootStep leftPace, rightPace;
     private Vector3 home, visit, paceStart, paceDelta, watchDirection;
     private bool returning, pacing, leadRight;
-    private float wait, paceTime, paceDuration, pauseLength;
+    private float wait, paceTime, paceDuration, pauseLength, paceSpeed;
     public bool HasWeddingWalk => wedding;
     private Chapter1IncidentRig hostRig;
     private bool atFeast;
@@ -86,6 +86,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         watchDirection = watching.normalized;
         Face(facing);
         wait = .23f + (slot * .53f) % 1.8f;
+        paceSpeed = Mathf.Lerp(.64f, .77f, Mathf.Repeat(slot * .618f, 1f));
         pauseLength = 1.6f + (slot * .41f) % 1.7f;
         var animator = GetComponentInChildren<Animator>();
         leftPace = new FootStep(animator, false);
@@ -183,7 +184,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             if (wait > 0f || !facingPath || remaining.sqrMagnitude < .001f) return;
             paceStart = transform.position;
             paceDelta = Vector3.ClampMagnitude(remaining, Height * .64f);
-            paceDuration = Mathf.Max(.48f, paceDelta.magnitude / (Height * .72f));
+            paceDuration = Mathf.Max(.48f, paceDelta.magnitude / (Height * paceSpeed));
             leadRight = !leadRight;
             leftPace.Capture();
             rightPace.Capture();
@@ -192,6 +193,8 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         }
         paceTime = Mathf.Min(1f, paceTime + dt / paceDuration);
         Vector3 next = paceStart + paceDelta * Mathf.SmoothStep(0f, 1f, paceTime);
+        float transfer = Mathf.Sin(paceTime * 2f * Mathf.PI) * Mathf.Sin(paceTime * Mathf.PI);
+        next += Right * ((leadRight ? -.014f : .014f) * Height * transfer);
         next.y = transform.position.y;
         if (wedding.GuestWouldApproachPlayer(transform.position, next, Height))
         {
@@ -307,13 +310,16 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
             if (foot) { start = foot.position; footRotation = foot.rotation; }
         }
 
-        public void Place(Vector3 delta, float phase, Vector3 forward, float liftRatio = .27f)
+        public void Place(Vector3 delta, float phase, Vector3 forward, float liftRatio = .27f, float walkingHeight = 0f)
         {
             if (!foot) return;
             float t = Mathf.Clamp01(phase);
-            Vector3 point = start + delta * Mathf.SmoothStep(0f, 1f, t) + Vector3.up * (Mathf.Sin(Mathf.PI * t) * delta.magnitude * liftRatio);
+            float swing = Mathf.Sin(Mathf.PI * t);
+            float roll = walkingHeight > 0f ? 12f * Mathf.Sin(2f * Mathf.PI * t) * swing : 0f;
+            float lift = swing * delta.magnitude * liftRatio + Chapter1IncidentRig.SoleLift(roll, walkingHeight);
+            Vector3 point = start + delta * Mathf.SmoothStep(0f, 1f, t) + Vector3.up * lift;
             Chapter1IncidentRig.Solve(thigh, shin, foot, point, forward);
-            foot.rotation = footRotation;
+            foot.rotation = Quaternion.AngleAxis(roll, Vector3.Cross(Vector3.up, forward)) * footRotation;
         }
     }
 
@@ -321,8 +327,10 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
     {
         if (pacing)
         {
-            leftPace.Place(paceDelta, (paceTime - (leadRight ? .45f : 0f)) / .55f, Forward, .115f);
-            rightPace.Place(paceDelta, (paceTime - (leadRight ? 0f : .45f)) / .55f, Forward, .115f);
+            float leading = Mathf.InverseLerp(.03f, .49f, paceTime);
+            float trailing = Mathf.InverseLerp(.51f, .97f, paceTime);
+            leftPace.Place(paceDelta, leadRight ? trailing : leading, Forward, .105f, Height);
+            rightPace.Place(paceDelta, leadRight ? leading : trailing, Forward, .105f, Height);
             float swing = Mathf.Sin(2f * Mathf.PI * paceTime) * (leadRight ? 1f : -1f);
             float weight = Mathf.Sin(Mathf.PI * paceTime);
             SwingWalkingArm(leftArm, leftElbow, leftHand, -Right, swing, weight);

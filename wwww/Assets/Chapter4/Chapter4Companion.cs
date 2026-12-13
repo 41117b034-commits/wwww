@@ -48,6 +48,9 @@ public sealed class Chapter4Companion : MonoBehaviour
     Chapter4Evacuation owner;
     Chapter4Companion ahead;
     float destination, releaseAt, travelClock;
+    bool catchingUp;
+    float runWeight;
+    const float StartCatchUpGap = 8f, EndCatchUpGap = 4.5f;
     Vector3 previousPosition;
     readonly Collider[] laneHits = new Collider[24];
     SkinnedMeshRenderer face, faceBody;
@@ -115,6 +118,7 @@ public sealed class Chapter4Companion : MonoBehaviour
         if (EscortRifle) EscortRifle.Advance(Time.deltaTime);
         Walking = false;
         StepDistance = 0;
+        UpdateFollowPace();
         if (Fallen)
         {
             if (!IsPaused) fallElapsed = Mathf.Min(1.15f, fallElapsed + Time.deltaTime);
@@ -189,6 +193,27 @@ public sealed class Chapter4Companion : MonoBehaviour
             face.SetBlendShapeWeight(jaw, weight);
             lastJaw = weight;
         }
+    }
+
+    void UpdateFollowPace()
+    {
+        if (Fallen || MotionHeld || AssistTarget.HasValue || StoneContact.HasValue || owner.PartyGathered ||
+            owner.chapter.WorldFrozen || owner.chapter.gas.IsCollapsed || !owner.RequiredForArrival(this))
+        {
+            catchingUp = false;
+            runWeight = 0f;
+            return;
+        }
+
+        if (SupportPartner) catchingUp = SupportPartner.catchingUp;
+        else
+        {
+            // Compare positions along the trail so a bend or a parallel path cannot send an actor backwards.
+            float gap = owner.PlayerProgress - Progress;
+            float room = Destination - Progress;
+            catchingUp = gap > (catchingUp ? EndCatchUpGap : StartCatchUpGap) && room > (catchingUp ? .65f : 1.65f);
+        }
+        runWeight = Mathf.MoveTowards(runWeight, catchingUp ? 1f : 0f, Time.deltaTime * (catchingUp ? 4f : 2.5f));
     }
 
     void Walk(float deltaTime)
@@ -279,7 +304,10 @@ public sealed class Chapter4Companion : MonoBehaviour
                 Rig.Face(Vector3.RotateTowards(Rig.Forward, delta.normalized, 300 * Mathf.Deg2Rad * deltaTime, 0));
                 if (Vector3.Dot(Rig.Forward, delta.normalized) < .75f) return;
             }
-            float step = Mathf.Min(delta.magnitude, walkSpeed * Pose.Pace * deltaTime);
+            float pace = walkSpeed * Pose.Pace;
+            float jog = SupportPartner ? 3.7f : SupportFollower ? 3.2f : wounded ? 3.4f : 4.4f;
+            float speed = Mathf.Lerp(pace, Mathf.Max(pace, jog), runWeight);
+            float step = Mathf.Min(delta.magnitude, speed * deltaTime);
             Motor.Move(delta.normalized * step + Vector3.down * (2f * deltaTime));
             Vector3 moved = Vector3.ProjectOnPlane(transform.position - previousPosition, Vector3.up);
             Walking = moved.magnitude > .0005f;
@@ -356,7 +384,8 @@ public sealed class Chapter4Companion : MonoBehaviour
     public sealed class Snapshot
     {
         public Vector3 position, forward;
-        public float progress, destination, speed, offset, fallElapsed;
+        public float progress, destination, speed, offset, fallElapsed, runWeight;
+        public bool catchingUp;
         public bool joined, held, independent, fallen;
         public Chapter4Companion partner, follower;
         public Chapter4CompanionPose.State pose;
@@ -366,7 +395,7 @@ public sealed class Chapter4Companion : MonoBehaviour
 
     public Snapshot Capture() => new Snapshot { position = transform.position, forward = Rig.Forward,
         progress = Progress, destination = destination, speed = walkSpeed, offset = RouteOffset,
-        fallen = Fallen, fallElapsed = fallElapsed, joined = JoinedRoute, held = MotionHeld, independent = IndependentFollow, partner = SupportPartner, follower = SupportFollower,
+        fallen = Fallen, fallElapsed = fallElapsed, catchingUp = catchingUp, runWeight = runWeight, joined = JoinedRoute, held = MotionHeld, independent = IndependentFollow, partner = SupportPartner, follower = SupportFollower,
         pose = Pose.CurrentState, poseWeight = Pose.Weight, poseClock = Pose.Clock, escape = Pose.CaptureEscape() };
 
     public void Restore(Snapshot saved)
@@ -377,6 +406,7 @@ public sealed class Chapter4Companion : MonoBehaviour
         Fallen = saved.fallen; fallElapsed = saved.fallElapsed; Rig.frozen = Fallen;
         JoinedRoute = saved.joined; MotionHeld = saved.held; SupportPartner = saved.partner; SupportFollower = saved.follower;
         IndependentFollow = saved.independent;
+        catchingUp = saved.catchingUp; runWeight = saved.runWeight;
         AssistTarget = null; Walking = Speaking = false; StepDistance = CoverCrouch = 0; releaseAt = travelClock = 0;
         Rig.Face(saved.forward); Rig.Ground(transform.position.y); Rig.walking = false;
         Pose.Set(saved.pose, saved.poseWeight, saved.poseClock);

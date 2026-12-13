@@ -24,6 +24,7 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
     Chapter3HandPose.Calibration palms;
     float leftClearance, rightClearance, seed, escapeClock, cycle, motionWeight;
     bool guardsLeft;
+    float runningBlend;
     public float EscapeCycle => cycle;
     public float MotionWeight => motionWeight;
     public float RecoveryWeight { get; private set; }
@@ -195,8 +196,13 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
         bool supported = CurrentState == State.Supported || CurrentState == State.Supporting;
         bool hurt = actor.wounded || CurrentState == State.Supported;
         float height = rig.Height;
-        float stride = height * (supported ? .62f : hurt ? .77f : .96f);
-        float stance = supported ? .64f : .43f;
+        if (!actor.IsPaused && Time.deltaTime > 0f)
+        {
+            float pace = actor.StepDistance / (Time.deltaTime * Mathf.Max(.1f, height));
+            runningBlend = Mathf.MoveTowards(runningBlend, Mathf.InverseLerp(.75f, 1.65f, pace), Time.deltaTime * 3f);
+        }
+        float stride = height * (supported ? .62f : hurt ? .77f : Mathf.Lerp(.72f, .96f, runningBlend));
+        float stance = supported ? .64f : Mathf.Lerp(.60f, .43f, runningBlend);
         if (!actor.IsPaused)
         {
             escapeClock += Time.deltaTime;
@@ -221,6 +227,9 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
         }
         actor.model.position += Vector3.up * bob + right * (height * sway * motionWeight);
         actor.model.RotateAround(rig.Hips.position, right, (supported ? 2 : hurt ? 7 : 5) * motionWeight);
+        float twist = supported ? 0f : Mathf.Cos(cycle * Mathf.PI * 2 - .16f) * motionWeight;
+        rig.Hips.rotation = Quaternion.AngleAxis(4f * twist, Vector3.up) * rig.Hips.rotation;
+        spine.rotation = Quaternion.AngleAxis(-7f * twist, Vector3.up) * spine.rotation;
         float shoulderRoll = (hurt ? 2.2f : 2.5f) * swing * motionWeight + RecoveryWeight * 8;
         spine.rotation = Quaternion.AngleAxis(shoulderRoll, forward) *
             Quaternion.AngleAxis((supported ? 3 : hurt ? 5 : 9) * motionWeight + RecoveryWeight * 12 + flinch * 6, right) * spine.rotation;
@@ -279,11 +288,10 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
         bool sore = left == guardsLeft;
         if (limping) stance = sore ? .47f : .64f;
         float halfStride = stride * stance * .5f;
-        float offset, lift = 0, toe = 0;
+        float offset, lift = 0;
         if (phase < stance)
         {
             offset = Mathf.Lerp(halfStride, -halfStride, phase / stance);
-            toe = 12 * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(stance * .65f, stance, phase));
         }
         else
         {
@@ -293,20 +301,20 @@ public sealed class Chapter4CompanionPose : MonoBehaviour
             offset = (2*t*t*t-3*t*t+1)*-halfStride + (t*t*t-2*t*t+t)*tangent +
                 (-2*t*t*t+3*t*t)*halfStride + (t*t*t-t*t)*tangent;
             float recovery = Mathf.Sin(t * Mathf.PI);
-            lift = actor.Rig.Height * (supported ? .055f : limping ? (sore ? .063f : .12f) : .17f) * recovery * recovery;
-            toe = limping ? 12 * (1 - t) - (sore ? 12 : 19) * recovery : Mathf.Lerp(12, -12, t) * recovery;
+            lift = actor.Rig.Height * (supported ? .055f : limping ? (sore ? .063f : .12f) : Mathf.Lerp(.052f, .145f, runningBlend)) * recovery * recovery;
         }
         var strideDirection = actor.EscortRifle && actor.EscortRifle.Turning && actor.Walking ? actor.StepDirection : forward;
         Vector3 target = rest + strideDirection * (offset * motionWeight);
         var terrain = actor.RetreatChapter.evacuation.terrain;
         if (terrain && terrain.Raycast(new Ray(target + Vector3.up * 5, Vector3.down), out var hit, 10))
             target.y = hit.point.y + (left ? leftClearance : rightClearance);
-        target.y += lift * motionWeight;
+        float toe = Chapter1IncidentRig.SoleRoll(phase, stance) * motionWeight * (limping && sore ? .65f : 1f);
+        target.y += lift * motionWeight + Chapter1IncidentRig.SoleLift(toe, actor.Rig.Height);
         var thigh = left ? leftThigh : rightThigh;
         var calf = left ? leftCalf : rightCalf;
         var foot = left ? leftFoot : rightFoot;
         Chapter1IncidentRig.Solve(thigh, calf, foot, target, forward + right * (left ? -.08f : .08f));
-        foot.rotation = Quaternion.AngleAxis(toe * motionWeight, right) * rotation;
+        foot.rotation = Quaternion.AngleAxis(toe, right) * rotation;
     }
 
     void RunArm(bool left, float swing, bool supported, Vector3 forward, Vector3 right)

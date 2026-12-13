@@ -37,6 +37,8 @@ public static class Chapter3SchoolAuthoring
         details=Group("建築與器物 · 靜態幾何",root);
         Routes();Ground();Buildings();SportsGround();FencesAndProps();Forest();Cast();Lighting();
         CombineDetails();
+        var restShelter = Resources.Load<GameObject>("Chapter3/Forest rest shelter");
+        PrefabUtility.InstantiatePrefab(restShelter, school.stretcherCloth.parent.parent);
         foreach(var text in flow.ui.GetComponentsInChildren<Text>(true))
             if(text.text.Contains("F6")&&text.text.Contains("F7")){text.text="";text.gameObject.SetActive(false);}
         root.gameObject.SetActive(false);
@@ -427,7 +429,9 @@ public static class Chapter3SchoolAuthoring
         Beam("水井橫木",well,new Vector3(-1.2f,2.25f,0),new Vector3(1.2f,2.25f,0),.15f,dark);
         var shelter=Group("林間接應棚與擔架",g);shelter.localPosition=P(13,108);
         foreach(float x in new[]{-3.6f,3.6f})foreach(float z in new[]{-1.5f,2.8f})Cylinder("接應棚木柱",shelter,new Vector3(x,1.4f,z),.08f,2.8f,dark);
-        var cover=Box("接應棚斜布",shelter,new Vector3(0,2.8f,.65f),new Vector3(8,.05f,4.8f),linen);cover.localRotation=Quaternion.Euler(-8,0,0);
+        var cover=Group("接應棚斜布",shelter);cover.localPosition=new Vector3(0,2.8f,.65f);
+        cover.localRotation=Quaternion.Euler(-8,0,0);cover.localScale=new Vector3(8,.05f,4.8f);
+        cover.gameObject.AddComponent<BoxCollider>();
         Crate(shelter,new Vector3(-2.8f,0,1.8f));Barrel(shelter,new Vector3(2.6f,0,1.9f));
         var stretcher=Group("待用擔架",shelter);stretcher.localPosition=new Vector3(0,.33f,1.3f);
         foreach(float x in new[]{-.38f,.38f})Beam("擔架木杆",stretcher,new Vector3(x,0,-1.4f),new Vector3(x,0,1.4f),.06f,wood);

@@ -159,10 +159,14 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         school.tado.transform.position = injury + Vector3.right * 2f;
         school.pihu.transform.position = injury;
         Player.Warp(injury + Vector3.back * 1.35f, injury);
-        school.bawan.transform.position = Vector3.Lerp(Player.InteractionPosition, rescue.AmbushFiringPosition, .48f);
+        // Exercise both a companion crossing the sightline and Bawan's ordinary place in the forest formation.
+        school.bawan.transform.position = choice == Chapter3Rescue.Decision.Rescue
+            ? Vector3.Lerp(Player.InteractionPosition, rescue.AmbushFiringPosition, .48f)
+            : injury + Vector3.left * 1.15f;
         var injurySequence = (IEnumerator)typeof(Chapter3Rescue).GetMethod("Injury", Members).Invoke(rescue, null);
         rescue.StartCoroutine(injurySequence);
-        yield return WaitFor(() => rescue.CurrentStage == Chapter3Rescue.Stage.Choice, 75f, "比胡受傷、救援選項出現");
+        yield return CheckAmbushDialogue();
+        if (choice == Chapter3Rescue.Decision.Rescue) yield return CheckScuffleExchange();
         var choiceButton = choice == Chapter3Rescue.Decision.Rescue ? rescue.ChoiceRescue : rescue.ChoiceLeave;
         Require(choiceButton.isActiveAndEnabled && choiceButton.IsInteractable(), "救援選項可以操作");
         choiceButton.onClick.Invoke();
@@ -171,20 +175,32 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         var torso = Array.Find(guard.GetComponentsInChildren<Chapter3EnemyHitZone>(),
             zone => zone.Region == Chapter3EnemyHitZone.BodyRegion.Body && zone.GetComponent<BoxCollider>());
         Require(torso, "警察身體命中區");
-        Vector3 eyePosition = Player.view.transform.position;
-        Vector3 sight = torso.Centre - eyePosition;
-        Physics.SyncTransforms();
-        Require(flow.combat.Trace(eyePosition, sight.normalized, sight.magnitude + .3f, out var hit)
-            && hit.collider.GetComponentInParent<Chapter3Enemy>() == guard, "巴萬已讓開玩家和警察之間的位置");
-        if (Player.IsVR) guard.HitByRifle(hit.collider.GetComponent<Chapter3EnemyHitZone>(), eyePosition);
+        // Rescue exercises direct intervention; leaving exercises the unbroken scuffle until departure.
+        if (choice == Chapter3Rescue.Decision.Rescue)
+        {
+            Vector3 eyePosition = Player.view.transform.position;
+            Vector3 sight = torso.Centre - eyePosition;
+            Physics.SyncTransforms();
+            Require(flow.combat.Trace(eyePosition, sight.normalized, sight.magnitude + .3f, out var hit)
+                && hit.collider.GetComponentInParent<Chapter3Enemy>() == guard, "巴萬已讓開玩家和警察之間的位置");
+            if (Player.IsVR) guard.HitByRifle(hit.collider.GetComponent<Chapter3EnemyHitZone>(), eyePosition);
+            else
+            {
+                Player.FocusOn(torso.Centre);
+                Require(flow.combat.weapons.Attack(), "玩家使用步槍");
+            }
+            Require(guard.Defeated, "林路警察倒下");
+            var body = guard.GetComponentInChildren<ChapterNpcBody>();
+            Require(body && body.GetComponent<CapsuleCollider>().enabled, "倒地後保留實體身體碰撞");
+        }
         else
         {
-            Player.FocusOn(torso.Centre);
-            Require(flow.combat.weapons.Attack(), "玩家使用步槍");
+            yield return CheckScuffleExchange();
+            Require(!guard.Defeated && school.bawan.Rig.pushTarget, "立即選擇離開也看得到雙方繼續扭打");
+            Require(flow.ui.objective.text.Contains("達多") && flow.ui.hint.text.Contains("黃色箭頭") &&
+                (Transform)typeof(Chapter3RouteGuide).GetField("leader", Members).GetValue(rescue.FollowGuide) == school.tado.transform,
+                "達多帶路撤離，玩家可以直接前進");
         }
-        Require(guard.Defeated, "林路警察倒下");
-        var body = guard.GetComponentInChildren<ChapterNpcBody>();
-        Require(body && body.GetComponent<CapsuleCollider>().enabled, "倒地後保留實體身體碰撞");
         yield return null;
         if (choice == Chapter3Rescue.Decision.Rescue)
         {
@@ -225,6 +241,7 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
                 yield return null;
             }
         }
+        Require(!school.bawan.Rig.pushTarget && school.bawan.Rig.pushWeight == 0f, "脫離扭打後巴萬恢復行走");
         yield return WaitFor(() => rescue.CurrentStage == Chapter3Rescue.Stage.Handoff, 20f, "接應");
         yield return WaitFor(() => rescue.Ending.Result != null, 90f, "接應對話結束");
         Require(rescue.Delivered == (choice == Chapter3Rescue.Decision.Rescue), "比胡結局 " + choice);
@@ -242,13 +259,65 @@ public sealed class Chapter3ReceptionProbe : MonoBehaviour
         yield return WaitFor(() => SceneManager.GetActiveScene().name == "選擇章節ˊ", 40f, "結束後返回選章");
     }
 
-    IEnumerator WaitFor(Func<bool> ready, float seconds, string label)
+    IEnumerator CheckAmbushDialogue()
+    {
+        var guard = rescue.AmbushGuard;
+        var bawan = flow.school.bawan.Rig;
+        bool sawReport = false, sawLowering = false, bawanSpoke = false, tadoSpoke = false;
+        yield return WaitFor(() =>
+        {
+            bawanSpoke |= flow.school.bawan.speaking;
+            tadoSpoke |= flow.school.tado.speaking;
+            if (rescue.CurrentStage != Chapter3Rescue.Stage.Choice && bawan.pushTarget)
+                throw new Exception("對白還沒結束就開始扭打");
+            if (guard.Shots == 1 && guard.StagedAimTarget == flow.school.pihu)
+            {
+                sawReport |= guard.StagedAimWeight > .98f;
+                sawLowering |= guard.StagedAimWeight > .05f && guard.StagedAimWeight < .95f;
+            }
+            return rescue.CurrentStage == Chapter3Rescue.Stage.Choice;
+        }, 75f, "台詞結束，救援選項出現");
+        Require(bawanSpoke && tadoSpoke && !flow.school.bawan.speaking && !flow.school.tado.speaking,
+            "巴萬與達多先向玩家交代完");
+        Require(rescue.AmbushShotFired && guard.Shots == 1 && sawReport && sawLowering, "林路劇情只響一槍，隨後放低槍口");
+
+    }
+
+    IEnumerator CheckScuffleExchange()
+    {
+        var guard = rescue.AmbushGuard;
+        var bawan = flow.school.bawan.Rig;
+        int presses = 0, answers = 0;
+        bool touching = false, answering = false;
+        float nearestHand = 99f, nearestReply = 99f;
+        Vector3 restingLeft = Vector3.zero;
+        yield return WaitFor(() =>
+        {
+            var officer = guard.actor.Rig;
+            if (bawan.pushTarget && bawan.pushWeight > .85f) nearestHand = Mathf.Min(nearestHand, Vector3.Distance(bawan.PropPalmPosition(false), officer.ShoveChest));
+            Vector3 officerHand = officer.PropPalmPosition(true) - officer.Hips.position;
+            if (bawan.pushWeight > .85f) restingLeft = officerHand;
+            float handGap = Vector3.Distance(officer.PropPalmPosition(true), bawan.PropPalmPosition(false));
+            if (bawan.pushTarget && bawan.pushWeight < .15f) nearestReply = Mathf.Min(nearestReply, handGap);
+            bool hand = bawan.pushTarget && bawan.pushWeight > .85f &&
+                Vector3.Distance(bawan.PropPalmPosition(false), officer.ShoveChest) < .18f;
+            bool reply = bawan.pushTarget && bawan.pushWeight < .15f &&
+                handGap < .13f && Vector3.Distance(officerHand, restingLeft) > .14f;
+            if (hand && !touching) presses++;
+            if (reply && !answering && presses > 0) answers++;
+            touching = hand; answering = reply;
+            return presses >= 2 && answers >= 2;
+        }, 18f, "雙方至少兩輪手部接觸和回應", () => $"巴萬 {presses}/{nearestHand:F2}、警察 {answers}/{nearestReply:F2}；位置 {flow.school.bawan.transform.position}、{guard.transform.position}");
+        Require(!guard.Defeated && guard.Shots == 1, $"兩人仍在扭打（巴萬 {presses} 次、警察 {answers} 次，手掌最近 {nearestReply:F2} 公尺）");
+    }
+
+    IEnumerator WaitFor(Func<bool> ready, float seconds, string label, Func<string> details = null)
     {
         float deadline = Time.realtimeSinceStartup + seconds;
         while (!ready())
         {
             if (Time.realtimeSinceStartup > deadline)
-                throw new Exception(label + " 超時。字幕「" + flow.ui.subtitle.text + "」，玩家 " + Player.InteractionPosition
+                throw new Exception(label + " 超時。" + details?.Invoke() + " 字幕「" + flow.ui.subtitle.text + "」，玩家 " + Player.InteractionPosition
                     + (rescue ? "，接應 " + rescue.CurrentStage + "，達多 " + flow.school.tado.transform.position : "")
                     + (rescue && rescue.Ending ? "，結局 " + rescue.Ending.CurrentStage : "")
                     + (rescue && rescue.Ending && rescue.Ending.Mona ? "，莫那 " + rescue.Ending.Mona.transform.position : ""));

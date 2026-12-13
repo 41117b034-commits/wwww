@@ -175,20 +175,21 @@ public sealed class Chapter4RetreatAction
         }
         if (!float.IsNegativeInfinity(gap)) wrapper.position -= Vector3.up * Mathf.Max(0, gap + .1f);
     }
-    void Trail(Vector3[] points, string name)
+    internal void Trail(Vector3[] points, string name, float halfWidth = 1.55f)
     {
-        const int rows = 101, columns = 7;
+        const int columns = 7;
+        int rows = (points.Length - 1) * 4 + 1;
         var vertices = new Vector3[rows * columns]; var uv = new Vector2[vertices.Length];
         var triangles = new List<int>();
         for (int i = 0; i < rows; i++)
         {
-            float p = i * .25f; int n = Mathf.Min(24, Mathf.FloorToInt(p));
+            float p = i * .25f; int n = Mathf.Min(points.Length - 2, Mathf.FloorToInt(p));
             Vector3 point = Vector3.Lerp(points[n], points[n + 1], p - n);
             var right = Vector3.Cross(Vector3.up, points[n + 1] - points[n]).normalized;
             for (int j = 0; j < columns; j++)
             {
                 int v = i * columns + j;
-                vertices[v] = Ground(point + right * Mathf.Lerp(-1.55f, 1.55f, j / 6f));
+                vertices[v] = Ground(point + right * Mathf.Lerp(-halfWidth, halfWidth, j / 6f));
                 uv[v] = new Vector2(j / 6f, p / 3);
                 if (i == 0 || j == 0) continue;
                 triangles.Add(v - columns - 1); triangles.Add(v - 1); triangles.Add(v - columns);
