@@ -33,6 +33,8 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
     Quaternion plantedRotation;
     bool drawn;
     Quaternion headBasis;
+    Transform campfireFocus;
+    float focusStart;
     Chapter2CouncilHands hands;
     Transform forearmTwist1,forearmTwist2;
 
@@ -57,6 +59,13 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
         if(gripRenderer&&gripMesh){original=gripRenderer.sharedMesh;gripRenderer.sharedMesh=gripMesh;}
         if(knife)knife.gameObject.SetActive(hasKnife);
     }
+    public void SetCampfireFocus(Transform fire)
+    {
+        campfireFocus = fire;
+        speechLookTarget = null;
+        focusStart = Time.time;
+    }
+
     public void Play(Beat beat)
     {
         if(CurrentBeat==beat)return;
@@ -118,8 +127,19 @@ public sealed class Chapter2CouncilDrama : MonoBehaviour
         if(CurrentBeat==Beat.Rest&&drawn){target=arm.position+r*(h*.14f)+f*(h*.18f)-up*(h*.15f);direction=up;}
         if(spine)spine.rotation=Quaternion.AngleAxis(lean*k,r)*spine.rotation;
         if(rig.Head)rig.Head.rotation=Quaternion.AngleAxis(headAngle*k,r)*rig.Head.rotation;
-        // Apply eye contact after the seated, talking and dramatic lean layers.
-        if((actor.speaking||CurrentBeat==Beat.Cold||CurrentBeat==Beat.Expel)&&speechLookTarget&&rig.Head)
+        // Apply gaze after seating and body lean. The campfire pivot is on the
+        // ground, so look into the flames and keep the closing nod visible.
+        if(campfireFocus && rig.Head)
+        {
+            Vector3 gaze = campfireFocus.position + up * .85f - rig.Head.position;
+            if(CurrentBeat == Beat.Nod) gaze = Quaternion.AngleAxis(headAngle * k, r) * gaze;
+            gaze = Vector3.RotateTowards(f, gaze.normalized, 30f * Mathf.Deg2Rad, 0f);
+            Quaternion targetHead = Quaternion.LookRotation(gaze, up) * Quaternion.Inverse(headBasis);
+            float blend = Mathf.SmoothStep(0f, 1f, (Time.time - focusStart) / .5f);
+            rig.Head.rotation = Quaternion.Slerp(rig.Head.rotation, targetHead, blend);
+            GazeError = Vector3.Angle(rig.Head.rotation * (headBasis * Vector3.forward), gaze);
+        }
+        else if((actor.speaking||CurrentBeat==Beat.Cold||CurrentBeat==Beat.Expel)&&speechLookTarget&&rig.Head)
         {
             Vector3 gaze=(speechLookTarget.position-rig.Head.position).normalized;
             rig.Head.rotation=Quaternion.LookRotation(gaze,up)*Quaternion.Inverse(headBasis);

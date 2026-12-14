@@ -41,9 +41,8 @@ public sealed partial class Chapter2Exploration
         sendLabel.text = layoutVR ? "右手 A　送出" : "送出";
         if (keyboardOpen)
         {
-            // Same dimensions and touch targets below the speaker's face, fixed in the world.
-            if (layoutVR) Area(panel.transform, .13f, -.455f, .87f, .415f);
-            else Area(panel.transform, .075f, .055f, .925f, .925f);
+            // The world canvas is centred at eye level when conversation starts.
+            Area(panel.transform, layoutVR ? .13f : .075f, .055f, layoutVR ? .87f : .925f, .925f);
             Area(title, .03f, .92f, .39f, .985f);
             Area(chatTime, .39f, .92f, .64f, .985f);
             Area(keyboardToggle, .65f, .92f, .80f, .985f);

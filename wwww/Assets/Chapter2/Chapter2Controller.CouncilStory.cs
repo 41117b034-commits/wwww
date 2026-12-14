@@ -23,6 +23,7 @@ public sealed partial class Chapter2Controller
         {
             var pose = a.GetComponent<Chapter2CouncilDrama>();
             if (!pose) pose = a.gameObject.AddComponent<Chapter2CouncilDrama>();
+            pose.SetCampfireFocus(null);
             pose.hasKnife = a != mona && a != watan;
         }
         CouncilRally = false; CouncilStandingTogether = false; CouncilLineIndex = 0; RefusalApproachComplete = false;
@@ -52,7 +53,13 @@ public sealed partial class Chapter2Controller
         ui.Line("", "");
         if (frame && actor) yield return FrameCouncilSpeaker(actor);
         CouncilCue = beat.ToString();
-        if (actor) { Pose(actor, beat).speechLookTarget = player.view.transform; actor.speaking = true; actor.Rig.conversationTarget = null; }
+        if (actor)
+        {
+            var pose = Pose(actor, beat);
+            if (!CouncilRally) pose.speechLookTarget = player.view.transform;
+            actor.speaking = true;
+            actor.Rig.conversationTarget = null;
+        }
         foreach (string line in lines)
         {
             bool tadoOutburst=actor==tado && line=="我們還要忍到什麼時候？";
@@ -105,6 +112,9 @@ public sealed partial class Chapter2Controller
     IEnumerator CouncilAgreement()
     {
         CouncilRally = true; ui.objective.text = "跟隨起義";
+        // After the vote the group addresses the circle, including during the wide shot.
+        foreach (var actor in councilCast)
+            actor.GetComponent<Chapter2CouncilDrama>().SetCampfireFocus(campfire);
         yield return FrameCouncilSpeaker(tado);
         tado.StandFromSeat(0, 1.05f); CouncilCue = "TadoRise";
         yield return CouncilRiseShot(tado, 1.3f);
@@ -121,7 +131,12 @@ public sealed partial class Chapter2Controller
             Pose(actor, actor == watan ? Chapter2CouncilDrama.Beat.Declare : Chapter2CouncilDrama.Beat.Draw); i++;
         }
         yield return new WaitForSeconds(2.3f);
-        foreach (var actor in councilCast) if (actor != mona && actor != tado) { actor.speaking = true; actor.GetComponent<Chapter2CouncilDrama>().speechLookTarget = player.view.transform; if (actor != watan) Pose(actor, Chapter2CouncilDrama.Beat.Pledge); }
+        foreach (var actor in councilCast)
+        {
+            if (actor == mona || actor == tado) continue;
+            actor.speaking = true;
+            if (actor != watan) Pose(actor, Chapter2CouncilDrama.Beat.Pledge);
+        }
         yield return CouncilLines(null, "巴萬與眾戰士", Chapter2CouncilDrama.Beat.Pledge, new[] { "我們跟隨您！", "為了祖靈！", "血祭彩虹！" }, false);
         foreach (var actor in councilCast) actor.speaking = false;
         yield return CouncilLines(mona, mona.name, Chapter2CouncilDrama.Beat.Nod, new[]{
