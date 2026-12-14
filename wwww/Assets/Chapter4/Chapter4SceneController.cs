@@ -67,7 +67,7 @@ public sealed class Chapter4SceneController : MonoBehaviour
 
     void Update()
     {
-        if (!player || !presentation || changingScene) return;
+        if (!player || !presentation || changingScene || ChapterExitMenu.BlocksInput) return;
         presentation.ConfigureVR(player.IsVR);
         if (ending && ending.CurrentStage == Chapter4Ending.Stage.SaveFailed)
         {
@@ -132,6 +132,12 @@ public sealed class Chapter4SceneController : MonoBehaviour
         Vector3 difference = player.transform.position - target.position;
         return Mathf.Abs(difference.y) <= heightTolerance &&
                difference.x * difference.x + difference.z * difference.z <= radius * radius;
+    }
+
+    internal void PauseForExit()
+    {
+        IsPaused = true;
+        player.SetInputEnabled(false);
     }
 
     void OpenMenu(bool arrival)

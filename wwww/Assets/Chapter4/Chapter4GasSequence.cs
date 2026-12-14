@@ -45,6 +45,8 @@ public sealed class Chapter4GasSequence : MonoBehaviour
     Chapter4Evacuation flow;
     Chapter4Companion gumu, lubi, obing;
     float rescueClock, obingClock, collapseClock, grace;
+    float impactCooldown, explainUntil, lastHealth = 1;
+    string healthReason;
     bool initialized, failureMenuShown, obingRecovered;
     Transform retryAnchor;
     Checkpoint checkpoint;
@@ -113,6 +115,7 @@ public sealed class Chapter4GasSequence : MonoBehaviour
             ceiling = Mathf.Min(ceiling, flow.RearProgress - 10, flow.PlayerProgress - 10);
         FrontDistance = Mathf.Max(FrontDistance, Mathf.Min(ceiling, FrontDistance + advance * dt));
         grace = Mathf.Max(0, grace - dt);
+        impactCooldown = Mathf.Max(0, impactCooldown - dt);
         UpdateGumu(dt);
         UpdateObing(dt);
         if (sheltered)
@@ -256,6 +259,8 @@ public sealed class Chapter4GasSequence : MonoBehaviour
         if (chapter.contact) chapter.contact.Restore(checkpoint.contact);
         rescueClock = checkpoint.rescueClock; obingClock = checkpoint.obingClock;
         FrontDistance = Mathf.Min(checkpoint.front, checkpoint.distance - 18);
+        impactCooldown = explainUntil = 0;
+        healthReason = null; lastHealth = 1;
         Elapsed = checkpoint.elapsed; Exposure = BlastStress = DecisionClock = collapseClock = 0; grace = 6; ImpactCause = "落彈衝擊";
         WaveAge = WaveDuration; PlayerDensity = 0; waveHarmless = false;
         IsCollapsed = failureMenuShown = false; RetryCount++;
@@ -277,19 +282,33 @@ public sealed class Chapter4GasSequence : MonoBehaviour
 
     public void ReceiveBlast(float strength)
     {
-        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || grace > 0) return;
-        ImpactCause = "落彈衝擊";
-        BlastStress = Mathf.Clamp01(BlastStress + Mathf.Max(0, strength));
+        RegisterImpact(strength, "落彈衝擊");
     }
     void LateUpdate()
     {
-        if (initialized)
-            chapter.presentation.SetHealth(HealthFraction, !chapter.ending.HasStarted && !chapter.presentation.menuPanel.activeSelf);
+        if (!initialized) return;
+        float hp = HealthFraction;
+        if (hp < lastHealth - .00001f)
+        {
+            healthReason = Exposure >= BlastStress / CollapseStress ? "吸入濃煙" : ImpactCause;
+            explainUntil = Time.time + 1.15f;
+        }
+        else if (hp >= 1 || hp <= 0) healthReason = null;
+        else if (hp > lastHealth && Time.time >= explainUntil) healthReason = "生命恢復中";
+        lastHealth = hp;
+        chapter.presentation.SetHealth(hp, !chapter.WorldFrozen && !chapter.presentation.menuPanel.activeSelf, healthReason);
     }
     public void ReceiveGunfire(float strength)
     {
-        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || grace > 0) return;
-        ImpactCause = "追兵射擊";
+        RegisterImpact(strength, "追兵射擊");
+    }
+    void RegisterImpact(float strength, string reason)
+    {
+        // Coalesce rapid hits. Continuous smoke exposure and recovery use their own clock.
+        if (!initialized || chapter.WorldFrozen || flow.Orienting || IsCollapsed || grace > 0 ||
+            impactCooldown > 0 || strength <= 0) return;
+        impactCooldown = .65f;
+        ImpactCause = reason;
         BlastStress = Mathf.Clamp01(BlastStress + Mathf.Max(0, strength));
     }
 }

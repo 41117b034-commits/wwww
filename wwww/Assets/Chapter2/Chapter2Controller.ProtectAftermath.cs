@@ -19,7 +19,7 @@ public sealed partial class Chapter2Controller
         rifle.aim = 1;
         CameraBeat = "forced-order";
         ui.Line(officer.DisplayName, "給我去砍樹");
-        float orderEnd = Time.unscaledTime + BeginChapterVoice(officer, "日本警察", "給我去砍樹", 3.2f);
+        float orderEnd = ChapterExitMenu.StoryTime + BeginChapterVoice(officer, "日本警察", "給我去砍樹", 3.2f);
         officer.speaking = true;
         // Keep the officer looking at the survivors, including while they are crouching.
         for (float t = 0; t < 3.2f; t += Time.deltaTime)
@@ -28,7 +28,7 @@ public sealed partial class Chapter2Controller
             threat.position = Vector3.Lerp(SurvivorChest(workers[1]), SurvivorChest(workers[2]), sweep);
             officer.Face(threat.position); yield return null;
         }
-        while (Time.unscaledTime < orderEnd) { officer.Face(threat.position); yield return null; }
+        while (ChapterExitMenu.StoryTime < orderEnd) { officer.Face(threat.position); yield return null; }
         if (chapterAudio) chapterAudio.StopVoice();
         officer.speaking = false;
         ui.Line("", ""); CameraBeat = "survivors-standing";

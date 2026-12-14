@@ -91,6 +91,7 @@ public sealed class Chapter3EndingConversation : MonoBehaviour
     }
     void Update()
     {
+        if (ChapterExitMenu.BlocksInput) return;
         if(!Active)return;
         if(keyboard!=Keyboard.current)
         {if(keyboard!=null)keyboard.onIMECompositionChange-=Composition;keyboard=Keyboard.current;if(keyboard!=null)keyboard.onIMECompositionChange+=Composition;}
@@ -265,7 +266,7 @@ public sealed class Chapter3EndingConversation : MonoBehaviour
         StartCoroutine(StopSpeaking(speech,seconds));
     }
     IEnumerator StopSpeaking(int speech,float seconds)
-    {yield return new WaitForSecondsRealtime(seconds);if(speech==speechVersion&&school&&school.bawan)school.bawan.speaking=false;}
+    {yield return new WaitForSeconds(seconds);if(speech==speechVersion&&school&&school.bawan)school.bawan.speaking=false;}
     public void Cancel(){ResetConversation(false);}
     void ResetConversation(bool preservePreparation)
     {

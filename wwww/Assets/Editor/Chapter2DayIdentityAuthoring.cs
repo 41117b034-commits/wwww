@@ -21,7 +21,7 @@ public static class Chapter2DayIdentityAuthoring
         // Use the actual council donors so a shared name also has a shared face.
         mona=ReplaceAppearance(mona,c.mona);
         lubi=ReplaceAppearance(lubi,c.leaders[5]);
-        Link(mona,c.mona,"你是莫那·魯道，賽德克社頭目，達多·莫那的父親。你在林道附近關心族人的勞作和安危，說話沉穩有威嚴，不是帶路青年阿威。");
+        Link(mona,c.mona,Chapter2DayCouncilIdentity.MonaRole);
         Link(c.workers[1],c.tado,"你是達多·莫那，莫那·魯道的兒子。你在巨木旁與同伴勞作，關心父親、族人與家人，對警察強迫勞動感到不滿；不是頭目本人，也不負責帶路。");
         Link(c.workers[2],c.leaders[2],"你是古慕·阿基，熟悉山林生活的賽德克女子。你在巨木附近勞作，關心同伴、家人與糧食，說話溫和。");
         Link(lubi,c.leaders[5],"你是露比·巴干，熟悉林間植物與部落生活的賽德克女子。你在林道旁活動，關心家人，願意與玩家交談。");

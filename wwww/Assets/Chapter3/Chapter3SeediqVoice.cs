@@ -56,11 +56,12 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
     {
         Begin(speaker,line,null);
     }
-    public void SpeakReply(string speaker,string line,AudioSource characterOutput)
+    internal void ReleaseReply() => chinese.ReleaseReply();
+    public void SpeakReply(string speaker,string line,AudioSource characterOutput,bool hold=false)
     {
-        Begin(speaker,line,characterOutput);
+        Begin(speaker,line,characterOutput,hold);
     }
-    void Begin(string speaker,string line,AudioSource characterOutput)
+    void Begin(string speaker,string line,AudioSource characterOutput,bool hold=false)
     {
         Stop();CurrentLine=line;speakerName=speaker;LastError=null;LastTranslation=null;
         if(string.IsNullOrEmpty(line)||string.IsNullOrEmpty(speaker)||speaker=="你"||speaker=="玩家")return;
@@ -73,7 +74,7 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
         chinese.Configure(output);
         if(GameLanguageSettings.ChineseVoice)
         {
-            if(characterOutput)chinese.SpeakReply(speaker,line);
+            if(characterOutput)chinese.SpeakReply(speaker,line,hold);
             else chinese.Speak(speaker,line);
             return;
         }
@@ -95,6 +96,7 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
         AudioClip ready = source;
         yield return Prepare(source, result => ready = result);
         cache[line] = ready;
+        while (ChapterExitMenu.Paused) yield return null;
         pending = null;
         Play(ready);
     }
@@ -105,7 +107,7 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
         if (prepared != source) downloaded.Add(prepared);
         completed(prepared);
     }
-    void Update(){if(Busy&&pending==null&&!Speaking){Busy=false;if(voiceActor)voiceActor.speaking=false;}}
+    void Update(){if(ChapterExitMenu.Paused)return;if(Busy&&pending==null&&!Speaking){Busy=false;if(voiceActor)voiceActor.speaking=false;}}
     void LateUpdate()
     {
         if(!Flow||!Speaking)return;
@@ -173,7 +175,8 @@ public sealed class Chapter3SeediqVoice : MonoBehaviour
                 clip=DownloadHandlerAudioClip.GetContent(download);
             }
             downloaded.Add(clip);yield return Prepare(clip,resultClip=>clip=resultClip);if(chunks.Count==1){cache[key]=clip;translations[key]=LastTranslation;}
-            Play(clip);while(output.isPlaying)yield return null;
+            while(ChapterExitMenu.Paused)yield return null;
+            Play(clip);while(ChapterExitMenu.Paused || output.isPlaying)yield return null;
         }
         LastError=null;pending=null;Busy=false;
     }

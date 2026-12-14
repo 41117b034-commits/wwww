@@ -35,8 +35,9 @@ public sealed class ChapterVRButtons
     public bool YPressed => (left.pressed & 2) != 0;
     public bool SkipHeldLongEnough { get; private set; }
 
-    public void Read(bool focused, InputDevice leftHand, InputDevice rightHand)
+    public void Read(bool focused, InputDevice leftHand, InputDevice rightHand, bool pauseControls=false)
     {
+        if (!pauseControls && ChapterExitMenu.BlocksInput) focused=false;
         left.Read(focused ? leftHand : default);
         right.Read(focused ? rightHand : default);
         SkipHeldLongEnough = false;

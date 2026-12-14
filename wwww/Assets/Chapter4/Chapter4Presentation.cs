@@ -30,7 +30,8 @@ public sealed class Chapter4Presentation : MonoBehaviour
     public Text impactTarget;
     public Text rifleStatus;
     RectTransform navigationPlate, healthPlate, healthFill;
-    Text healthText;
+    Text healthText, healthNote;
+    AudioSource heartbeat;
     Chapter4Crosshair desktopCrosshair;
     Canvas aimCanvas;
     internal Transform AimMarker => aimCanvas ? aimCanvas.transform : null;
@@ -124,15 +125,58 @@ public sealed class Chapter4Presentation : MonoBehaviour
         track.gameObject.AddComponent<GameDialogueOverlayGraphic>();
         healthFill = Panel(track, "剩餘生命", Vector2.zero, Vector2.one, Color.white, false);
         healthFill.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        var note = Panel(healthPlate, "生命變化", new Vector2(0,-.85f), new Vector2(1,-.055f), PlateColor, false);
+        healthNote = Label(note, "", objective.font, 28, new Vector2(.06f,0), new Vector2(.96f,1));
+        healthNote.alignment = TextAnchor.MiddleCenter;
+        KeepReadable(note.gameObject);
         SetHealth(1, true);
         desktopCrosshair = Chapter4Crosshair.Create(canvas.transform);
         menuPanel.transform.SetAsLastSibling();
     }
-    public void SetHealth(float fraction, bool visible)
+    void Heartbeat(bool active)
+    {
+        if (!active)
+        {
+            if (heartbeat && heartbeat.isPlaying) heartbeat.Stop();
+            return;
+        }
+        if (!heartbeat)
+        {
+            var emitter = new GameObject("微弱心跳");
+            emitter.transform.SetParent(transform,false);
+            heartbeat = emitter.AddComponent<AudioSource>();
+            heartbeat.playOnAwake = false;
+            heartbeat.spatialBlend = 0;
+            heartbeat.loop = true;
+            const int rate = 24000;
+            var sound = new float[rate * 4 / 5];
+            for (int i=0; i<sound.Length; ++i)
+            {
+                float t=i/(float)rate;
+                sound[i]=Pulse(t,76) + .65f * Pulse(t-.17f,92);
+            }
+            heartbeat.clip=AudioClip.Create("心跳",sound.Length,1,rate,false);
+            heartbeat.clip.SetData(sound,0);
+        }
+        heartbeat.volume = .095f;
+        if (!heartbeat.isPlaying) heartbeat.Play();
+    }
+    static float Pulse(float time, float hz)
+    {
+        if (time < 0 || time > .16f) return 0;
+        return Mathf.Sin(2*Mathf.PI*hz*time) * Mathf.Sin(Mathf.PI*time/.16f) * Mathf.Exp(-19*time);
+    }
+
+    public void SetHealth(float fraction, bool visible, string detail=null)
     {
         if (!healthPlate) return;
         SetVisible(healthPlate, visible);
         int percent = Mathf.CeilToInt(Mathf.Clamp01(fraction) * 100);
+        Heartbeat(visible && percent > 0 && percent <= 25);
+        bool recovering = detail == "生命恢復中";
+        SetVisible(healthNote.transform.parent, visible && !string.IsNullOrEmpty(detail) && percent > 0 && percent < 100);
+        if (healthNote.text != detail) healthNote.text = detail ?? "";
+        healthNote.color = recovering ? new Color(.60f,1,.77f) : percent <= 25 ? new Color(1,.56f,.40f) : KeyColor;
         if (percent == displayedHealth) return;
         displayedHealth = percent;
         healthText.text = "生命　" + percent + " / 100";
@@ -555,6 +599,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
     }
 
     void OnDisable() => RestoreFilmView();
+    void OnDestroy() { if (heartbeat && heartbeat.clip) Destroy(heartbeat.clip); }
 
     void PlaceVRCanvas()
     {

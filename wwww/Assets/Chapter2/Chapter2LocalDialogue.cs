@@ -114,14 +114,42 @@ public sealed class Chapter2LocalDialogue : MonoBehaviour
             activeRequest=null;
         }
     }
+    // The loader and the forest share a single warm-up, even if the film is skipped.
+    static Chapter2LocalDialogue preload;
+    internal static void PreloadForest()
+    {
+        if (preload) return;
+        var host = new GameObject("第二章對話預備");
+        DontDestroyOnLoad(host);
+        preload = host.AddComponent<Chapter2LocalDialogue>();
+        preload.StartCoroutine(preload.PrepareForest());
+    }
+    internal static void ReleasePreload()
+    {
+        if (preload) Destroy(preload.gameObject);
+        preload = null;
+    }
+    internal static Chapter2LocalDialogue ClaimForest(Transform owner)
+    {
+        var service = preload;
+        if (!service) return null;
+        preload = null;
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(service.gameObject, owner.gameObject.scene);
+        service.transform.SetParent(owner, false);
+        return service;
+    }
+
+    internal string ForestMonaPersona() => BuildPersona(world, "莫那·魯道", "Mona Rudo",
+        Chapter2DayCouncilIdentity.MonaRole + Chapter2DayCouncilIdentity.DaySuffix, false, false);
+
     public IEnumerator PrepareForest()
     {
         yield return Prepare();
         if (!Ready || Busy || (cloudConfig != null && cloudConfig.enabled)) yield break;
 
-        // Use the same chat template and first guide as a real turn so llama.cpp
+        // Use the same chat template and daytime Mona as a real turn so llama.cpp
         // can reuse the prompt cache. The one-token reply never enters a conversation.
-        var messages = new[] { new Message("system", ForestGuideTestPersona()), new Message("user", "你好") };
+        var messages = new[] { new Message("system", ForestMonaPersona()), new Message("user", "你好") };
         using (var request = CreateLocalRequest(messages, 1, .65f))
         {
             warmupRequest = request;
@@ -182,10 +210,10 @@ public sealed class Chapter2LocalDialogue : MonoBehaviour
         if(!Ready){Busy=false;done(null,LastError);yield break;}
         string answer=null,error=null;
         bool cloud=cloudConfig != null && cloudConfig.enabled;
-        var stream = !cloud && onPartial != null ? new Chapter2LocalReplyStream() : null;
+        var stream = onPartial != null ? new Chapter2LocalReplyStream(cloud) : null;
         UnityWebRequest pending;
         if(cloud)
-            pending=Chapter2CloudGemma.CreateRequest(cloudConfig.model,cloudKey,Chapter2CloudGemma.BuildBody(persona,history,question,maxTokens>0?maxTokens:256,temperature));
+            pending=Chapter2CloudGemma.CreateRequest(cloudConfig.model,cloudKey,Chapter2CloudGemma.BuildBody(persona,history,question,maxTokens>0?maxTokens:256,temperature),stream);
         else
         {
             var messages=new List<Message>{new Message("system",persona)};
@@ -223,7 +251,7 @@ public sealed class Chapter2LocalDialogue : MonoBehaviour
                     : $"本機對話暫時無法回覆，請再試一次。（{status}{LastRequestSeconds:F1} 秒）";
                 Ready = false;
             }
-            else if(cloud)
+            else if(cloud && stream == null)
             {
                 Chapter2CloudGemma.TryReadAnswer(request.downloadHandler.text,out answer,out error);
                 if(error==null)answer=Traditional(answer);
@@ -277,6 +305,7 @@ public sealed class Chapter2LocalDialogue : MonoBehaviour
 #endif
     void OnDestroy()
     {
+        if (preload == this) preload = null;
         CancelRequest();
         cloudKey=null;
         if(ownedProcess!=null)

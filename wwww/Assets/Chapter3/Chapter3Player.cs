@@ -48,6 +48,7 @@ public sealed class Chapter3Player : MonoBehaviour
 
     public int ReadChoice(int count)
     {
+        if (ChapterExitMenu.BlocksInput) return 0;
         if (menuFrame == Time.frameCount) return 0;
         var keys = Keyboard.current;
         int choice = 0;
@@ -222,6 +223,11 @@ public sealed class Chapter3Player : MonoBehaviour
         var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         ReadControllerActions(right, left);
+        if (ChapterExitMenu.BlocksInput)
+        {
+            if (IsVR) ApplyHeadPose();
+            return;
+        }
         var keys = Keyboard.current;
         crouch.Tick(canMove && !DialogueFraming && ControlsFocused && Time.timeScale > 0,
             IsVR && RightBPressed, !IsVR && keys?.ctrlKey.isPressed == true);

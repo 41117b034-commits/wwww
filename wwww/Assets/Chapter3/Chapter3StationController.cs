@@ -118,7 +118,7 @@ public sealed class Chapter3StationController : MonoBehaviour
         ui.Say("","馬赫坡駐在所 · 清晨");
         ui.fade.color=Color.clear;
         // Keep the establishing shot and place/time legible before the introduction.
-        yield return new WaitForSecondsRealtime(3);
+        yield return new WaitForSeconds(3);
         CurrentStage=Stage.Conversation;
         ui.objective.text="馬赫坡駐在所 · 聽巴萬介紹";
         yield return ApproachMona();

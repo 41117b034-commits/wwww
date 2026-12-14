@@ -48,6 +48,7 @@ public sealed class Chapter3OpeningConversation : MonoBehaviour
     void Send(){if(Active)SubmitReply(ui.input.text);}
     void Update()
     {
+        if (ChapterExitMenu.BlocksInput) return;
         if(!Active)return;
         if(keyboard!=Keyboard.current)
         {if(keyboard!=null)keyboard.onIMECompositionChange-=Composition;keyboard=Keyboard.current;if(keyboard!=null)keyboard.onIMECompositionChange+=Composition;}
@@ -97,7 +98,7 @@ public sealed class Chapter3OpeningConversation : MonoBehaviour
         if(CompletedTurns<2){ui.input.interactable=ui.send.interactable=true;StartCoroutine(Refocus());yield break;}
         ui.input.DeactivateInputField();ui.input.gameObject.SetActive(false);ui.send.gameObject.SetActive(false);
         ui.status.text=(fallback?"連線暫時無法回應，已接續預寫對話。  ":"")+"讀完後，巴萬會帶你去見莫那。";
-        yield return new WaitForSecondsRealtime(Mathf.Clamp(answer.Length*.09f,4,9));
+        yield return new WaitForSeconds(Mathf.Clamp(answer.Length*.09f,4,9));
         Active=false;ui.chat.SetActive(false);station.bawan.speaking=false;
         var callback=complete;complete=null;callback?.Invoke();
     }

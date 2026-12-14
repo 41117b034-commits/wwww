@@ -36,6 +36,7 @@ public sealed class Chapter2Player : MonoBehaviour
             BHeld = b;
             XHeld = x;
         }
+        internal void Suppress(){ APressed = BPressed = XPressed = false; }
         internal void Reset()
         {
             APressed = BPressed = XPressed = false;
@@ -52,6 +53,7 @@ public sealed class Chapter2Player : MonoBehaviour
         bool b = right.isValid && right.TryGetFeatureValue(CommonUsages.secondaryButton, out bool bv) && bv;
         bool x = left.isValid && left.TryGetFeatureValue(CommonUsages.primaryButton, out bool xv) && xv;
         buttonState.Sample(a, b, x);
+        if (ChapterExitMenu.BlocksInput) buttonState.Suppress();
     }
     internal const float StandingEyeHeight = 1.65f;
     internal const float DefaultVRHeightOffset = .24f;
@@ -353,6 +355,12 @@ public sealed class Chapter2Player : MonoBehaviour
         diagnosticPoseWritten = false;
         RefreshHead();
         SampleVRButtons();
+        if (ChapterExitMenu.BlocksInput)
+        {
+            PrimaryPressed=SecondaryPressed=ActionPressed=false;
+            previousTrigger=true;
+            return;
+        }
         var right = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         var left = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         right.TryGetFeatureValue(CommonUsages.triggerButton, out bool trigger);

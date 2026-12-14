@@ -57,6 +57,7 @@ public sealed class Chapter3ReadinessConversation : MonoBehaviour
     }
     void Update()
     {
+        if (ChapterExitMenu.BlocksInput) return;
         if(!Active)return;
         if(station)station.bawan.speaking=ui.VoiceBusy;
         if(WaitingForOpeningRelease)return;

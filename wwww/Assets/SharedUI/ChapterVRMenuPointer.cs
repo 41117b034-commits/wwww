@@ -106,10 +106,18 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         if (PlayerSpace || trackingSpace) UpdatePointers(false);
     }
 
-    void Update() => UpdatePointers(true);
+    internal bool IsExitPointer { get; set; }
+    static int exitLeft=-1,exitRight=-1;
+    internal void UpdateExitRays() => UpdatePointers(true);
+    void Update() { if(!IsExitPointer)UpdatePointers(true); }
 
     void UpdatePointers(bool dispatch)
     {
+        if (!IsExitPointer && ChapterExitMenu.BlocksInput)
+        {
+            if(dispatch)ClearHands();
+            return;
+        }
         var camera = board.worldCamera;
         Pose head = Pose.identity;
         if (board.renderMode != RenderMode.WorldSpace || !board.isActiveAndEnabled || !camera ||
@@ -190,6 +198,12 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
 
     void UpdateHand(Hand hand, Hand other, Vector3 head, Quaternion rotation, Camera camera, bool modal, bool dispatch)
     {
+        if(!IsExitPointer && (hand==right?exitRight:exitLeft)==Time.frameCount)
+        {
+            if(dispatch)Clear(hand,other);
+            else Hide(hand);
+            return;
+        }
         var device = InputDevices.GetDeviceAtXRNode(hand.node);
         if (device != hand.device)
         {
@@ -274,6 +288,11 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             Draw(hand, start, end, show || target, Available(target));
             return;
         }
+        if(IsExitPointer && (target || hand.pressed))
+        {
+            if(hand==right)exitRight=Time.frameCount;
+            else exitLeft=Time.frameCount;
+        }
         SetHover(hand, other, target);
         bool down = PlayerSpace ? PlayerSpace.TriggerDown(hand.node, hand.down)
             : trackingSpace ? controllerInput.TriggerDown(hand.node, hand.down)
@@ -311,6 +330,8 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             ExecuteEvents.Execute(target.gameObject, hand.pointer, ExecuteEvents.pointerEnterHandler);
     }
 
+    internal XRNode ClickHand { get; private set; }
+
     void Release(Hand hand, bool click)
     {
         var item = hand.pressed;
@@ -322,6 +343,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             {
                 lastClickFrame = Time.frameCount;
                 lastClicked = item;
+                ClickHand = hand.node;
                 ExecuteEvents.Execute(item.gameObject, hand.pointer, ExecuteEvents.pointerClickHandler);
             }
         }

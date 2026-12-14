@@ -33,7 +33,7 @@ public sealed partial class Chapter2Controller
         yield return CameraShot(new Vector3(0, 1.95f, 3.3f), new Vector3(0, 1.05f, 9.5f), .7f);
         CameraBeat = "tree-warning";
         ui.Line(workers[0].DisplayName, "退後……它要倒下了。");
-        float warningEnd = Time.unscaledTime + BeginChapterVoice(workers[0], "族人", "退後……它要倒下了。", 2.25f);
+        float warningEnd = ChapterExitMenu.StoryTime + BeginChapterVoice(workers[0], "族人", "退後……它要倒下了。", 2.25f);
         Vector3 fallSide=Vector3.Cross(Vector3.up,TreeFallDirection).normalized;
         for (int i = 0; i < workers.Length; i++)
         {
@@ -45,7 +45,7 @@ public sealed partial class Chapter2Controller
         // Startle resets speaking; keep the warning alive while retreating.
         workers[0].speaking = true;
         yield return new WaitForSeconds(2.25f);
-        while (Time.unscaledTime < warningEnd) yield return null;
+        while (ChapterExitMenu.StoryTime < warningEnd) yield return null;
         if (chapterAudio) chapterAudio.StopVoice();
         workers[0].speaking = false;
         // Show the tree coming into the foreground while retaining room beside the trunk.

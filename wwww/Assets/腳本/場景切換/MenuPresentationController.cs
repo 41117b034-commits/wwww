@@ -130,6 +130,8 @@ public sealed class MenuPresentationController : MonoBehaviour
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (mode == LoadSceneMode.Additive && scene != SceneManager.GetActiveScene()) return;
+        if (mode == LoadSceneMode.Single && scene.name != "第二章") Chapter2LocalDialogue.ReleasePreload();
+        ChapterExitMenu.Attach(scene);
         if (mode == LoadSceneMode.Single)
         {
             if (weaponHandoff == WeaponHandoff.ReturningToMenu && scene.name.Contains("選擇章節"))
@@ -161,6 +163,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (!TryGetMenuPage(menu.gameObject.scene.name, out var entry)) return;
         if (!instance) CreateRuntimeController();
         instance.pages = menu;
+        if (!menu.TryGetComponent<VillageTutorial>(out _)) menu.gameObject.AddComponent<VillageTutorial>();
         instance.DisplayPage(entry);
     }
 
@@ -258,6 +261,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         {
             CenterMainMenuCanvas();
             BindMainMenuExitButton();
+            if (pages) pages.GetComponent<VillageTutorial>().AddHomeButton(pages.Current);
         }
         else if (page == MenuPage.Language)
         {
@@ -295,6 +299,9 @@ public sealed class MenuPresentationController : MonoBehaviour
             Debug.LogError("無法載入章節：" + sceneName);
             return;
         }
+        if (chapterIndex == 1) Chapter2LocalDialogue.PreloadForest();
+        if (instance.pages && HeadsetConnected &&
+            instance.pages.TryGetComponent<VillageTutorial>(out var tutorial) && tutorial.Offer(chapterIndex)) return;
         instance.enteringChapter = true;
         instance.weaponHandoff = chapterIndex == 3 && instance.weaponHandoff == WeaponHandoff.InChapterMenu
             ? WeaponHandoff.OpeningFourth : WeaponHandoff.None;

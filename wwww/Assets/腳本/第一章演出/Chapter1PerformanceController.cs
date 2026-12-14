@@ -1024,6 +1024,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
     private void Update()
     {
+        if (ChapterExitMenu.BlocksInput) return;
         if (knockoutDizzyVisible)
         {
             knockoutDizzyRotationDegrees = Mathf.Repeat(
@@ -1699,7 +1700,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
             // Present a full black frame before revealing the hosts.
             yield return null;
             StageWeddingHosts();
-            yield return new WaitForSecondsRealtime(.2f);
+            yield return new WaitForSeconds(.2f);
             yield return RevealWedding();
         }
         else
@@ -15262,7 +15263,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         }
         else if (voiceClip && policeDialogueAudio)
         {
-            while (policeDialogueAudio && policeDialogueAudio.isPlaying) yield return null;
+            while (ChapterExitMenu.Paused || (policeDialogueAudio && policeDialogueAudio.isPlaying)) yield return null;
         }
         else
         {
@@ -16026,7 +16027,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
         {
             yield return null;
             // A slow scene-loading frame should not skip most of the reveal.
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, .12f);
+            elapsed += Mathf.Min(ChapterExitMenu.StoryDelta, .12f);
             float progress = Mathf.Clamp01(elapsed / duration);
             fadeCanvas.alpha = Mathf.SmoothStep(from, to, progress);
             onProgress?.Invoke(progress);

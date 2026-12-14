@@ -4,7 +4,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
-// llama.cpp sends one JSON delta per SSE event. Network chunks may split a
+// llama.cpp and cloud Gemma send one JSON delta per SSE event. Network chunks may split a
 // Chinese character, a line ending, or the event itself.
 internal sealed class Chapter2LocalReplyStream : DownloadHandlerScript
 {
@@ -17,6 +17,8 @@ internal sealed class Chapter2LocalReplyStream : DownloadHandlerScript
     readonly StringBuilder bufferedJson = new StringBuilder();
     readonly StringBuilder answer = new StringBuilder();
     bool sawEvent, finished, invalid;
+    readonly bool cloud;
+    public Chapter2LocalReplyStream(bool cloud = false) { this.cloud = cloud; }
 
     public int Length => invalid ? 0 : answer.Length;
     public string Text => answer.ToString();
@@ -65,10 +67,15 @@ internal sealed class Chapter2LocalReplyStream : DownloadHandlerScript
         if (eventData.Length == 0) return;
         string payload = eventData.ToString();
         eventData.Clear();
-        if (payload == "[DONE]") { finished = true; return; }
+        if (!cloud && payload == "[DONE]") { finished = true; return; }
         if (finished || invalid) return;
         try
         {
+            if (cloud)
+            {
+                invalid = !Chapter2CloudGemma.ReadStreamPart(payload, answer, out finished);
+                return;
+            }
             var packet = JsonUtility.FromJson<Packet>(payload);
             if (packet?.choices == null) { invalid = true; return; }
             if (packet.choices.Length == 0) return; // Usage-only event.
@@ -86,7 +93,12 @@ internal sealed class Chapter2LocalReplyStream : DownloadHandlerScript
 
     public string FinalText()
     {
-        if (!sawEvent) return ReadBuffered(bufferedJson.ToString());
+        if (!sawEvent)
+        {
+            if (!cloud) return ReadBuffered(bufferedJson.ToString());
+            if (Chapter2CloudGemma.TryReadAnswer(bufferedJson.ToString(), out var text, out _)) return text;
+            throw new FormatException("Invalid cloud reply.");
+        }
         if (invalid || !finished) throw new FormatException("Incomplete NPC reply.");
         return Text;
     }

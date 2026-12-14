@@ -77,6 +77,7 @@ public class PCPlayerController : MonoBehaviour
     void Update()
     {
         ReadXRInput();
+        if (ChapterExitMenu.BlocksInput) return;
         if (vrActive) TurnVR();
         if (!MovementInputEnabled) return;
         if (!vrActive) Look();

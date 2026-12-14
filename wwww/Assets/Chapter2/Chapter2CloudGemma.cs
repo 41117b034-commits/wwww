@@ -113,15 +113,16 @@ public static class Chapter2CloudGemma
         return JsonUtility.ToJson(new Request { systemInstruction = new Instruction { parts = new[] { new Part { text = persona } } }, contents = contents.ToArray(),generationConfig=new Generation{maxOutputTokens=maxTokens,temperature=temperature} });
     }
 
-    public static UnityWebRequest CreateRequest(string model, string key, string body)
+    public static UnityWebRequest CreateRequest(string model, string key, string body, DownloadHandler stream = null)
     {
         if (!AllowedModel(model)) throw new InvalidOperationException("Only the free Gemma trial models are allowed.");
         if (string.IsNullOrWhiteSpace(key) || key.IndexOfAny(new[] { '\r', '\n' }) >= 0)
             throw new InvalidOperationException("Cloud key is missing or invalid.");
         // No configurable host, query-string key, redirects, tools or paid-model fallback.
-        var request = new UnityWebRequest("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", "POST");
+        var request = new UnityWebRequest("https://generativelanguage.googleapis.com/v1beta/models/" + model +
+            (stream == null ? ":generateContent" : ":streamGenerateContent?alt=sse"), "POST");
         request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
-        request.downloadHandler = new DownloadHandlerBuffer();
+        request.downloadHandler = stream ?? new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "application/json");
         request.SetRequestHeader("x-goog-api-key", key);
         request.timeout = TimeoutSeconds;
@@ -158,6 +159,22 @@ public static class Chapter2CloudGemma
 
         string http = code > 0 ? $"HTTP {code}，" : "";
         return $"{reason}（{http}{elapsedSeconds:F1} 秒）";
+    }
+
+    internal static bool ReadStreamPart(string json, StringBuilder result, out bool finished)
+    {
+        finished = false;
+        var response = JsonUtility.FromJson<Response>(json);
+        if (response == null || !string.IsNullOrEmpty(response.promptFeedback?.blockReason)) return false;
+        if (response.candidates == null || response.candidates.Length == 0) return true;
+        var candidate = response.candidates[0];
+        if (candidate == null) return false;
+        finished = !string.IsNullOrEmpty(candidate.finishReason);
+        if (finished && candidate.finishReason != "STOP" && candidate.finishReason != "MAX_TOKENS") return false;
+        if (candidate.content?.parts != null)
+            foreach (var part in candidate.content.parts)
+                if (part != null && !part.thought) result.Append(part.text);
+        return true;
     }
 
     public static bool TryReadAnswer(string json, out string answer, out string error)

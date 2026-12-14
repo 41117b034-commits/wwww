@@ -157,7 +157,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     void Update()
     {
-        if (!player || !ui) return;
+        if (!player || !ui || ChapterExitMenu.BlocksInput) return;
         renderQuality.Configure(player.IsVR, forestDetail && forestDetail.isActiveAndEnabled, fireLight);
         ui.ConfigureVR(player.IsVR, exploration && exploration.ChatOpen, player.HasTrackedHeadPose, sacredTree);
         if (CurrentStage == Stage.Intro) UpdateOpeningControls();
@@ -170,8 +170,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         {
             if (player.LeftPrimaryPressed || (!player.IsVR && Chapter2Player.Key(Chapter2Player.KeyControlName.X))) Choose(1);
             else if (!player.HandRaised) handRaisedSince = -1f;
-            else if (handRaisedSince < 0f) handRaisedSince = Time.unscaledTime;
-            else if (Time.unscaledTime - handRaisedSince >= .85f) Choose(0);
+            else if (handRaisedSince < 0f) handRaisedSince = ChapterExitMenu.StoryTime;
+            else if (ChapterExitMenu.StoryTime - handRaisedSince >= .85f) Choose(0);
         }
         if (CurrentStage == Stage.Chopping && canChop) UpdateChopping();
         if (CurrentStage == Stage.Complete && player.ActionPressed) ReturnToMenu();
@@ -340,9 +340,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             ui.BeginFilmView();
             var track = openingFraming && openingFraming.clip == clip ? openingFraming.soundtrack : null;
             if (track && track.loadState == AudioDataLoadState.Unloaded) track.LoadAudioData();
-            float loadBegan = Time.realtimeSinceStartup;
+            float loadBegan = ChapterExitMenu.StoryTime;
             while (track && track.loadState == AudioDataLoadState.Loading && !skip &&
-                   Time.realtimeSinceStartup - loadBegan < videoPrepareTimeout) yield return null;
+                   ChapterExitMenu.StoryTime - loadBegan < videoPrepareTimeout) yield return null;
             if (track && track.loadState != AudioDataLoadState.Loaded) track = null;
             video = gameObject.AddComponent<VideoPlayer>();
             video.playOnAwake = false;
@@ -388,8 +388,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             ui.videoImage.texture = videoTexture; ui.videoImage.gameObject.SetActive(true);
             viewport.Bind(player.view, video, ShowOpeningControls());
             video.errorReceived += VideoError; video.loopPointReached += VideoEnd;
-            video.Prepare(); float began = Time.realtimeSinceStartup;
-            while (!video.isPrepared && !videoError && Time.realtimeSinceStartup - began < videoPrepareTimeout && !skip) yield return null;
+            video.Prepare(); float began = ChapterExitMenu.StoryTime;
+            while (!video.isPrepared && !videoError && ChapterExitMenu.StoryTime - began < videoPrepareTimeout && !skip) yield return null;
+            while (ChapterExitMenu.Paused) yield return null;
             if (video.isPrepared && !skip && !videoError)
             {
                 video.Play();
@@ -403,9 +404,9 @@ public sealed partial class Chapter2Controller : MonoBehaviour
                     filmAudio.PlayScheduled(audioStart);
                 }
                 // Start and finish watchdogs cover decoder failures without trapping the player.
-                float deadline = Time.realtimeSinceStartup + (float)clip.length + 8;
+                float deadline = ChapterExitMenu.StoryTime + (float)clip.length + 8;
                 while ((!videoEnded || (filmAudio && AudioSettings.dspTime < audioEnd)) &&
-                       !videoError && !skip && Time.realtimeSinceStartup < deadline)
+                       !videoError && !skip && ChapterExitMenu.StoryTime < deadline)
                     yield return null;
                 VideoFinished = videoEnded;
             }
@@ -419,7 +420,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
             {
                 ui.Line("新規定", introLines[i]);
                 float hold = BeginChapterVoice(null, "旁白", introLines[i], 6);
-                for (float t = 0; t < hold && !skip; t += Time.unscaledDeltaTime) yield return null;
+                for (float t = 0; t < hold && !skip; t += ChapterExitMenu.StoryDelta) yield return null;
                 if (chapterAudio) chapterAudio.StopVoice();
             }
         }
@@ -467,7 +468,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         yield return CameraShot(new Vector3(1.1f, 1.65f, 2.5f), new Vector3(1.1f, .85f, 7.4f), .65f);
         CameraBeat = "blocking";
         ui.Line(workers[0].DisplayName, "別碰它！這是我們的聖地。");
-        float blockVoiceEnd = Time.unscaledTime + BeginChapterVoice(workers[0], "族人", "別碰它！這是我們的聖地。", 4.3f);
+        float blockVoiceEnd = ChapterExitMenu.StoryTime + BeginChapterVoice(workers[0], "族人", "別碰它！這是我們的聖地。", 4.3f);
         workers[0].speaking = true; workers[0].Rig.conversationTarget = officer.Rig.Head;
         for (float t = 0; t < 1; t += Time.deltaTime / 2.1f)
         {
@@ -479,7 +480,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         CameraBeat = "shooting";
         workers[0].Face(officer.transform.position); officer.Face(workers[0].transform.position);
         yield return new WaitForSeconds(2.2f);
-        while (Time.unscaledTime < blockVoiceEnd) yield return null;
+        while (ChapterExitMenu.StoryTime < blockVoiceEnd) yield return null;
         if (chapterAudio) chapterAudio.StopVoice();
         workers[0].speaking = false; workers[0].Rig.conversationTarget = null;
         var rifle = officer.GetComponent<Chapter2Rifle>();
@@ -500,7 +501,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         rifle.aim = 0; rifle.lowered = 1;
         ui.Line("族人", "槍聲過後，一名阻擋警察的族人倒下。同伴急忙上前查看。");
-        float rescueVoiceEnd = Time.unscaledTime + BeginChapterVoice(null, "旁白", "槍聲過後，一名阻擋警察的族人倒下。同伴急忙上前查看。", 0);
+        float rescueVoiceEnd = ChapterExitMenu.StoryTime + BeginChapterVoice(null, "旁白", "槍聲過後，一名阻擋警察的族人倒下。同伴急忙上前查看。", 0);
         while (workers[0].FallProgress < 1) yield return null;
         CameraBeat = "rescue";
         for (int i = 1; i < workers.Length; i++)
@@ -515,7 +516,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         CameraBeat = "checking-casualty";
         yield return new WaitForSeconds(2.2f);
-        while (Time.unscaledTime < rescueVoiceEnd) yield return null;
+        while (ChapterExitMenu.StoryTime < rescueVoiceEnd) yield return null;
         if (chapterAudio) chapterAudio.StopVoice();
         yield return OrderSurvivorsToTrees(rifle);
     }
@@ -541,8 +542,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
         }
         canChop = false; player.canMove = false;
         // Leave the full meter visible and the axe attached through the last impact.
-        float completedAt = Time.unscaledTime;
-        while (player.IsVR && Time.unscaledTime - completedAt < .65f)
+        float completedAt = ChapterExitMenu.StoryTime;
+        while (player.IsVR && ChapterExitMenu.StoryTime - completedAt < .65f)
         { choppingAxe.TrackHands(player, null, out _, out _); yield return null; }
         SetStage(Stage.Consequence); ui.meterPanel.SetActive(false); ui.hint.text = "";
         axe.SetActive(false); ui.objective.text = "巨木倒下";
@@ -624,8 +625,8 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     }
     IEnumerator WaitChapterVoice(float seconds)
     {
-        float end = Time.unscaledTime + Mathf.Max(0, seconds);
-        while (Time.unscaledTime < end || (chapterAudio && chapterAudio.VoicePlaying)) yield return null;
+        float end = ChapterExitMenu.StoryTime + Mathf.Max(0, seconds);
+        while (ChapterExitMenu.StoryTime < end || (chapterAudio && chapterAudio.VoicePlaying)) yield return null;
         if (chapterAudio) chapterAudio.StopVoice();
     }
     public void SetNight()
@@ -646,7 +647,7 @@ public sealed partial class Chapter2Controller : MonoBehaviour
     IEnumerator Fade(float target, float seconds)
     {
         float from = ui.fade.color.a;
-        for (float t = 0; t < 1; t += Time.unscaledDeltaTime / Mathf.Max(.01f, seconds)) { ui.fade.color = new Color(0, 0, 0, Mathf.Lerp(from, target, t)); yield return null; }
+        for (float t = 0; t < 1; t += ChapterExitMenu.StoryDelta / Mathf.Max(.01f, seconds)) { ui.fade.color = new Color(0, 0, 0, Mathf.Lerp(from, target, t)); yield return null; }
         ui.fade.color = new Color(0, 0, 0, target);
     }
     void OnDisable()

@@ -26,7 +26,8 @@ public sealed class GameChineseVoice:MonoBehaviour
     UnityWebRequest download;
     System.Diagnostics.Process process;
     string requestPath,wavePath;
-    bool ownsPlayback;
+    bool ownsPlayback, holdReply;
+    internal void ReleaseReply() => holdReply = false;
     public bool HasAudio=>ownsPlayback&&output&&output.clip;
     public bool Busy=>pending!=null||(ownsPlayback&&output&&output.isPlaying);
     public string LastError {get;private set;}
@@ -47,11 +48,11 @@ public sealed class GameChineseVoice:MonoBehaviour
         if(!text)return;var data=JsonUtility.FromJson<Bank>(text.text);if(data?.entries!=null)foreach(var entry in data.entries)bank[entry.chinese]=entry;
     }
     public void Speak(string speaker,string line) => StartSpeech(speaker,line,false);
-    public void SpeakReply(string speaker,string line) => StartSpeech(speaker,line,true);
-    void StartSpeech(string speaker,string line,bool readAlong)
+    public void SpeakReply(string speaker,string line,bool hold=false) => StartSpeech(speaker,line,true,hold);
+    void StartSpeech(string speaker,string line,bool readAlong,bool hold=false)
     {
         line=line?.Trim();
-        Stop();LastError=null;NeuralFailure=null;LastProvider=null;CurrentLine=line;
+        Stop();holdReply=hold;LastError=null;NeuralFailure=null;LastProvider=null;CurrentLine=line;
         if(!GameLanguageSettings.ChineseVoice||string.IsNullOrWhiteSpace(line))return;
         if(!output){output=gameObject.AddComponent<AudioSource>();output.playOnAwake=false;output.spatialBlend=0;}
         output.pitch=1;output.volume=.85f;
@@ -190,6 +191,9 @@ public sealed class GameChineseVoice:MonoBehaviour
                         wordStarts=ChineseReplyTiming.Read(CurrentLine,clip,type==AudioType.MPEG?wavePath+".words":null);
                         if(wordStarts==null){Destroy(clip);LastError="語音服務回傳靜音音檔";yield break;}
                         replyClip=clip;
+                        // The next sentence can be synthesized while its predecessor is playing.
+                        while(holdReply || ChapterExitMenu.Paused) yield return null;
+                        output.pitch=1;
                         ownsPlayback=true;output.clip=clip;output.Play();
                     }
                     else {owned.Add(clip);cache[key]=clip;Play(clip);}
