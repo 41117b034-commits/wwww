@@ -4,6 +4,14 @@
 
 使用者於 2026-12-06 指定後續協作方式。已交辦的專案工作由 Codex 直接進行，包括修改、編譯、測試、修正後重跑與驗證。同一項工作的例行步驟沿用既有授權。
 
+## 2026-12-14 第一章陶杯米酒、新人桌碰撞與 VR 雙臂
+
+第一章新版警察場景的手持杯、取酒杯、儀式杯、地上竹杯及新人桌三只杯，都沿用無蓋酒甕的陶器材質與 WeddingRiceWine。WeddingCupClay.asset 是從酒甕圖集取出的陶土細紋，場景的 cupClayTile 已連結。Wedding feast.fbx 把原先和桌子合併的兩只杯分成 FeastGuestCup1 和 FeastGuestCup2，與 FeastCup 共用杯型。Chapter1CupWine 依兩種杯口的方向和深度計算酒面，翻腕時隨重力移動，動作停止後逐漸回穩。送酒保留約八分滿，即使翻轉也不會扣酒量或中斷任務。
+
+新人桌依桌板範圍與方向加入實體碰撞，調整新人站位和讓路落點。手掌和杯子接近桌面時限制可見模型的位置，保留手把追蹤和指向。Chapter1PlayerScale 使用 Chapter3RifleSleeve 的 FollowTracked 路徑，依頭戴和手把位置估算肩肘，空手、拿酒及拿烤魚時都接到肩後。持杯用的掃描手只在 VR 執行時複製並裁短袖內多出的固定前臂，原始手部資產保留。
+
+正式工作目錄以 Unity 6000.0.58f1 編譯遊戲與編輯器組件均成功。隔離 Editor 以正式目錄相同的 13 份變更資產及程式進入第一章，桌面 16 項、OpenXR 模擬手把與頭戴 67 項、模擬婚宴交付 39 項全部通過。包含四面步行碰撞、雙掌下壓時模型頂點檢查、翻杯一整圈與靜止回平、伸手及追蹤中斷恢復、三杯酒兩份魚、新娘接杯和放回桌面。未配戴實體頭顯，未測獨立執行檔。畫面和紀錄位於 `C:/Users/user/.codex/visualizations/2026/12/06/01a249d9-ab08-7a32-b356-97f5638bebd0/four-chapter-rehearsal-71d9ce/wedding-cup-arm-dec14`，可開啟 `wedding-preview.html`、`glassFinal.txt`、`vrglassFinal.txt` 和 `vrbanqFinal.txt`。
+
 ## 2026-12-14 首頁必修教學、木桶與後方練習靶、選章載入視角
 
 本段取代下方舊版可略過的木杯教學流程。正式首頁仍為 `Assets/Scenes/點選介面.unity`。共用的 `Assets/MenuVista/山村選單面板.prefab` 第一格直接綁定 VillageTutorial.Begin，四個按鈕依序是新手教學、選擇章節、設定、退出。每次啟動遊戲，桌面與 VR 都需由首頁完成教學才可進章。設定與退出仍可用。MenuPresentationController 在這次執行期間保留解鎖狀態，舊的 Wushe.VillagePractice.v1 不再讀寫。暫停離開未完成的教學會回首頁。完成後進選章，從故事回選章不用重做，可回首頁再次練習。

@@ -8988,6 +8988,7 @@ MonoBehaviour:
   - {fileID: 230202374}
   - {fileID: 2131566872}
   jarWineMaterial: {fileID: 2100000, guid: 3e614aa06867422fa0af931aebe097c7, type: 2}
+  cupClayTile: {fileID: 2800000, guid: 58418a184cc958d46bc0e0084ed0f267, type: 2}
   incidentDoorPosition: {x: 3686, y: -5826.4, z: -63}
   incidentDoorOutward: {x: 0, y: 0, z: -1}
   incidentDoorDragSeconds: 5.5

@@ -172,6 +172,7 @@ public partial class Chapter1PerformanceController
             {
                 chapterViewCamera = active;
                 weddingTracking = tracking;
+                weddingTracking.FeastTable = feastTable;
             }
         }
         ConfigureChapterCanvas(xrActive);

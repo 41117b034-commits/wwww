@@ -30,6 +30,7 @@ Shader "Wedding/Rice Wine"
             struct Attributes
             {
                 float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct Varyings
@@ -38,6 +39,7 @@ Shader "Wedding/Rice Wine"
                 float3 positionWS : TEXCOORD0;
                 float2 disc : TEXCOORD1;
                 half fog : TEXCOORD2;
+                half3 normalWS : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -51,6 +53,7 @@ Shader "Wedding/Rice Wine"
                 output.positionWS = TransformObjectToWorld(input.positionOS);
                 output.positionCS = TransformWorldToHClip(output.positionWS);
                 output.disc = input.positionOS.xz;
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fog = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
@@ -70,7 +73,7 @@ Shader "Wedding/Rice Wine"
                 wave += fromWall / max(.01, length(fromWall)) * (.036 * sin(phase));
                 float meniscus = smoothstep(.84, .97, r);
                 float2 slope = wave - p * (.48 * meniscus);
-                half3 up = TransformObjectToWorldDir(float3(0,1,0));
+                half3 up = normalize(input.normalWS);
                 half3 normal = normalize(up + slope.x * TransformObjectToWorldDir(float3(1,0,0))
                                             + slope.y * TransformObjectToWorldDir(float3(0,0,1)));
                 half3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);

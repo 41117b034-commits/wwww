@@ -104,7 +104,7 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         wearsWeddingShawl = wearsShawl;
         feastFacing = facing.normalized;
         // Leave room in front of the table for the guest offering her the cup.
-        visit = place.position - feastFacing * ((wearsShawl ? .56f : .34f) * Height);
+        visit = place.position - feastFacing * ((wearsShawl ? .56f : .43f) * Height);
         Face(hostRig.Forward);
         wedding.GroundWeddingHost(hostRig);
     }
@@ -130,7 +130,11 @@ public sealed class Chapter1WeddingGuestPose : MonoBehaviour
         if (Vector3.Dot(step, feastFacing) > Height * .14f)
             step = -side * (clearance + Mathf.Abs(across));
         if (along > 0f) step += sight * Mathf.Min(.24f * Height, Mathf.Max(0f, length - along));
-        servingMark = transform.position + step;
+        // The hosts walk by script, outside CharacterController collision.
+        // Keep the sidestep on the same side of the table as their marks.
+        Vector3 mark = transform.position + step;
+        mark -= feastFacing * Mathf.Max(0f, Vector3.Dot(mark - visit, feastFacing));
+        servingMark = mark;
         atFeast = false;
         return true;
     }

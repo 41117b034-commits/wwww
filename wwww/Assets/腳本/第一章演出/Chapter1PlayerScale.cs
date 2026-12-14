@@ -42,7 +42,13 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     [SerializeField] Mesh bareHandMesh;
     [SerializeField] Material handSkin, sleeveFabric;
     MeshRenderer rightHand;
-    Transform heldItem;
+    internal BoxCollider FeastTable { get; set; }
+    Transform heldItem, eye;
+    MeshRenderer leftHand;
+    Mesh cupGrip;
+    Vector3 leftRest, rightRest, heldRest;
+    bool heldCup;
+    Chapter3RifleSleeve leftSleeve, rightSleeve, heldSleeve;
 
     // Palm and wrist centres in metres, measured on the two authored meshes.
     static readonly Vector3 ClosedPalm = new Vector3(.004f, .003f, -.057f);
@@ -68,8 +74,39 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         skin.sharedMaterial = handSkin;
         skin.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         Chapter3RifleSleeve.AttachCuff(hand.transform, left, bareHandMesh, sleeveFabric);
+        var sleeve = hand.GetComponentInChildren<Chapter3RifleSleeve>(true);
+        if (left) leftSleeve = sleeve;
+        else rightSleeve = sleeve;
         return skin;
     }
+
+    // The cup scan includes a second, rigid forearm. Trim only the hidden
+    // part under the woven cuff once. Reuse it without altering the asset.
+    internal Mesh CupGrip(Mesh scan)
+    {
+        if (cupGrip) return cupGrip;
+        if (!scan || !scan.isReadable || scan.subMeshCount != 1) return scan;
+        const float cut = -.17f;
+        if (scan.bounds.min.z >= cut) return scan;
+        var vertices = scan.vertices;
+        var indices = scan.triangles;
+        int kept = 0;
+        for (int i = 0; i < indices.Length; i += 3)
+        {
+            if (vertices[indices[i]].z < cut || vertices[indices[i + 1]].z < cut || vertices[indices[i + 2]].z < cut) continue;
+            indices[kept++] = indices[i];
+            indices[kept++] = indices[i + 1];
+            indices[kept++] = indices[i + 2];
+        }
+        cupGrip = Instantiate(scan);
+        cupGrip.SetTriangles(indices, 0, kept, 0, false);
+        Bounds bounds = scan.bounds;
+        bounds.min = new Vector3(bounds.min.x, bounds.min.y, cut);
+        cupGrip.bounds = bounds;
+        return cupGrip;
+    }
+
+    void OnDestroy() { if (cupGrip) Destroy(cupGrip); }
 
     internal void Hold(Transform item, Transform mesh, bool cup)
     {
@@ -81,6 +118,10 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         Quaternion rotation = align * Quaternion.Inverse(mesh.localRotation);
         item.SetLocalPositionAndRotation(-(rotation * mesh.localPosition + align * (cup ? CupPalm : ClosedPalm)), rotation);
         if (rightHand) rightHand.gameObject.SetActive(false);
+        heldSleeve = mesh.GetComponentInChildren<Chapter3RifleSleeve>(true);
+        heldRest = item.localPosition;
+        heldCup = cup;
+        UpdateArms();
     }
 
     internal void Release(Transform item)
@@ -88,7 +129,9 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         if (!item || item != heldItem) return;
         item.SetParent(null, true);
         heldItem = null;
+        heldSleeve = null;
         if (rightHand) rightHand.gameObject.SetActive(true);
+        UpdateArms();
     }
 
     internal bool HasHeadset => XRSettings.isDeviceActive || InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
@@ -126,6 +169,55 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
         // Tracking controls each controller root, including its palm, cuff and held item.
         bool empty = !heldItem;
         if (rightHand && rightHand.gameObject.activeSelf != empty) rightHand.gameObject.SetActive(empty);
+        UpdateArms();
+    }
+
+    void UpdateArms()
+    {
+        if (!eye) return;
+        if (leftHand) PlaceGrip(leftHand.transform, leftRest, false);
+        if (heldItem) PlaceGrip(heldItem, heldRest, heldCup);
+        else if (rightHand) PlaceGrip(rightHand.transform, rightRest, false);
+        FollowArm(leftSleeve);
+        FollowArm(heldItem ? heldSleeve : rightSleeve);
+    }
+
+    void PlaceGrip(Transform visual, Vector3 rest, bool cup)
+    {
+        if (!visual.gameObject.activeInHierarchy) return;
+        Transform grip = visual.parent;
+        Vector3 center = grip.position;
+        if (cup) center = grip.TransformPoint(rest) + visual.up * (.095f * UnitsPerMetre);
+        Vector3 correction = TableCorrection(FeastTable, eye.position, center, cup ? .115f : .104f);
+        // Keep raw OpenXR controller poses intact for buttons and UI rays.
+        visual.localPosition = rest + grip.InverseTransformVector(correction);
+    }
+
+    // Stop the visible grip on the first face reached from the player. The
+    // expanded box also catches fast motions that skip across the near edge.
+    internal static Vector3 TableCorrection(BoxCollider table, Vector3 origin, Vector3 point, float radius)
+    {
+        if (!table || !table.enabled || !table.gameObject.activeInHierarchy) return Vector3.zero;
+        Transform frame = table.transform;
+        Vector3 start = frame.InverseTransformPoint(origin);
+        Vector3 delta = frame.InverseTransformPoint(point) - start;
+        var bounds = new Bounds(table.center, table.size);
+        bounds.Expand(2f * radius * UnitsPerMetre / frame.lossyScale.x);
+        // A crouching player can lean inside the padded edge. Never pull
+        // the hand back onto the headset in that case.
+        if (bounds.Contains(start))
+        {
+            Vector3 target = start + delta;
+            return bounds.Contains(target) ? frame.TransformVector(Vector3.up * (bounds.max.y - target.y)) : Vector3.zero;
+        }
+        if (bounds.IntersectRay(new Ray(start, delta), out float distance) && distance < delta.magnitude)
+            return frame.TransformVector(delta.normalized * distance - delta);
+        return Vector3.zero;
+    }
+
+    void FollowArm(Chapter3RifleSleeve sleeve)
+    {
+        if (eye && sleeve && sleeve.isActiveAndEnabled) sleeve.FollowTracked(eye, UnitsPerMetre);
     }
 
     void UpdateController(Transform controller, XRNode node, bool focused)
@@ -151,8 +243,12 @@ public sealed class Chapter1PlayerScale : MonoBehaviour
     void Awake()
     {
         transform.localScale = Vector3.one * UnitsPerMetre;
-        MakeHand(leftController, true);
+        var camera = GetComponentInChildren<Camera>(true);
+        if (camera) eye = camera.transform;
+        leftHand = MakeHand(leftController, true);
         rightHand = MakeHand(rightController, false);
+        if (leftHand) leftRest = leftHand.transform.localPosition;
+        if (rightHand) rightRest = rightHand.transform.localPosition;
         var player = GetComponentInParent<PCPlayerController>();
         player.walkSpeed = player.vrMoveSpeed = Chapter2Player.WalkSpeed * UnitsPerMetre;
     }

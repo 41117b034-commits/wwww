@@ -222,6 +222,50 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
             centers[12] = Vector3.Lerp(shoulder, back, .50f);
             centers[13] = back;
         }
+        UpdateMesh(local, grip, unitsPerMetre, wristOnly);
+    }
+
+    // The wedding grips include different lengths of scanned wrist. Keep the
+    // fitted seam on that mesh and solve only the remaining arm to the torso.
+    internal void FollowTracked(Transform eye, float unitsPerMetre)
+    {
+        var grip = hand.localToWorldMatrix;
+        var collar = fittedCollar ?? Collar;
+        for (int r = 0; r < collar.Length; r++) centers[r] = grip.MultiplyPoint3x4(collar[r]);
+        Vector3 right = Vector3.ProjectOnPlane(eye.right, Vector3.up).normalized;
+        Vector3 forward = Vector3.Cross(right, Vector3.up);
+        Vector3 outwards = left ? -right : right;
+        Vector3 shoulder = eye.position + (.184f * outwards - .235f * Vector3.up - .095f * forward) * unitsPerMetre;
+        Vector3 end = centers[5];
+        Vector3 span = (shoulder - end) / unitsPerMetre;
+        float reach = Mathf.Max(.001f, span.magnitude);
+        Vector3 axis = span / reach;
+        float forearm = Mathf.Max(.13f, .29f - Vector3.Distance(centers[0], end) / unitsPerMetre);
+        const float upper = .31f;
+        float along = (forearm * forearm + reach * reach - upper * upper) / (2f * reach);
+        // Unreachable tracker poses keep the grip exact and let the sleeve
+        // extend. A soft bend avoids a sudden elbow lock at full reach.
+        float straight = reach * forearm / (forearm + upper);
+        float bend = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(upper + forearm - .085f, upper + forearm, reach));
+        along = Mathf.Lerp(straight, Mathf.Clamp(along, .08f * reach, .7f * reach), bend);
+        float offset = Mathf.Sqrt(Mathf.Max(0f, forearm * forearm - along * along)) * bend;
+        Vector3 pole = Vector3.ProjectOnPlane(.72f * outwards - Vector3.up - .40f * forward, axis);
+        Vector3 elbow = end + (axis * along + pole / Mathf.Max(.25f, pole.magnitude) * offset) * unitsPerMetre;
+        Vector3 wristDir = grip.MultiplyVector(Vector3.back).normalized;
+        centers[6] = Vector3.Lerp(end, elbow, .30f) + wristDir * (.016f * unitsPerMetre);
+        centers[7] = Vector3.Lerp(end, elbow, .74f);
+        centers[9] = Vector3.Lerp(elbow, shoulder, .22f);
+        centers[8] = (centers[7] + 2f * elbow + centers[9]) * .25f;
+        centers[10] = Vector3.Lerp(elbow, shoulder, .63f);
+        centers[11] = shoulder;
+        centers[12] = shoulder - (.038f * outwards + .072f * forward) * unitsPerMetre;
+        centers[13] = shoulder - (.108f * outwards + .155f * forward + .08f * Vector3.up) * unitsPerMetre;
+        UpdateMesh(transform.worldToLocalMatrix, grip, unitsPerMetre, false, true);
+    }
+
+    void UpdateMesh(Matrix4x4 local, Matrix4x4 grip, float unitsPerMetre, bool wristOnly, bool tracked = false)
+    {
+        var collar = fittedCollar ?? Collar;
         Vector3 previous = grip.MultiplyVector(Vector3.back).normalized;
         Vector3 across = grip.MultiplyVector(Vector3.right).normalized;
         for (int r = 0; r < Rings; r++)
@@ -231,9 +275,12 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
             if (axis.sqrMagnitude < .5f) axis = previous;
             across = Quaternion.FromToRotation(previous, axis) * across;
             Vector3 around = Vector3.Cross(axis, across);
+            // First-chapter left sleeves are children of the mirrored palm.
+            if (tracked && left) around = -around;
             previous = axis;
             var widths = fittedWidth ?? Width;
             Vector2 width = r < collar.Length ? widths[r] : wristOnly ? widths[collar.Length - 1] : Width[r];
+            if (tracked && r == 5) width = Vector2.Max(widths[4], width);
             for (int s = 0; s <= Sides; s++)
             {
                 int i = r * Stride + s;
@@ -242,7 +289,7 @@ public sealed class Chapter3RifleSleeve : MonoBehaviour
                 normals[i] = local.MultiplyVector(wide / width.x + narrow / width.y).normalized;
             }
         }
-        vertices[vertices.Length - 1] = local.MultiplyPoint3x4(back);
+        vertices[vertices.Length - 1] = local.MultiplyPoint3x4(centers[Rings - 1]);
         normals[normals.Length - 1] = local.MultiplyVector(previous).normalized;
         mesh.vertices = vertices;
         mesh.normals = normals;

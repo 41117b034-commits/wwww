@@ -42,6 +42,7 @@ public partial class Chapter1PerformanceController
 
     private Chapter1WeddingGuestPose groomPose, elderPose, bridePose;
     private Transform feastBowl, feastCup;
+    private BoxCollider feastTable;
     private Vector3 cupRestPoint;
     private float greetingUntil;
     private bool weddingPrimaryPressed, weddingReturnPressed;
@@ -259,18 +260,27 @@ public partial class Chapter1PerformanceController
             Quaternion.LookRotation(Quaternion.AngleAxis(-16f, Vector3.up) * ahead)
             * weddingFeastModel.transform.localRotation).transform;
         feast.localScale *= height / 1.7f;
+        // The imported mesh also contains the tall canopy. Fit only the
+        // bamboo table, in its rotated frame, down through the sloped ground.
+        feastTable = feast.gameObject.AddComponent<BoxCollider>();
+        feastTable.center = new Vector3(0f, .225f, 0f);
+        feastTable.size = new Vector3(2.24f, 1.17f, .69f);
+        if (weddingTracking) weddingTracking.FeastTable = feastTable;
         if (weddingFeastDishes) Instantiate(weddingFeastDishes, feast, false);
         feastBowl = feast.Find("FeastBowl");
         feastCup = feast.Find("FeastCup");
-        Chapter1CupWine.Fill(feastCup);
+        FillWeddingCup(feastCup, true);
+        FillWeddingCup(feast.Find("FeastGuestCup1"), true);
+        FillWeddingCup(feast.Find("FeastGuestCup2"), true);
     }
 
     private GameObject CreatePlayerCup()
     {
         Renderer reference = ceremonyCup ? ceremonyCup.GetComponentInChildren<Renderer>() : null;
         GameObject cup = CreateWeddingProp(bambooCupModel, reference ? reference.sharedMaterial : null, "WeddingBambooCup", PlayerCupHeight);
-        Chapter1CupWine.Fill(cup.transform);
-        AttachCarryHand(cup.transform, cupHandMesh, "握竹杯的右手", Vector3.up * CupGripHeight);
+        FillWeddingCup(cup.transform);
+        Mesh hand = weddingTracking && weddingTracking.HasHeadset ? weddingTracking.CupGrip(cupHandMesh) : cupHandMesh;
+        AttachCarryHand(cup.transform, hand, "握竹杯的右手", Vector3.up * CupGripHeight);
         return cup;
     }
 
@@ -382,6 +392,7 @@ public partial class Chapter1PerformanceController
         float scale = Chapter1PlayerScale.UnitsPerMetre;
         Vector3 grip = view.position + (view.forward * .62f + view.right * .26f - view.up * .23f) * scale;
         Quaternion rotation = Quaternion.Euler(0f, view.eulerAngles.y, 0f);
+        grip += Chapter1PlayerScale.TableCorrection(feastTable, view.position, grip, .105f);
         physicalCarriedProp.transform.SetPositionAndRotation(grip - rotation * (localGrip * scale), rotation);
     }
 

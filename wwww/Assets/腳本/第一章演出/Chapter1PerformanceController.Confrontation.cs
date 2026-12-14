@@ -19,12 +19,20 @@ public partial class Chapter1PerformanceController
     [SerializeField] private Material jarWineMaterial;
     private readonly Dictionary<Transform, Vector3[]> wineSupportVertices = new Dictionary<Transform, Vector3[]>();
 
+    private Material weddingClay;
+    [SerializeField] private Texture2D cupClayTile;
+
+    private void FillWeddingCup(Transform cup, bool footed = false)
+    {
+        Chapter1CupWine.Fill(cup, jarWineMaterial, weddingClay, cupClayTile, footed);
+    }
+
     private void GroundWeddingWineProps()
     {
         if (courtyardGroundCups != null)
             foreach (var cup in courtyardGroundCups)
-                if (cup) { SetWineOnGround(cup.transform); Chapter1CupWine.Fill(cup.transform); }
-        if (ceremonyCup) Chapter1CupWine.Fill(ceremonyCup.transform);
+                if (cup) { SetWineOnGround(cup.transform); FillWeddingCup(cup.transform); }
+        if (ceremonyCup) FillWeddingCup(ceremonyCup.transform);
         if (incidentGroundWineProps != null)
             foreach (var prop in incidentGroundWineProps)
                 if (prop) SetWineOnGround(prop);

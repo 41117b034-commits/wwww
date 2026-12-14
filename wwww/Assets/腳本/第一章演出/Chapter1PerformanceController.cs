@@ -961,7 +961,11 @@ public partial class Chapter1PerformanceController : MonoBehaviour
     {
         if (openWeddingWineJars != null)
             foreach (var jar in openWeddingWineJars)
-                if (jar) Chapter1CupWine.FillOpenJar(jar.transform, jarWineMaterial);
+            {
+                if (!jar) continue;
+                if (!weddingClay && jar.TryGetComponent(out MeshRenderer pottery)) weddingClay = pottery.sharedMaterial;
+                Chapter1CupWine.FillOpenJar(jar.transform, jarWineMaterial);
+            }
         PrepareChapterPresentation();
         if (autoFindMissingReferences)
         {
@@ -1740,7 +1744,7 @@ public partial class Chapter1PerformanceController : MonoBehaviour
 
         openingStoryPlaying = false;
 
-        Chapter1CupWine.Fill(ResolvePhysicalPickupPoint(true));
+        FillWeddingCup(ResolvePhysicalPickupPoint(true));
 
         // 到這裡才正式開始自由探索：先完成婚禮任務，再進入導火線事件。
         UnlockFreeExploration();
