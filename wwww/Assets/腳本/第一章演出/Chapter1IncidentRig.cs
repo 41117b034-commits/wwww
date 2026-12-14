@@ -257,6 +257,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         float individuality = Mathf.Repeat(transform.GetSiblingIndex() * .618f + transform.position.x * .119f + transform.position.z * .071f, 1f);
         strideVariation = Mathf.Lerp(.94f, 1.06f, individuality);
         phase = individuality * Mathf.PI * 2f;
+        headForward = head.InverseTransformDirection(Forward);
         previousPosition = transform.position; ready = true;
     }
     Transform B(HumanBodyBones b)
@@ -718,9 +719,46 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         braceWeight = 0f;
         GuardingWeddingCloth = false;
     }
+    Transform watchedGuest;
+    Vector3 headForward;
+    Quaternion witnessTurn = Quaternion.identity, fallenHead;
+
+    internal void WatchGuest(Transform target)
+    {
+        if (!ready) return;
+        if (fallSettled && !watchedGuest) fallenHead = head.rotation;
+        watchedGuest = target;
+        witnessTurn = Quaternion.identity;
+    }
+
+    // The head follows first. The shoulders catch up without displacing feet
+    // or changing the pose of the groom already lying on the ground.
+    void FollowWeddingGuest(bool grounded)
+    {
+        Vector3 direction = watchedGuest.position - head.position;
+        if (direction.sqrMagnitude < .001f) return;
+        if (!grounded)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            float yaw = Vector3.SignedAngle(Vector3.ProjectOnPlane(Forward, Vector3.up), flat, Vector3.up);
+            float step = (108f + 16f * Mathf.Sin(phase)) * Time.deltaTime;
+            transform.rotation = Quaternion.AngleAxis(Mathf.Clamp(yaw, -step, step), Vector3.up) * transform.rotation;
+        }
+        Quaternion rest = grounded ? fallenHead : head.rotation;
+        Quaternion look = Quaternion.FromToRotation(rest * headForward, watchedGuest.position - head.position);
+        look = Quaternion.RotateTowards(Quaternion.identity, look, grounded ? 43f : 35f);
+        witnessTurn = Quaternion.RotateTowards(witnessTurn, look, 210f * Time.deltaTime);
+        head.rotation = witnessTurn * rest;
+    }
+
     void LateUpdate()
     {
-        if (!ready || (fallSettled && shoveFallProgress >= 1f)) return;
+        if (!ready) return;
+        if (fallSettled && shoveFallProgress >= 1f)
+        {
+            if (watchedGuest) FollowWeddingGuest(true);
+            return;
+        }
         for (int i = 0; i < bones.Length; i++) if (bones[i] != null && bones[i] != transform) bones[i].SetLocalPositionAndRotation(positions[i], rotations[i]);
         Vector3 travelThisFrame = Vector3.ProjectOnPlane(transform.position - previousPosition, Vector3.up);
         float distance = travelThisFrame.magnitude;
@@ -977,6 +1015,7 @@ public sealed class Chapter1IncidentRig : MonoBehaviour
         }
         if (GuardingWeddingCloth) PoseReleasedBride(right);
         if (shoveFallProgress > 0f) PoseWeddingFall(right);
+        if (watchedGuest && shoveFallProgress <= 0f) FollowWeddingGuest(false);
         UpdateBaton();
         foreach (var mesh in gripMeshes)
         {

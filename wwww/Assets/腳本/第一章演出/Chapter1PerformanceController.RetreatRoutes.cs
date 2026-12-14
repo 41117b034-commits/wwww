@@ -9,6 +9,7 @@ public partial class Chapter1PerformanceController
         readonly Chapter1PerformanceController owner;
         readonly Vector3 fire;
         readonly float height;
+        const float BodyRadius = .165f;
         readonly Terrain terrain;
         readonly Collider[] hits = new Collider[32];
         readonly RaycastHit[] sweepHits = new RaycastHit[32];
@@ -69,8 +70,7 @@ public partial class Chapter1PerformanceController
             if (owner.incidentGroundWineProps != null)
                 foreach (Transform prop in owner.incidentGroundWineProps)
                     if (prop && prop.TryGetComponent(out Renderer renderer)) props.Add(renderer.bounds);
-            // Both tables are decorative meshes, so the physics query alone
-            // cannot keep a guest from standing inside them.
+            // Include the furniture overhangs as well as the solid table base.
             if (owner.feastBowl && owner.feastBowl.parent)
                 foreach (Renderer part in owner.feastBowl.parent.GetComponentsInChildren<Renderer>())
                     props.Add(part.bounds);
@@ -100,7 +100,7 @@ public partial class Chapter1PerformanceController
             if (!FloorAt(spot, out float floor)) return false;
             Vector3 low = new Vector3(spot.x, floor + .24f * height, spot.z);
             int count = Physics.OverlapCapsuleNonAlloc(low, low + Vector3.up * .51f * height,
-                height * .15f, hits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                height * (BodyRadius + .005f), hits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 if (BlocksBody(hits[i], floor)) return false;
@@ -173,12 +173,26 @@ public partial class Chapter1PerformanceController
             return path;
         }
 
-        void Detour(List<Vector3> path, Vector3 start, Vector3 end, Vector3 companion)
+        // A detour around an intermediate mark can end on the wrong side
+        // of the fire. Only accept a route that reaches the assigned place.
+        public bool TryGather(List<Vector3> marks, out List<Vector3> path)
+        {
+            Vector3 goal = marks[marks.Count - 1];
+            path = Follow(marks);
+            if (owner.GetFlatDistance(path[path.Count - 1], goal) < .01f * height) return true;
+            Vector3 start = marks[0];
+            goal.y = start.y;
+            path = new List<Vector3> { start };
+            Detour(path, start, goal, default, .14f, 24);
+            return owner.GetFlatDistance(path[path.Count - 1], goal) < .01f * height;
+        }
+
+        void Detour(List<Vector3> path, Vector3 start, Vector3 end, Vector3 companion,
+            float spacing = .24f, int margin = 10)
         {
             // Only blocked legs need a search. The authored marks keep entrances,
             // retreat positions and the sides of the procession in their original order.
-            float cell = height * .24f;
-            const int margin = 10;
+            float cell = height * spacing;
             int dx = Mathf.RoundToInt((end.x - start.x) / cell);
             int dz = Mathf.RoundToInt((end.z - start.z) / cell);
             int width = Mathf.Abs(dx) + margin * 2 + 1, depth = Mathf.Abs(dz) + margin * 2 + 1;
@@ -254,7 +268,7 @@ public partial class Chapter1PerformanceController
             Vector3 forward = flat / length;
             // Test along the entire segment. A diagonally approached jar can sit
             // between two otherwise clear samples. Leave a little shoulder clearance.
-            float clearance = height * .165f;
+            float clearance = height * BodyRadius;
             foreach (var box in furnitureClearance)
             {
                 var from = new Vector3(start.x, box.center.y, start.z);

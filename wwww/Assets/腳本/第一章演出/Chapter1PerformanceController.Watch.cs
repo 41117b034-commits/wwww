@@ -14,7 +14,7 @@ public partial class Chapter1PerformanceController
     [SerializeField] GameObject departureHut;
     bool doorwayWatchActive;
     float watchTensionVolume;
-    Coroutine watchCrowdAdvance;
+    readonly List<Chapter1IncidentRig> doorwayWitnesses = new List<Chapter1IncidentRig>();
 
     IEnumerator DoorwayWatchRoutine()
     {
@@ -35,7 +35,6 @@ public partial class Chapter1PerformanceController
             tensionAmbience.volume *= 0.3f;
         }
         PrepareHutInteriorAudio();
-        watchCrowdAdvance = StartCoroutine(AdvanceWatchWitnesses());
         doorwayOfficer.frozen = doorwayVictim.frozen = false;
         doorwayOfficer.smoothLocomotion = doorwayVictim.smoothLocomotion = true;
         doorwayOfficer.pointTarget = doorwayVictim.pointTarget = null;
@@ -258,53 +257,28 @@ public partial class Chapter1PerformanceController
         return renderer != null ? renderer.bounds.center : GetFireCenterPosition();
     }
 
-    IEnumerator AdvanceWatchWitnesses()
+    void WatchWeddingEscort()
     {
-        // Four adults take a few steps out of the wedding group while the
-        // camera watches the hut. Their complete movement runs in world space.
-        // Everyone else keeps their established spot and turns to watch.
-        var available = WatchWitnesses();
-        available.Remove(doorwayVictim);
-        available.RemoveAll(rig => rig.Height < doorwayHeight * 0.8f);
-        Vector3 origin = WatchFinalCameraGround();
-        Vector3[] slots = {
-            origin + new Vector3(-0.85f, 0f, -0.58f) * doorwayHeight,
-            origin + new Vector3(-0.85f, 0f, 0.58f) * doorwayHeight,
-            origin + new Vector3(-1.35f, 0f, -0.90f) * doorwayHeight,
-            origin + new Vector3(-1.35f, 0f, 0.90f) * doorwayHeight
-        };
-        var moving = new List<WeddingRetreatActor>();
-        Vector3 fire = WatchFireObstacleCenter();
-        var routes = new WeddingRetreatRoutes(this, fire, doorwayHeight);
-        if (secondaryPoliceActor) routes.AvoidActor(secondaryPoliceActor.position);
-        if (primaryPoliceActor && incidentHutDoor)
-            routes.AvoidWalk(new List<Vector3> { primaryPoliceActor.position,
-                incidentHutDoor.Threshold - doorwayOut * (.50f * doorwayHeight) + doorwayRight * (.18f * doorwayHeight) });
-        foreach (Vector3 slot in slots)
+        StopWatchingEscort();
+        foreach (Transform actor in WeddingIncidentCast())
         {
-            Chapter1IncidentRig closest = null;
-            float nearest = float.MaxValue;
-            foreach (var rig in available)
-            {
-                float distance = Vector3.ProjectOnPlane(rig.transform.position - slot, Vector3.up).sqrMagnitude;
-                if (distance < nearest) { nearest = distance; closest = rig; }
-            }
-            if (closest == null) break;
-            available.Remove(closest);
-            var path = BuildWeddingRetreatPath(closest.transform.position, slot, fire, doorwayHeight * 1.3f);
-            path = routes.Follow(path);
-            float length = WatchPathLength(path);
-            float seconds = Mathf.Max(3f, length / (doorwayHeight * 0.60f));
-            moving.Add(new WeddingRetreatActor { actor = closest.transform, rig = closest,
-                path = path, length = length, duration = seconds, delay = moving.Count * 0.2f });
+            if (actor == femaleVillagerActor || !actor.TryGetComponent(out Chapter1IncidentRig witness)) continue;
+            witness.walking = false;
+            witness.WatchGuest(doorwayVictim.Head);
+            doorwayWitnesses.Add(witness);
         }
-        for (float elapsed = 0f; !UpdateWeddingCrowdRetreat(moving, elapsed, incidentDoorPosition, false); elapsed += Time.deltaTime)
-            yield return null;
+    }
+
+    void StopWatchingEscort()
+    {
+        foreach (var witness in doorwayWitnesses)
+            if (witness) witness.WatchGuest(null);
+        doorwayWitnesses.Clear();
     }
 
     IEnumerator WatchPoliceDeparture()
     {
-        if (watchCrowdAdvance != null) { yield return watchCrowdAdvance; watchCrowdAdvance = null; }
+        StopWatchingEscort();
         var first = PrepareDoorwayRig(primaryPoliceActor, true);
         var second = PrepareDoorwayRig(secondaryPoliceActor, true);
         foreach (var rig in new[] { first, second })
@@ -495,7 +469,7 @@ public partial class Chapter1PerformanceController
         if (doorwayVictim != null) doorwayVictim.StationaryGrip = null;
         if (doorwayOfficer != null) doorwayOfficer.StationaryGrip = null;
         if (hutInteriorAudio != null) hutInteriorAudio.Stop();
-        if (watchCrowdAdvance != null) { StopCoroutine(watchCrowdAdvance); watchCrowdAdvance = null; }
+        StopWatchingEscort();
         SetHutPairVisible(true);
         if (!doorwayWatchActive) return;
         foreach (var rig in new[] { doorwayOfficer, doorwayVictim })

@@ -147,6 +147,7 @@ public partial class Chapter1PerformanceController
         officerAtBride = path[path.Count - 1];
         float distance = WatchPathLength(path);
         float runSeconds = Mathf.Max(0.95f, distance / (doorwayHeight * 1.38f));
+        WatchWeddingEscort();
         SetWeddingDramaBeat("police-run-to-bride");
         Vector3 firstStep = path.Find(point =>
             Vector3.ProjectOnPlane(point - officer.position, Vector3.up).sqrMagnitude > 0.01f);

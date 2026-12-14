@@ -108,11 +108,11 @@ public partial class Chapter1PerformanceController
         var entranceLanes = new WeddingRetreatRoutes(this, ring, height);
         entranceLanes.AvoidWalk(firstPath);
         entranceLanes.AvoidWalk(secondPath);
-        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring, entranceLanes);
         var guardPath = routes.Follow(new List<Vector3> { secondEnd, guardMark });
         var guestRoutes = new WeddingRetreatRoutes(this, ring, height);
         guestRoutes.AvoidActor(firstEnd);
         guestRoutes.AvoidWalk(guardPath);
+        var crowd = PlanWeddingCrowdRetreat(weddingDramaCenter, height, firstEnd, ring, entranceLanes, guestRoutes);
         incidentCameraView = GetPlayerViewTransform();
         if (incidentCameraView)
         {
@@ -204,12 +204,7 @@ public partial class Chapter1PerformanceController
         {
             var guest = crowd[i];
             PrepareRetreatRig(guest);
-            guest.recoilStart = routes.ClearStart(guest.actor.position);
-            if (guest.recoilStart != guest.actor.position) PlaceDoorwayActor(guest.rig, guest.recoilStart);
-            float clearance = height * (1.12f + .095f * (i % 4));
-            guest.path = guestRoutes.Follow(BuildWeddingRetreatPath(guest.recoilStart, guest.gathered, ring, clearance));
-            guest.length = WatchPathLength(guest.path);
-            guest.duration = Mathf.Max(1.15f, guest.length / (height * .74f));
+            PlanGatherWalk(guest, crowd, guestRoutes, ring, height, i);
             if ((i % 3) == 2) yield return null;
         }
         var wide = WeddingRetreatWideShot(crowd, firstEnd, secondEnd, height);
@@ -222,7 +217,7 @@ public partial class Chapter1PerformanceController
         secondRig.pointProgress = 0f;
         for (float elapsed = 0f; ; elapsed += Time.deltaTime)
         {
-            bool gathered = UpdateWeddingCrowdRetreat(crowd, elapsed, first.position, true);
+            bool gathered = UpdateWeddingCrowdRetreat(crowd, elapsed, first.position, guestRoutes, ring, height);
             if (guardTime < guardDuration)
             {
                 WatchPathPoint(guardPath, guardLength * WatchWalkProgress(guardTime / guardDuration), out var guardTravel);
@@ -291,7 +286,7 @@ public partial class Chapter1PerformanceController
         public Transform actor;
         public Chapter1IncidentRig rig;
         public List<Vector3> path;
-        public Vector3 recoilStart, gathered;
+        public Vector3 gathered, routePoint, nextPosition;
         public float length, delay, duration, walkTime;
     }
 
@@ -334,7 +329,8 @@ public partial class Chapter1PerformanceController
         return (eye, focus);
     }
 
-    private List<WeddingRetreatActor> PlanWeddingCrowdRetreat(Vector3 center, float height, Vector3 officer, Vector3 fire, WeddingRetreatRoutes entranceLanes)
+    private List<WeddingRetreatActor> PlanWeddingCrowdRetreat(Vector3 center, float height, Vector3 officer,
+        Vector3 fire, WeddingRetreatRoutes entranceLanes, WeddingRetreatRoutes routes)
     {
         var crowd = new List<WeddingRetreatActor>();
         var actors = WeddingIncidentCast();
@@ -343,26 +339,20 @@ public partial class Chapter1PerformanceController
         // dancers keep their actual circle and animation until the order is complete.
         Vector3 front = new Vector3(.90f, 0f, -.44f).normalized;
         Vector3 groomMark = officer + front * (.84f * height);
-        var routes = new WeddingRetreatRoutes(this, fire, height);
+        // Fill adjacent, staggered rows on the open side of the feast table.
+        // Check the actual standing mark, not a hypothetical straight approach
+        // from behind the furniture. Keep the groom's fall and escort aisle free.
         var lanes = new List<(Vector3 start, Vector3 end)>();
-        int[] rowOrder = { 1, 0, 2 };
-        for (int bank = 0; lanes.Count < actors.Count && bank < 3; bank++)
-        for (int column = 0; column < 7 && lanes.Count < actors.Count; column++)
-        foreach (int row in rowOrder)
+        for (int column = 0; lanes.Count < actors.Count && column < 12; column++)
+        for (int row = 0; row < 4; row++)
         {
-            int depth = row + bank * rowOrder.Length;
-            float stagger = (depth % 2) * .19f + .028f * Mathf.Sin(column * 2.4f + row);
-            Vector3 end = center + new Vector3(-.06f + column * .505f + stagger, 0f,
-                -1.96f - depth * .48f + .043f * Mathf.Sin(column * 1.6f + row)) * height;
-            // Across a row, the same officer is slightly left or right of each
-            // person. The outside guests edge inward as they back away.
-            float distance = .81f - .048f * column + .04f * Mathf.Cos(row * 1.7f + column);
-            Vector3 start = end - new Vector3(distance, 0f, (depth - 1) * .14f - .05f) * height;
-            // Keep the front row clear all the way past the groom's shoulders when he falls.
+            float stagger = (row % 2) * .19f + .024f * Mathf.Sin(column * 2.4f + row);
+            Vector3 end = center + new Vector3(-.08f + column * .49f + stagger, 0f,
+                -4.30f + row * .47f + .027f * Mathf.Sin(column * 1.6f + row)) * height;
             float along = Mathf.Clamp(Vector3.Dot(end - groomMark, front), 0f, .90f * height);
-            if (GetFlatDistance(end, groomMark + front * along) >= .51f * height && routes.OpenLane(start, end))
-                lanes.Add((start, end));
-            if (lanes.Count == actors.Count) break;
+            if (GetFlatDistance(end, groomMark + front * along) < .51f * height || !routes.OpenLane(end, end)) continue;
+            Vector3 start = end - new Vector3(.68f, 0f, (row - 1) * .14f - .05f) * height;
+            lanes.Add((start, end));
         }
 
         // Two reception guests flank the player for the entrance, then walk to
@@ -384,7 +374,12 @@ public partial class Chapter1PerformanceController
             }
             else
             {
-                if (lanes.Count == 0) break;
+                if (lanes.Count == 0)
+                {
+                    // Keep late additions to the cast in the plan as well.
+                    Vector3 overflow = center + new Vector3(-.08f + (i % 5) * .49f, 0f, -4.83f - (i / 5) * .47f) * height;
+                    lanes.Add((actor.position, routes.ClearStart(overflow)));
+                }
                 int index = 0;
                 Vector3? brideMark = null;
                 if (actor == femaleVillagerActor)
@@ -397,7 +392,7 @@ public partial class Chapter1PerformanceController
                     for (int n = 0; n < lanes.Count; n++)
                     {
                         Vector3 end = lanes[n].end;
-                        Vector3 aisle = new Vector3(end.x - height * .75f, end.y, frontZ - height * .60f);
+                        Vector3 aisle = new Vector3(end.x - height * .57f, end.y, frontZ - height * .59f);
                         float score = end.x - center.x + .30f * (end.z - frontZ);
                         if (score >= best || !routes.OpenLane(end, aisle)) continue;
                         best = score;
@@ -435,7 +430,7 @@ public partial class Chapter1PerformanceController
                     float flank = besideViewer++ == 0 ? -1f : 1f;
                     start = viewer + (.64f * towardOrder + flank * .70f * acrossOrder) * height;
                 }
-                lanes.RemoveAt(index);
+                if (!brideMark.HasValue) lanes.RemoveAt(index);
             }
             if (!dancing)
             {
@@ -480,6 +475,7 @@ public partial class Chapter1PerformanceController
         AddWeddingRetreatActor(actors, femaleVillagerActor);
         AddWeddingDeliveryGuests(actors, wineDeliveryTargets);
         AddWeddingDeliveryGuests(actors, foodDeliveryTargets);
+        foreach (Transform guest in guestStandingHeights.Keys) AddWeddingRetreatActor(actors, guest);
         foreach (var dancer in weddingCrowdDancers)
             if (dancer) AddWeddingRetreatActor(actors, dancer.transform);
         return actors;
@@ -533,16 +529,84 @@ public partial class Chapter1PerformanceController
         return path;
     }
 
-    private bool UpdateWeddingCrowdRetreat(List<WeddingRetreatActor> crowd, float elapsed, Vector3 focus, bool alarmed)
+    private void PlanGatherWalk(WeddingRetreatActor guest, List<WeddingRetreatActor> crowd,
+        WeddingRetreatRoutes routes, Vector3 ring, float height, int index)
+    {
+        Vector3 actual = guest.actor.position;
+        Vector3 start = routes.ClearStart(actual);
+        float clearance = height * (1.12f + .095f * (index % 4));
+        var marks = BuildWeddingRetreatPath(start, guest.gathered, ring, clearance);
+        if (!routes.TryGather(marks, out guest.path))
+        {
+            // A blocked mark must not leave its guest at the dance circle.
+            // Try a free place alongside someone in the same group.
+            foreach (var nearby in crowd)
+            {
+                if (nearby == guest || nearby.actor == groomActor || nearby.actor == femaleVillagerActor) continue;
+                bool found = false;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 spot = nearby.gathered + Quaternion.AngleAxis(45f * k, Vector3.up) * Vector3.right * (.50f * height);
+                    if (!routes.OpenLane(spot, spot) ||
+                        crowd.Exists(other => other != guest && GetFlatDistance(other.gathered, spot) < .44f * height)) continue;
+                    if (!routes.TryGather(new List<Vector3> { start, spot }, out var alternative)) continue;
+                    guest.gathered = spot;
+                    guest.path = alternative;
+                    found = true;
+                    break;
+                }
+                if (found) break;
+            }
+        }
+        // A dancer may stop within a few centimetres of the roast collider.
+        // Walk the first step out to the safe sweep radius instead of snapping.
+        if (GetFlatDistance(start, actual) > .001f) guest.path.Insert(0, actual);
+        guest.length = WatchPathLength(guest.path);
+        guest.routePoint = actual;
+        guest.walkTime = 0f;
+        guest.duration = Mathf.Max(guest.duration > 0f ? .32f : 1.15f, guest.length / (height * .74f));
+    }
+
+    // If the inside of a row filled out of order, the nearer neighbour can
+    // step into the open space. Exchange destinations only, never transforms.
+    private void MakeRoomInRow(WeddingRetreatActor guest, List<WeddingRetreatActor> crowd,
+        WeddingRetreatRoutes routes, Vector3 ring, float height)
+    {
+        if (guest.actor == groomActor || guest.actor == femaleVillagerActor) return;
+        int neighbour = -1;
+        float best = GetFlatDistance(guest.actor.position, guest.gathered) - .015f * height;
+        for (int i = 0; i < crowd.Count; i++)
+        {
+            var other = crowd[i];
+            if (other == guest || other.actor == groomActor || other.actor == femaleVillagerActor ||
+                other.walkTime < other.duration || GetFlatDistance(other.actor.position, guest.actor.position) > .70f * height) continue;
+            // Prefer two short walks over a guest trying to squeeze diagonally
+            // through a closed row. Both walks must be shorter than the blocked one.
+            float longest = Mathf.Max(GetFlatDistance(guest.actor.position, other.gathered),
+                GetFlatDistance(other.actor.position, guest.gathered));
+            if (longest >= best || !routes.OpenLane(guest.actor.position, other.gathered) ||
+                !routes.OpenLane(other.actor.position, guest.gathered)) continue;
+            neighbour = i;
+            best = longest;
+        }
+        if (neighbour < 0) return;
+        var closer = crowd[neighbour];
+        (guest.gathered, closer.gathered) = (closer.gathered, guest.gathered);
+        PlanGatherWalk(closer, crowd, routes, ring, height, neighbour);
+    }
+
+    private bool UpdateWeddingCrowdRetreat(List<WeddingRetreatActor> crowd, float elapsed, Vector3 focus,
+        WeddingRetreatRoutes routes, Vector3 ring, float height)
     {
         bool settled = true;
-        foreach (var guest in crowd)
+        for (int i = 0; i < crowd.Count; i++)
         {
+            var guest = crowd[i];
             var rig = guest.rig;
+            guest.nextPosition = guest.actor.position;
             rig.walking = false;
-            if (alarmed)
-                rig.weddingAlarm = Mathf.SmoothStep(0f, 1f, elapsed / .26f)
-                    * (1f - Mathf.SmoothStep(0f, 1f, guest.walkTime / guest.duration));
+            rig.weddingAlarm = Mathf.SmoothStep(0f, 1f, elapsed / .26f) * (1f - Mathf.SmoothStep(0f, 1f, elapsed / 2f))
+                * (1f - Mathf.SmoothStep(0f, 1f, guest.walkTime / guest.duration));
             if (elapsed < guest.delay)
             {
                 settled = false;
@@ -550,6 +614,13 @@ public partial class Chapter1PerformanceController
             }
             if (guest.walkTime >= guest.duration)
             {
+                if (GetFlatDistance(guest.actor.position, guest.gathered) > .025f * height)
+                {
+                    settled = false;
+                    MakeRoomInRow(guest, crowd, routes, ring, height);
+                    PlanGatherWalk(guest, crowd, routes, ring, height, i);
+                    continue;
+                }
                 Vector3 look = Vector3.ProjectOnPlane(focus - guest.actor.position, Vector3.up);
                 TurnDoorwayActor(rig, look, 180f);
                 if (Vector3.Angle(rig.Forward, look) > 1f) settled = false;
@@ -558,15 +629,57 @@ public partial class Chapter1PerformanceController
             settled = false;
             float nextTime = Mathf.Min(guest.walkTime + Time.deltaTime, guest.duration);
             Vector3 next = WatchPathPoint(guest.path, WatchWalkProgress(nextTime / guest.duration) * guest.length, out var tangent);
-            Vector3 step = Vector3.ProjectOnPlane(next - guest.actor.position, Vector3.up);
+            Vector3 step = Vector3.ProjectOnPlane(next - guest.routePoint, Vector3.up);
             // At the first and last eased frames the root can move less than a world-space float.
             Vector3 facing = step.sqrMagnitude > .0001f ? step.normalized : tangent;
             TurnDoorwayActor(rig, facing, 210f);
             if (Vector3.Angle(rig.Forward, facing) > 6f) continue;
             guest.walkTime = nextTime;
-            rig.walking = step.sqrMagnitude > .000001f;
-            PlaceDoorwayActor(rig, next);
+            guest.routePoint = next;
+            next.y = guest.actor.position.y;
+            guest.nextPosition = Vector3.MoveTowards(guest.actor.position, next, 1.12f * height * Time.deltaTime);
+            rig.walking = GetFlatDistance(guest.actor.position, guest.nextPosition) > .001f;
         }
+        if (!settled) SeparateGatheringGuests(crowd, routes, height);
         return settled;
+    }
+
+    // Reserve shoulder room for the next step before applying any root motion.
+    // Someone already standing in the group keeps their mark. Passing guests
+    // share the correction and go around each other on their respective right.
+    private void SeparateGatheringGuests(List<WeddingRetreatActor> crowd, WeddingRetreatRoutes routes, float height)
+    {
+        float spacing = .34f * height;
+        float step = 1.18f * height * Time.deltaTime;
+        bool Yield(WeddingRetreatActor guest, Vector3 adjustment)
+        {
+            if (!guest.rig.walking) return false;
+            Vector3 from = guest.actor.position;
+            Vector3 to = Vector3.MoveTowards(from, guest.nextPosition + adjustment, step);
+            if (!routes.OpenLane(from, to)) return false;
+            guest.nextPosition = to;
+            return true;
+        }
+        for (int pass = 0; pass < 3; ++pass)
+        for (int i = 0; i < crowd.Count; ++i)
+        for (int j = i + 1; j < crowd.Count; ++j)
+        {
+            var a = crowd[i];
+            var b = crowd[j];
+            if (!a.rig.walking && !b.rig.walking) continue;
+            Vector3 offset = Vector3.ProjectOnPlane(a.nextPosition - b.nextPosition, Vector3.up);
+            if (offset.sqrMagnitude >= spacing * spacing) continue;
+            Vector3 before = Vector3.ProjectOnPlane(a.actor.position - b.actor.position, Vector3.up);
+            Vector3 normal = Vector3.RotateTowards(before.normalized, offset.normalized, step / spacing * 2f, 0f);
+            Vector3 correction = normal * spacing - offset;
+            if (pass == 0 && Vector3.Dot(before, offset) < before.sqrMagnitude)
+                correction += Vector3.Cross(normal, Vector3.up) * Mathf.Min(step * .68f, correction.magnitude);
+            bool shared = a.rig.walking && b.rig.walking;
+            bool moved = Yield(a, shared ? correction * .5f : correction);
+            if (!Yield(b, moved ? -correction * .5f : -correction) && moved && shared)
+                Yield(a, correction * .5f);
+        }
+        foreach (var guest in crowd)
+            if (guest.rig.walking) PlaceDoorwayActor(guest.rig, guest.nextPosition);
     }
 }
