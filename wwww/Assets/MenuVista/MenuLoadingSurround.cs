@@ -17,9 +17,9 @@ using UnityEngine.XR.OpenXR.Features.CompositionLayers;
 // village and the chapter text are still drawn in the ordinary projection layer.
 public sealed class MenuLoadingSurround : MonoBehaviour
 {
-    const int FacePixels = 768;
+    const int FacePixels = 1280;
     const int Columns = 3, Rows = 2;
-    const float Distance = 50f;
+    float distance;
     static readonly Vector3[] FaceAngles =
     {
         Vector3.zero, new Vector3(0, 90, 0), new Vector3(0, 180, 0),
@@ -32,9 +32,9 @@ public sealed class MenuLoadingSurround : MonoBehaviour
     Texture2D panorama;
     string destination;
 
-    public static MenuLoadingSurround Begin(Transform owner, Camera view, string sceneName)
+    public static MenuLoadingSurround Begin(Transform owner, Camera view, RectTransform panel, string sceneName)
     {
-        if (!view || !view.stereoEnabled || !OpenXRSettings.Instance ||
+        if (!view || !panel || !view.stereoEnabled || !OpenXRSettings.Instance ||
             OpenXRSettings.Instance.GetFeature<OpenXRCompositionLayersFeature>()?.enabled != true)
             return null;
 
@@ -43,6 +43,9 @@ public sealed class MenuLoadingSurround : MonoBehaviour
         root.transform.position = view.transform.position;
         var surround = root.AddComponent<MenuLoadingSurround>();
         surround.destination = sceneName;
+        // Match the front underlay to the real menu plane. Keep both eyes'
+        // normal projection and depth for the menu itself throughout loading.
+        surround.distance = Mathf.Max(.5f, Vector3.Dot(panel.position - view.transform.position, panel.forward));
         return surround;
     }
 
@@ -52,6 +55,8 @@ public sealed class MenuLoadingSurround : MonoBehaviour
         capture.transform.SetParent(transform, false);
         capture.CopyFrom(view);
         capture.enabled = false;
+        // Never bake a second, monoscopic copy of the briefing into the background.
+        capture.cullingMask &= ~(1 << LayerMask.NameToLayer("UI"));
         capture.stereoTargetEye = StereoTargetEyeMask.None;
         capture.usePhysicalProperties = false;
         capture.rect = new Rect(0, 0, 1, 1);
@@ -107,10 +112,10 @@ public sealed class MenuLoadingSurround : MonoBehaviour
 
             var face = new GameObject("Village Face " + index);
             face.transform.SetParent(faces, false);
-            face.transform.SetPositionAndRotation(transform.position + orientation * Vector3.forward * Distance, orientation);
+            face.transform.SetPositionAndRotation(transform.position + orientation * Vector3.forward * distance, orientation);
             var layer = face.AddComponent<CompositionLayer>();
             // Core OpenXR quads also work on runtimes without the optional cube extension.
-            layer.ChangeLayerDataType(new QuadLayerData { Size = Vector2.one * (2f * Distance) });
+            layer.ChangeLayerDataType(new QuadLayerData { Size = Vector2.one * (2f * distance) });
             var source = face.AddComponent<TexturesExtension>();
             source.LeftTexture = panorama;
             source.CustomRects = true;

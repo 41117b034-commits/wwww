@@ -5,315 +5,456 @@ using UnityEngine.UI;
 using UnityEngine.XR;
 using UnityEngine.XR.OpenXR;
 using Keyboard = UnityEngine.InputSystem.Keyboard;
+using Mouse = UnityEngine.InputSystem.Mouse;
 using static VillageUI;
 
-// Practice on the menu deck, using the same tracked origin, hand models and ray targets as the menu.
 [DisallowMultipleComponent]
 public sealed class VillageTutorial : MonoBehaviour
 {
-    const string Seen = "Wushe.VillagePractice.v1";
-    enum Step { Off, Walk, Turn, Aim, Take, Put, LeftX, LeftY, Menu, Resume, Done }
+    [SerializeField] Button chapterButton;
+    [SerializeField] Material wood, hoop;
+    [SerializeField] AudioClip shot, reload;
+
+    enum Step { Off, Walk, Look, Take, Put, Turn, Aim, Reload, Stow, Menu, Resume, Done }
     Step step, interrupted;
-    float litUntil;
-    Image secondLight;
-    readonly ChapterVRButtons hands = new ChapterVRButtons();
-    MenuVistaPages pages;
-    Canvas canvas;
-    Transform viewer, rig;
-    Vector3 origin, forward;
-    Quaternion originalRotation;
-    RectTransform board, card;
-    Button replay;
-    Text detail;
-    Image progress;
-    GameObject ring;
-    Material glow;
-    bool vr, menuHeld, neutral;
-    float walked;
-    int destination, started;
     public bool Active => step != Step.Off;
 
-    internal void AddHomeButton(RectTransform home)
+    readonly ChapterVRButtons hands = new ChapterVRButtons();
+    readonly ChapterVRHandInput controller = new ChapterVRHandInput();
+    MenuVistaPages pages;
+    Canvas canvas;
+    Camera view;
+    Transform viewer, rig, tracking;
+    Vector3 origin;
+    Quaternion originalRotation;
+    VillagePracticeProps props;
+    AudioSource audioCue;
+    RectTransform board, card;
+    Text detail, heading;
+    Image progress;
+    Button pauseButton;
+    ChapterVRMenuPointer pointer;
+    Chapter3AimView lens;
+    Chapter3AimReticle reticle;
+    Transform marker;
+    bool vr, menuHeld, placing, hit, reloading, aiming;
+    float pitch, yaw, nextTurn, dwell, zoom, reloadTime, fold, startZ, menuFov;
+    float moveTime;
+    Vector3 moveFrom;
+    int started;
+    const float StopZ = .49f, MotionSeconds = .57f, ReloadSeconds = 2.6f;
+
+    internal void SetChapterAccess(bool unlocked)
     {
-        if (replay) return;
-        var rows = new System.Collections.Generic.List<Button>();
-        foreach (var b in home.GetComponentsInChildren<Button>())
-        {
-            var label = b.GetComponentInChildren<TMP_Text>();
-            if (label && (label.text.Trim() == "新遊戲" || label.text.Trim() == "選擇章節" ||
-                label.text.Trim() == "設定" || label.text.Trim() == "退出")) rows.Add(b);
-        }
-        if (rows.Count != 4) return;
-        rows.Sort((a,b) => b.transform.localPosition.y.CompareTo(a.transform.localPosition.y));
-        replay = Instantiate(rows[0], rows[0].transform.parent);
-        replay.name = "新手教學";
-        replay.GetComponentInChildren<TMP_Text>().text = replay.name;
-        replay.onClick = new Button.ButtonClickedEvent();
-        replay.onClick.AddListener(() => Begin(-1));
-        rows.Insert(1, replay);
-        for (int i = 0; i < rows.Count; ++i)
-        {
-            var r = (RectTransform)rows[i].transform;
-            r.localScale *= .85f;
-            r.anchoredPosition = new Vector2(0, 18f - 15.45f * i);
-        }
+        chapterButton.interactable = unlocked;
+        // A desktop-to-headset switch can disable the ray target of a locked button.
+        chapterButton.targetGraphic.raycastTarget = unlocked;
+        var label = chapterButton.GetComponentInChildren<TMP_Text>(true);
+        label.text = unlocked ? "選擇章節" :
+            "<color=#493424><line-height=12><size=14>選擇章節</size>\n<size=10>請先完成教學</size></line-height></color>";
     }
 
-    internal bool Offer(int chapter) => Active || (PlayerPrefs.GetInt(Seen) == 0 && Begin(chapter));
-
-    bool Begin(int chapter)
+    public void Begin()
     {
-        if (Active) return false;
+        if (Active || !chapterButton.gameObject.activeInHierarchy) return;
         pages = GetComponent<MenuVistaPages>();
         canvas = GetComponentInParent<Canvas>();
-        if (!pages.Current || !canvas || !canvas.worldCamera) return false;
-        viewer = canvas.worldCamera.transform;
+        if (!canvas || !canvas.worldCamera || !pages.Current) return;
+        view = canvas.worldCamera;
+        viewer = view.transform;
         var xr = viewer.GetComponentInParent<XROrigin>();
         vr = xr != null;
         rig = vr ? xr.transform : viewer;
+        tracking = vr ? xr.CameraFloorOffsetObject.transform : null;
+        pointer = vr ? canvas.GetComponent<ChapterVRMenuPointer>() : null;
         originalRotation = rig.rotation;
         origin = rig.position;
-        forward = Vector3.ProjectOnPlane(canvas.transform.forward, Vector3.up).normalized;
-        destination = chapter;
+        startZ = viewer.position.z;
+        menuFov = view.fieldOfView;
+        pitch = viewer.eulerAngles.x;
+        yaw = viewer.eulerAngles.y;
+        dwell = nextTurn = reloadTime = fold = 0;
+        hit = reloading = placing = menuHeld = false;
         pages.Current.gameObject.SetActive(false);
-        walked = 0;
-        board = Box(canvas.transform, "山村練習", 0, 0, 1300, 900);
-        board.localScale = Vector3.one * (.00232f / canvas.transform.lossyScale.x);
+        props = new VillagePracticeProps(wood, hoop);
+        audioCue = props.Root.gameObject.AddComponent<AudioSource>();
+        audioCue.playOnAwake = false;
+        board = Box(canvas.transform, "山村練習", 0, 0, 1200, 800);
         Show(Step.Walk);
-        return true;
-    }
-
-    void MakeRing()
-    {
-        ring = new GameObject("木臺上的金圈");
-        ring.transform.position = new Vector3(0, .028f, .32f);
-        var line = ring.AddComponent<LineRenderer>();
-        var shader = Shader.Find("Sprites/Default");
-        if (!shader) shader = Shader.Find("Universal Render Pipeline/Unlit");
-        if (shader) { if (!glow) glow = new Material(shader); line.sharedMaterial = glow; }
-        line.useWorldSpace = false;
-        line.loop = true;
-        line.widthMultiplier = .055f;
-        line.startColor = line.endColor = new Color(1,.72f,.16f);
-        line.positionCount = 48;
-        for (int i=0; i<48; i++)
-        {
-            float a = i * Mathf.PI / 24;
-            line.SetPosition(i,new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*.39f);
-        }
     }
 
     void Show(Step next)
     {
+        if (pauseButton && pointer) pointer.UnregisterContextButton(pauseButton);
         if (card) { card.gameObject.SetActive(false); Destroy(card.gameObject); }
-        if (ring) Destroy(ring);
         step = next;
-        litUntil = 0;
         started = Time.frameCount;
-        var where = step == Step.Resume ? interrupted : step;
-        var facing = where <= Step.Turn ? forward : Quaternion.Euler(0,30,0) * forward;
-        float distance = step == Step.Walk ? 2.78f - walked * .60f : 2.32f;
-        // On desktop the menu camera looks down at the deck. Keep the upper controls in the viewport.
-        if (vr) board.SetPositionAndRotation(viewer.position + facing * distance, Quaternion.LookRotation(facing));
-        else
+        PlaceBoard();
+        if (step == Step.Resume || step == Step.Done)
         {
-            float halfFov = Mathf.Tan(canvas.worldCamera.fieldOfView * Mathf.Deg2Rad * .5f);
-            distance = Mathf.Max(distance, 1.06f / halfFov, 1.29f / (halfFov * canvas.worldCamera.aspect));
-            board.SetPositionAndRotation(viewer.position + viewer.forward * distance, viewer.rotation);
-        }
-        card = Panel(board,"教學提示",0,0,1020,450);
-        if (step == Step.Resume)
-        {
-            Label(card,"已暫停",0,128,840,93,59,Paper);
-            Label(card,"試試按左手 X 繼續，也可以直接回到選章。",0,23,960,85,39,Paper);
-            Action(card,"教學繼續","X　繼續練習",-219,-107,390,107,ContinuePractice,true);
-            Action(card,"教學返回","A　返回選章",219,-107,390,107,()=>Finish(true));
-            return;
-        }
-        if (step == Step.Done)
-        {
-            Label(card,"練習完成",0,138,840,87,56,Gold).fontStyle = FontStyle.Bold;
-            Label(card,"進入各章後，看到提示再按對應的鍵。\n隨時可按選單鍵，或用任一手點左上角暫停。",0,20,960,135,38,Paper);
-            Action(card,"再練一次","再練一次",-213,-132,386,104,Restart);
-            Action(card,"教學完成",destination < 0 ? "回主選單" : "進入第" + "一二三四"[destination] + "章",
-                213,-132,386,104,()=>Finish(false),true);
+            card = Panel(board, "教學提示", 0, 0, 1010, 416);
+            if (step == Step.Resume)
+            {
+                Label(card, "已暫停", 0, 124, 850, 84, 54, Gold);
+                Label(card, "回到首頁後，這次練習會從頭開始。", 0, 22, 960, 87, 39, Paper);
+                Action(card, "教學繼續", "X　繼續練習", -215, -105, 380, 96, ContinuePractice, true);
+                Action(card, "教學返回", "A　回主選單", 215, -105, 380, 96, Close);
+            }
+            else
+            {
+                Label(card, "練習完成", 0, 123, 850, 84, 56, Gold);
+                Label(card, "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
+                Action(card, "再練一次", "再練一次", -215, -106, 380, 96, Restart);
+                Action(card, "教學完成", "選擇章節", 215, -106, 380, 96, Finish, true);
+            }
             return;
         }
 
-        int number = step <= Step.Aim ? (int)step : step <= Step.Put ? 4 : step <= Step.LeftY ? 5 : 6;
-        string title, hint;
+        card = Panel(board, "教學提示", 0, 0, 1020, 204);
+        pauseButton = Action(card, "練習暫停", "暫停", -397, 48, 177, 74, Pause);
+        if (pointer) pointer.RegisterContextButton(pauseButton);
+        Label(card, (int)step + " / " + (int)Step.Menu, 418, 48, 143, 62, 34, Gold);
+        heading = Label(card, "", 0, 45, 623, 75, 48, Gold);
+        heading.fontStyle = FontStyle.Bold;
+        detail = Label(card, "", 0, -33, 972, 76, 38, Paper);
         switch (step)
         {
             case Step.Walk:
-                title = vr ? "左搖桿　向前走" : "按住 W　向前走";
-                hint = "往前移到金圈，身體留在原地就好。";
-                MakeRing();
-                var rail = Box(card,"步行距離",0,-129,674,19);
-                Fill(rail,new Color(.26f,.36f,.31f));
-                progress = Fill(Box(rail,"進度",0,0,674,19),Gold);
-                progress.rectTransform.pivot = progress.rectTransform.anchorMax = progress.rectTransform.anchorMin = new Vector2(0,.5f);
-                progress.rectTransform.anchoredPosition = Vector2.zero;
-                progress.rectTransform.localScale = new Vector3(0,1,1);
+                heading.text = "走到木桶前";
+                detail.text = vr ? "左搖桿向前推，身體留在原地。" : "按住 W，走向前方金圈裡的木桶。";
+                ProgressBar();
                 break;
-            case Step.Turn:
-                title = vr ? "右搖桿　轉身" : "向右方向鍵　轉身";
-                hint = vr ? "向右撥一下，轉向木椅旁的族人。" : "按一下方向鍵，轉向右邊的族人。";
-                neutral = false;
-                Label(card,"向右轉  30°   〉",0,-125,760,83,44,Gold);
-                break;
-            case Step.Aim:
-                title = vr ? "右手食指　選取" : "滑鼠左鍵　選取";
-                hint = vr ? "用右手射線指向下方，再扣一下背面的扳機。" : "點選下方的木杯。";
-                Action(card,"練習木杯","選取木杯",0,-127,426,106,SelectCup,true);
+            case Step.Look:
+                heading.text = "低頭看木桶";
+                detail.text = vr ? "轉動頭部，讓木桶在視野中央停一下。" : "按住滑鼠右鍵往下看，或按方向鍵 ↓。";
                 break;
             case Step.Take:
+                heading.text = "拿起木桶";
+                detail.text = vr ? "看著木桶，按右手 A 拿起來。" : "看著木桶，按 A 拿起來。";
+                break;
             case Step.Put:
-                bool holding = step == Step.Put;
-                title = holding ? "右手 B　放回木杯" : "右手 A　拿起木杯";
-                hint = holding ? "杯子在手上了，按上方的 B 放回。" : "按右手下方的 A 拿起木杯。";
-                FaceKeys(false,holding);
-                Cup(holding);
+                heading.text = "放下木桶";
+                detail.text = vr ? "試著移動右手，再按右手 B 放進金圈。" : "按 B，把木桶放進旁邊的金圈。";
                 break;
-            case Step.LeftX:
-            case Step.LeftY:
-                bool upper = step == Step.LeftY;
-                title = upper ? "左手 Y　點亮第二格" : "左手 X　點亮第一格";
-                hint = upper ? "按一下上方的 Y，試試另一個按鍵。" : "先按左手下方的 X，練習選擇。";
-                FaceKeys(true,upper);
-                var unlit = new Color(.28f,.38f,.34f);
-                Fill(Box(card,"指示燈",80,-119,74,74),upper ? Gold : unlit);
-                secondLight = Fill(Box(card,"指示燈",179,-119,74,74),unlit);
+            case Step.Turn:
+                heading.text = "轉身找練習靶";
+                detail.text = vr ? "向左或向右推右搖桿，看向身後山坡。" : "按住滑鼠右鍵或用方向鍵，看向身後山坡。";
                 break;
-            default:
-                title = "想休息時，先暫停";
-                hint = vr ? "用任一手點左上角，或按控制器選單鍵。" : "點左上角，或按 Esc 鍵。";
-                Label(card,"暫停後再決定要繼續或離開",0,-118,925,89,39,Gold);
+            case Step.Aim:
+                AimPrompt();
+                break;
+            case Step.Reload:
+                heading.text = hit ? "命中！　換彈" : "再試一次　先換彈";
+                detail.text = vr ? "按左手 X 換彈。" : "按 R 換彈。";
+                ProgressBar();
+                break;
+            case Step.Stow:
+                heading.text = "換彈完成";
+                detail.text = vr ? "按左手 Y 收起練習靶。" : "按 Y 收起練習靶。";
+                break;
+            case Step.Menu:
+                heading.text = "試試暫停和繼續";
+                detail.text = vr ? "點左上角的暫停，或按控制器選單鍵。" : "點左上角的暫停，或按 Esc。";
                 break;
         }
-        Action(card,"練習暫停","返回選章",-380,365,264,90,Pause,false,true);
-        Label(card,"新手教學   " + number + " / 6",-329,157,309,78,35,Gold);
-        Action(card,"略過教學","略過教學",342,155,247,85,()=>Finish(false));
-        Label(card,title,0,63,950,89,55,Paper).fontStyle = FontStyle.Bold;
-        detail = Label(card,hint,0,-17,977,77,39,Paper);
     }
 
-    void FaceKeys(bool left,bool upper)
+    void ProgressBar()
     {
-        for (int i=0;i<2;i++)
-        {
-            bool active = (i==1)==upper;
-            var pad = Box(card,"按鍵",-155 + (left?63:-63)*i,-163+79*i,70,70);
-            Fill(pad,active ? Gold : new Color(.25f,.35f,.30f));
-            Label(pad,(left?"XY":"AB")[i].ToString(),0,0,70,70,43,active?Pine:Paper).fontStyle = FontStyle.Bold;
-        }
+        var track = Box(card, "進度", 0, -81, 847, 10);
+        Fill(track, new Color(.26f, .36f, .31f));
+        progress = Fill(Box(track, "已完成", 0, 0, 847, 10), Gold);
+        var r = progress.rectTransform;
+        r.pivot = r.anchorMax = r.anchorMin = new Vector2(0, .5f);
+        r.anchoredPosition = Vector2.zero;
+        SetProgress(0);
     }
-    void Cup(bool holding)
+
+    void SetProgress(float value) => progress.rectTransform.localScale = new Vector3(Mathf.Clamp01(value), 1, 1);
+
+    // Instructions stay above the work area. Modal buttons hold still for the hand rays.
+    void PlaceBoard()
     {
-        var cup = Box(card,"木杯",136,holding?-99:-143,100,84);
-        Fill(cup,new Color(.69f,.40f,.18f));
-        Fill(Box(cup,"杯沿",0,37,112,13),Gold);
-        Fill(Box(cup,"刻紋",0,-13,100,9),Paper);
-        Fill(Box(card,"木桌",136,-194,247,12),Gold);
+        bool modal = step == Step.Resume || step == Step.Done;
+        float distance = 2.05f;
+        // The foreground camera keeps the original FOV while the world is magnified.
+        float halfHeight = distance * Mathf.Tan(menuFov * Mathf.Deg2Rad * .5f);
+        float scale = vr ? .0021f : Mathf.Min(.00222f, halfHeight * view.aspect * .00174f);
+        board.localScale = Vector3.one * (scale / canvas.transform.lossyScale.x);
+        float lift = modal ? 0 : vr ? .71f : halfHeight * .71f;
+        var position = viewer.position + viewer.forward * distance + viewer.up * lift;
+        board.SetPositionAndRotation(position, viewer.rotation);
     }
-    void SelectCup()
+
+    void LateUpdate()
     {
-        if (vr && canvas.GetComponent<ChapterVRMenuPointer>().ClickHand != XRNode.RightHand)
-        {
-            detail.text = "剛才用的是左手，換右手食指再試一次。";
-            return;
-        }
-        Show(Step.Take);
+        if (Active && viewer && step != Step.Resume && step != Step.Done) PlaceBoard();
     }
+
     void Pause()
     {
+        if (!Active || step == Step.Resume || step == Step.Done) return;
         interrupted = step;
+        ReleaseLens();
+        audioCue.Pause();
         Show(Step.Resume);
     }
-    void ContinuePractice() => Show(interrupted == Step.Menu ? Step.Done : interrupted);
+
+    void ContinuePractice()
+    {
+        if (step != Step.Resume) return;
+        audioCue.UnPause();
+        Show(interrupted == Step.Menu ? Step.Done : interrupted);
+    }
+
     void Update()
     {
         if (!Active) return;
-        if (!viewer || !rig || !canvas.worldCamera || canvas.worldCamera.transform != viewer) { Close(); return; }
+        if (!viewer || !rig || !canvas || canvas.worldCamera != view) { Close(); return; }
         var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
         var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
         bool focus = vr && OpenXRUtility.IsSessionFocused;
-        hands.Read(focus,left,right);
-        if (vr && !focus) return;
+        hands.Read(focus, left, right);
+        if (vr && !focus) { ReleaseLens(); return; }
         var keys = Keyboard.current;
-        bool menu = (left.TryGetFeatureValue(CommonUsages.menuButton,out bool l) && l) ||
-                    (right.TryGetFeatureValue(CommonUsages.menuButton,out bool r) && r);
+        bool menu = (left.TryGetFeatureValue(CommonUsages.menuButton, out bool l) && l) ||
+                    (right.TryGetFeatureValue(CommonUsages.menuButton, out bool r) && r);
         bool toggle = menu && !menuHeld || keys?.escapeKey.wasPressedThisFrame == true;
         menuHeld = menu;
-        if (Time.frameCount <= started) return;
-        if (toggle && step != Step.Resume && step != Step.Done) { Pause(); return; }
+        if (Time.frameCount <= started || step == Step.Done) return;
+        if (step == Step.Resume)
+        {
+            if (hands.XPressed || toggle || keys?.xKey.wasPressedThisFrame == true) ContinuePractice();
+            else if (hands.APressed || keys?.aKey.wasPressedThisFrame == true) Close();
+            return;
+        }
+        if (toggle) { Pause(); return; }
+
+        float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
+        if (step <= Step.Aim) LookAround(right, keys, dt);
         switch (step)
         {
             case Step.Walk:
-                left.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 walk);
-                float speed = keys?.wKey.isPressed == true ? 1 : Mathf.InverseLerp(.2f,1,walk.y);
-                walked = Mathf.Min(1.05f,walked+speed*.72f*Mathf.Min(Time.unscaledDeltaTime,.05f));
-                rig.position = origin + forward * walked;
-                progress.rectTransform.localScale = new Vector3(walked/1.05f,1,1);
-                if (walked >= 1.05f) Show(Step.Turn);
+                left.TryGetFeatureValue(CommonUsages.primary2DAxis, out var walk);
+                float speed = keys?.wKey.isPressed == true ? 1 : Mathf.InverseLerp(.2f, 1, walk.y);
+                // The clear lane between the table and the visitor ends before the bucket.
+                var pos = rig.position;
+                pos.z += Mathf.Min(Mathf.Max(0, StopZ - viewer.position.z), speed * 1.08f * dt);
+                rig.position = pos;
+                SetProgress(Mathf.InverseLerp(startZ, StopZ, viewer.position.z));
+                if (viewer.position.z >= StopZ - .01f) Show(Step.Look);
+                break;
+            case Step.Look:
+                dwell = LookingAtBucket() ? dwell + dt : 0;
+                if (dwell >= .25f) Show(Step.Take);
+                break;
+            case Step.Take:
+                if (LookingAtBucket() && (hands.APressed || keys?.aKey.wasPressedThisFrame == true))
+                {
+                    moveFrom = props.Bucket.position;
+                    moveTime = 0;
+                    props.Ring.position = VillagePracticeProps.Landing + Vector3.up * .022f;
+                    Show(Step.Put);
+                }
+                break;
+            case Step.Put:
+                MoveBucket(keys, dt);
                 break;
             case Step.Turn:
-                right.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 turn);
-                if (Mathf.Abs(turn.x)<.4f) neutral=true;
-                if ((neutral && turn.x>.75f) || keys?.rightArrowKey.wasPressedThisFrame==true)
+                var direction = props.Mark - viewer.position;
+                if (Vector3.Angle(viewer.forward, direction) < 18f)
                 {
-                    rig.RotateAround(viewer.position,Vector3.up,30f);
+                    // Let the player release a held turn stick without passing the target.
+                    nextTurn = float.PositiveInfinity;
                     Show(Step.Aim);
                 }
+                else if (Vector3.Angle(Vector3.ProjectOnPlane(viewer.forward, Vector3.up), Vector3.back) < 25f)
+                    detail.text = viewer.forward.y < direction.normalized.y ? "抬頭看向山坡上的金圈。" : "往下看，找到山坡上的金圈。";
+                else detail.text = vr ? "向左或向右推右搖桿，看向身後山坡。" : "按住滑鼠右鍵或用方向鍵，看向身後山坡。";
                 break;
-            case Step.Take: if (hands.APressed || keys?.aKey.wasPressedThisFrame==true) Show(Step.Put); break;
-            case Step.Put: if (hands.BPressed || keys?.bKey.wasPressedThisFrame==true) Show(Step.LeftX); break;
-            case Step.LeftX: if (hands.XPressed || keys?.xKey.wasPressedThisFrame==true) Show(Step.LeftY); break;
-            case Step.LeftY:
-                if (litUntil > 0)
-                {
-                    if (Time.unscaledTime >= litUntil) Show(Step.Menu);
-                }
-                else if (hands.YPressed || keys?.yKey.wasPressedThisFrame==true)
-                {
-                    secondLight.color = Gold;
-                    detail.text = "兩個燈都亮了！";
-                    litUntil = Time.unscaledTime + .6f;
-                }
+            case Step.Aim:
+                PracticeAim(dt);
                 break;
-            case Step.Resume:
-                if (hands.XPressed || toggle || keys?.xKey.wasPressedThisFrame==true) ContinuePractice();
-                else if (hands.APressed || keys?.aKey.wasPressedThisFrame==true) Finish(true);
+            case Step.Reload:
+                PracticeReload(keys, dt);
+                break;
+            case Step.Stow:
+                if (fold > 0 || hands.YPressed || keys?.yKey.wasPressedThisFrame == true)
+                {
+                    fold = Mathf.Min(1, fold + dt * 2);
+                    props.Target.localRotation = Quaternion.Euler(-88f * fold * fold, 0, 0);
+                    if (fold >= 1) Show(Step.Menu);
+                }
                 break;
         }
     }
 
-    void Restart()
+    void LookAround(InputDevice right, Keyboard keys, float dt)
     {
-        int target = destination;
-        Close();
-        Begin(target);
-    }
-    void Finish(bool returnToSelection)
-    {
-        if (!Active) return;
-        PlayerPrefs.SetInt(Seen,1);
-        PlayerPrefs.Save();
-        Close();
-        if (returnToSelection)
+        if (vr)
         {
-            Chapter2LocalDialogue.ReleasePreload();
-            MenuPresentationController.ShowPage(MenuPage.Chapters);
+            if (step < Step.Turn || !right.TryGetFeatureValue(CommonUsages.primary2DAxis, out var axis)) return;
+            if (Mathf.Abs(axis.x) < .4f) nextTurn = 0;
+            if (Mathf.Abs(axis.x) > .75f && Time.unscaledTime >= nextTurn)
+            {
+                rig.RotateAround(viewer.position, Vector3.up, Mathf.Sign(axis.x) * 30);
+                nextTurn = Time.unscaledTime + .35f;
+            }
+            return;
         }
-        else if (destination>=0) MenuPresentationController.EnterChapter(destination);
+        var mouse = Mouse.current;
+        var delta = Vector2.zero;
+        if (mouse != null && (step == Step.Aim ? mouse.leftButton.isPressed : mouse.rightButton.isPressed))
+            delta = mouse.delta.ReadValue() * .13f;
+        if (keys != null)
+        {
+            delta.x += (keys.rightArrowKey.ReadValue() - keys.leftArrowKey.ReadValue()) * 100f * dt;
+            delta.y += (keys.upArrowKey.ReadValue() - keys.downArrowKey.ReadValue()) * 65f * dt;
+        }
+        if (delta == Vector2.zero) return;
+        yaw += delta.x / (1 + zoom);
+        if (step < Step.Turn) yaw = Mathf.Clamp(yaw, -28f, 28f);
+        pitch = Mathf.Clamp(pitch - delta.y / (1 + zoom), -62f, 72f);
+        viewer.rotation = Quaternion.Euler(pitch, yaw, 0);
     }
+
+    bool LookingAtBucket() => Vector3.Angle(viewer.forward, props.Bucket.position + Vector3.up * .35f - viewer.position) < 21f;
+
+    void MoveBucket(Keyboard keys, float dt)
+    {
+        moveTime = Mathf.Min(1, moveTime + dt / MotionSeconds);
+        Vector3 end = VillagePracticeProps.Landing;
+        if (!placing)
+        {
+            end = viewer.TransformPoint(.16f, -.11f, 1.03f) - Vector3.up * .3f;
+            if (vr && controller.LocalPose(XRNode.RightHand, false, out var hand))
+            {
+                var palm = tracking.TransformPoint(hand.position);
+                var offset = Vector3.ProjectOnPlane(palm - viewer.position, Vector3.up);
+                if (offset.sqrMagnitude < .01f) offset = Vector3.forward;
+                props.Bucket.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.LookRotation(offset), moveTime);
+                end = palm + offset.normalized * .35f - Vector3.up * .46f;
+            }
+            end.y = Mathf.Max(.18f, end.y);
+        }
+        props.Bucket.position = Vector3.Lerp(moveFrom, end, Mathf.SmoothStep(0, 1, moveTime))
+            + Vector3.up * (.075f * Mathf.Sin(Mathf.PI * moveTime));
+        if (moveTime < 1) return;
+        if (placing)
+        {
+            props.RaiseTarget();
+            Show(Step.Turn);
+        }
+        else if (hands.BPressed || keys?.bKey.wasPressedThisFrame == true)
+        {
+            placing = true;
+            moveTime = 0;
+            moveFrom = props.Bucket.position;
+        }
+    }
+
+    void AimPrompt()
+    {
+        heading.text = aiming ? "射擊練習" : "開鏡練習";
+        detail.text = aiming
+            ? (vr ? "保持開鏡，按右手 A 射擊。" : "按住左鍵，再按滑鼠右鍵射擊。")
+            : (vr ? "右手指向金圈，按住右手扳機開鏡。" : "按住滑鼠左鍵開鏡，移動滑鼠對準金圈。");
+    }
+
+    void PracticeAim(float dt)
+    {
+        var mouse = Mouse.current;
+        var ray = new Ray(viewer.position, viewer.forward);
+        bool held = mouse?.leftButton.isPressed == true;
+        if (vr)
+        {
+            held = false;
+            if (controller.LocalPose(XRNode.RightHand, true, out var pose))
+            {
+                ray = new Ray(tracking.TransformPoint(pose.position), tracking.rotation * pose.rotation * Vector3.forward);
+                held = controller.TriggerDown(XRNode.RightHand, aiming) && !ChapterVRMenuPointer.OwnsRightTrigger;
+            }
+        }
+        // Only the emblem on the tutorial stand can register a hit. No chapter combat state is involved.
+        var plane = new Plane(Vector3.forward, props.Mark);
+        bool onPlane = plane.Raycast(ray, out float depth) && depth < 35f;
+        Vector3 point = ray.GetPoint(onPlane ? depth : 10f);
+        bool onMark = onPlane && (point - props.Mark).sqrMagnitude <= .60f * .60f;
+        if (aiming != held) { aiming = held; AimPrompt(); }
+        zoom = Mathf.MoveTowards(zoom, held ? 1 : 0, dt * 5);
+        if (!marker)
+        {
+            marker = new GameObject("教學準星").transform;
+            marker.SetParent(props.Root, false);
+            reticle = Box(board, "準星", 0, 0, 120, 120).gameObject.AddComponent<Chapter3AimReticle>();
+            reticle.raycastTarget = false;
+            if (!view.TryGetComponent(out lens)) lens = view.gameObject.AddComponent<Chapter3AimView>();
+        }
+        bool visible = reticle.PlaceInWorld(marker, view, point);
+        reticle.SetState(visible, Chapter3Weapons.Weapon.Rifle, zoom);
+        lens.Show(view, vr, marker, canvas, null, point, zoom * .5f);
+        if (!held || zoom < .5f || !(vr ? hands.APressed : mouse?.rightButton.wasPressedThisFrame == true)) return;
+        hit = onMark && visible;
+        if (shot) audioCue.PlayOneShot(shot, .32f);
+        if (hit) props.ConfirmHit();
+        ReleaseLens();
+        Show(Step.Reload);
+    }
+
+    void ReleaseLens()
+    {
+        aiming = false;
+        zoom = 0;
+        if (lens) lens.Release();
+        if (reticle) reticle.enabled = false;
+    }
+
+    void PracticeReload(Keyboard keys, float dt)
+    {
+        if (!reloading)
+        {
+            if (!(vr ? hands.XPressed : keys?.rKey.wasPressedThisFrame == true)) return;
+            reloading = true;
+            if (reload) audioCue.PlayOneShot(reload, .46f);
+        }
+        detail.text = "換彈中…";
+        reloadTime += dt;
+        SetProgress(reloadTime / ReloadSeconds);
+        if (reloadTime < ReloadSeconds) return;
+        reloadTime = 0;
+        reloading = false;
+        Show(hit ? Step.Stow : Step.Aim);
+    }
+
+    void Restart() { Close(); Begin(); }
+
+    void Finish()
+    {
+        if (step != Step.Done) return;
+        Close();
+        MenuPresentationController.CompletePractice(this);
+    }
+
     void Close()
     {
+        if (!Active) return;
         step = Step.Off;
-        if (rig) rig.SetPositionAndRotation(origin,originalRotation);
+        ReleaseLens();
+        if (pointer && pauseButton) pointer.UnregisterContextButton(pauseButton);
+        if (rig) rig.SetPositionAndRotation(origin, originalRotation);
+        // A player can physically turn around instead of using the stick. Face the
+        // menu on return without writing to the tracked camera or changing eye height.
+        if (vr && viewer && rig && canvas && canvas.worldCamera == view)
+        {
+            var forward = Vector3.ProjectOnPlane(viewer.forward, Vector3.up);
+            if (forward.sqrMagnitude > .01f && Vector3.Angle(forward, canvas.transform.forward) > 20)
+                rig.RotateAround(viewer.position, Vector3.up, Vector3.SignedAngle(forward, canvas.transform.forward, Vector3.up));
+        }
         if (pages && pages.Current) pages.Current.gameObject.SetActive(true);
         if (board) { board.gameObject.SetActive(false); Destroy(board.gameObject); }
-        if (ring) Destroy(ring);
-        if (glow) { Destroy(glow); glow = null; }
+        props?.Dispose();
+        props = null;
     }
-    void OnDestroy() { if (glow) Destroy(glow); }
+
+    void OnDisable() => Close();
 }

@@ -24,6 +24,9 @@ public sealed class MenuPresentationController : MonoBehaviour
     private GameObject exitConfirmationOverlay;
     private bool quitPending;
     private bool enteringChapter;
+    // The controller survives chapter changes, but a new run always starts locked.
+    private bool practiceCompleted;
+    private VillageTutorial practice;
     // This choice belongs to one uninterrupted visit through the chapter menu.
     private enum WeaponHandoff { None, ReturningToMenu, InChapterMenu, OpeningFourth }
     private WeaponHandoff weaponHandoff;
@@ -60,13 +63,13 @@ public sealed class MenuPresentationController : MonoBehaviour
     private static readonly (string title, string duration, string description)[] Chapters =
     {
         ("第一章\n婚禮與導火線", "約 4～7 分鐘",
-            "替新人招待賓客，和族人一起跳舞。\n當日本警察闖入婚宴、踢翻酒杯，甚至動手拉扯新娘，\n你會上前阻止，還是沉默觀望？"),
+            "替新人招待賓客，和族人一起跳舞。\n當日本警察闖入婚宴、踢翻酒杯，\n甚至動手拉扯新娘，\n你會上前阻止，還是沉默觀望？"),
         ("第二章\n新規定與秘密會議", "約 3～6 分鐘",
-            "日本警察命令你和族人上山，砍下聖地裡的巨木。\n面對一次又一次的壓迫，你會選擇反抗嗎？"),
+            "日本警察命令你和族人上山，\n砍下聖地裡的巨木。\n面對一次又一次的壓迫，\n你會選擇反抗嗎？"),
         ("第三章\n霧社突襲與戰鬥", "約 6～10 分鐘",
             "帶上武器，與同伴攻進霧社公學校。\n戰鬥過後，與其他族人會合，一起撤離。"),
         ("第四章\n日軍鎮壓與毒氣攻擊", "約 4～6 分鐘",
-            "與同伴躲避日軍的追擊，努力存活下去。")
+            "與同伴躲避日軍的追擊，\n努力存活下去。")
     };
 
     private static readonly Vector2[] ChapterPositions =
@@ -144,6 +147,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         boundExitButtons.Clear();
         volumeLabel = null;
         pages = null;
+        practice = null;
         preparedPages.Clear();
         exitConfirmationOverlay = null;
         quitPending = false;
@@ -163,8 +167,17 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (!TryGetMenuPage(menu.gameObject.scene.name, out var entry)) return;
         if (!instance) CreateRuntimeController();
         instance.pages = menu;
-        if (!menu.TryGetComponent<VillageTutorial>(out _)) menu.gameObject.AddComponent<VillageTutorial>();
+        instance.practice = menu.GetComponent<VillageTutorial>();
+        instance.practice.SetChapterAccess(instance.practiceCompleted);
         instance.DisplayPage(entry);
+    }
+
+    internal static void CompletePractice(VillageTutorial source)
+    {
+        if (!instance || instance.practice != source) return;
+        instance.practiceCompleted = true;
+        source.SetChapterAccess(true);
+        ShowPage(MenuPage.Chapters);
     }
 
     private void ReleasePreparedMeshes()
@@ -229,7 +242,7 @@ public sealed class MenuPresentationController : MonoBehaviour
     {
         if (instance && instance.pages)
         {
-            if (instance.enteringChapter || instance.quitPending) return;
+            if (instance.enteringChapter || instance.quitPending || instance.practice.Active) return;
             if (page != MenuPage.Chapters) instance.weaponHandoff = WeaponHandoff.None;
             instance.DisplayPage(page);
             return;
@@ -246,6 +259,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void DisplayPage(MenuPage page)
     {
+        if (page == MenuPage.Chapters && !practiceCompleted) page = MenuPage.Home;
         if (pages)
         {
             pages.Show(page);
@@ -261,7 +275,6 @@ public sealed class MenuPresentationController : MonoBehaviour
         {
             CenterMainMenuCanvas();
             BindMainMenuExitButton();
-            if (pages) pages.GetComponent<VillageTutorial>().AddHomeButton(pages.Current);
         }
         else if (page == MenuPage.Language)
         {
@@ -292,7 +305,8 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     public static void EnterChapter(int chapterIndex)
     {
-        if (instance.enteringChapter) return;
+        if (!instance || instance.enteringChapter || !instance.practiceCompleted ||
+            (instance.practice && instance.practice.Active)) return;
         string sceneName = chapterIndex == 0 ? "第一章新版警察" : ChapterPrefixes[chapterIndex];
         if (!Application.CanStreamedLevelBeLoaded(sceneName))
         {
@@ -300,8 +314,6 @@ public sealed class MenuPresentationController : MonoBehaviour
             return;
         }
         if (chapterIndex == 1) Chapter2LocalDialogue.PreloadForest();
-        if (instance.pages && HeadsetConnected &&
-            instance.pages.TryGetComponent<VillageTutorial>(out var tutorial) && tutorial.Offer(chapterIndex)) return;
         instance.enteringChapter = true;
         instance.weaponHandoff = chapterIndex == 3 && instance.weaponHandoff == WeaponHandoff.InChapterMenu
             ? WeaponHandoff.OpeningFourth : WeaponHandoff.None;
@@ -324,8 +336,6 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
         }
         Camera view = canvas && canvas.worldCamera ? canvas.worldCamera : Camera.main;
-        Rect previousViewport = view ? view.rect : default;
-        if (view) view.rect = new Rect(0, 0, 1, 1);
         var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
         GameObject loading = ShowChapterLoading(content, view, title, chapterIndex);
@@ -333,7 +343,7 @@ public sealed class MenuPresentationController : MonoBehaviour
         // still do synchronous preparation at the start of LoadSceneAsync.
         yield return null;
         var previousPriority = Application.backgroundLoadingPriority;
-        var surround = MenuLoadingSurround.Begin(transform, view, sceneName);
+        var surround = MenuLoadingSurround.Begin(transform, view, content, sceneName);
         bool chapterLoaded = false;
         try
         {
@@ -357,7 +367,6 @@ public sealed class MenuPresentationController : MonoBehaviour
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
             if (loading) Destroy(loading);
-            if (view) view.rect = previousViewport;
             if (pointers) pointers.RestoreAfterLoading();
             foreach (var child in hidden) if (child) child.SetActive(true);
         }
@@ -408,29 +417,27 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private static void CreateChapterBriefing(RectTransform panel, TextMeshProUGUI fontTemplate, int chapterIndex)
     {
+        // Keep the menu's world-space size and typeface. The village remains visible around the panel.
+        var backing = panel.gameObject.AddComponent<Image>();
+        backing.raycastTarget = false;
+        backing.color = new Color(.055f, .105f, .095f, .91f);
         Color ink = new Color(1f, .97f, .91f);
         Color accent = new Color(1f, .88f, .65f);
         var chapter = Chapters[chapterIndex];
         var heading = CreateDialogText("Chapter", panel, fontTemplate, chapter.title.Replace("\n", "　"),
-            Vector2.zero, Vector2.zero, 8.5f, accent);
+            Vector2.zero, Vector2.zero, 10.2f, accent);
         var duration = CreateDialogText("Estimated Duration", panel, fontTemplate, "預估遊玩時間　" + chapter.duration,
-            Vector2.zero, Vector2.zero, 5.2f, ink);
+            Vector2.zero, Vector2.zero, 6.4f, ink);
         var description = CreateDialogText("Description", panel, fontTemplate, chapter.description,
-            Vector2.zero, Vector2.zero, 5.5f, ink);
+            Vector2.zero, Vector2.zero, 7.2f, ink);
         var status = CreateDialogText("Status", panel, fontTemplate, "載入中…",
-            Vector2.zero, Vector2.zero, 5f, accent);
-        foreach (var label in new[] { heading, duration, description, status })
-        {
-            label.outlineColor = new Color32(36, 26, 21, 255);
-            label.outlineWidth = .23f;
-        }
-        description.alignment = TextAlignmentOptions.MidlineLeft;
-        description.textWrappingMode = TextWrappingModes.Normal;
-        description.lineSpacing = 12f;
-        SetTextArea(heading, .06f, .72f, .94f, .92f);
-        SetTextArea(duration, .08f, .61f, .92f, .72f);
-        SetTextArea(description, .07f, .24f, .93f, .58f);
-        SetTextArea(status, .1f, .075f, .9f, .20f);
+            Vector2.zero, Vector2.zero, 8f, accent);
+        description.alignment = TextAlignmentOptions.Midline;
+        description.lineSpacing = 8f;
+        SetTextArea(heading, .04f, .76f, .96f, .95f);
+        SetTextArea(duration, .05f, .65f, .95f, .76f);
+        SetTextArea(description, .065f, .22f, .935f, .62f);
+        SetTextArea(status, .1f, .04f, .9f, .20f);
     }
 
     private static void SetTextArea(TextMeshProUGUI text, float left, float bottom, float right, float top)

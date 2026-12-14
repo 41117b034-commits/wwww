@@ -169,7 +169,7 @@ GameObject:
   - component: {fileID: 2401596697335991116}
   - component: {fileID: 8617038158808235653}
   m_Layer: 5
-  m_Name: Button
+  m_Name: "\u65B0\u624B\u6559\u5B78"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -277,9 +277,9 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls:
-      - m_Target: {fileID: 3773776228927887817}
-        m_TargetAssemblyTypeName: tiao, Assembly-CSharp
-        m_MethodName: JumpToScene5
+      - m_Target: {fileID: 6450350852277614420}
+        m_TargetAssemblyTypeName: VillageTutorial, Assembly-CSharp
+        m_MethodName: Begin
         m_Mode: 1
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
@@ -2095,6 +2095,7 @@ GameObject:
   - component: {fileID: 6208076415228278227}
   - component: {fileID: 7265888090671440253}
   - component: {fileID: 3773776228927887817}
+  - component: {fileID: 6450350852277614420}
   m_Layer: 5
   m_Name: "\u5C71\u6751\u9078\u55AE\u9762\u677F"
   m_TagString: Untagged
@@ -2141,6 +2142,23 @@ MonoBehaviour:
   chapters: {fileID: 6822105570010736205}
   settings: {fileID: 47831327680461333}
   language: {fileID: 311091545130633747}
+--- !u!114 &6450350852277614420
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3261207000569718707}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d718fc4a98a362c054c2ed51a38156f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  chapterButton: {fileID: 2031099442784364700}
+  wood: {fileID: 2100000, guid: 03b46c06ec96ade4a9d6323724c0e521, type: 2}
+  hoop: {fileID: 2100000, guid: 1fd726314e4f8624cb2e6f682cfd927c, type: 2}
+  shot: {fileID: 8300000, guid: f665b2ffefbd6ec4c93c6759326c8140, type: 3}
+  reload: {fileID: 8300000, guid: 8887ae07d682f8d44a3b423c504b874b, type: 3}
 --- !u!114 &7265888090671440253
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5092,7 +5110,7 @@ GameObject:
   - component: {fileID: 2462204726088516459}
   - component: {fileID: 4463112045917004341}
   m_Layer: 5
-  m_Name: "\u65B0\u904A\u6232"
+  m_Name: "\u65B0\u624B\u6559\u5B78"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -5145,7 +5163,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u65B0\u904A\u6232\n"
+  m_text: "\u65B0\u624B\u6559\u5B78"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
   m_sharedMaterial: {fileID: 2471057874731837211, guid: 4e7308b1a0cd80f46b6782ef5b4f026e, type: 2}
