@@ -304,6 +304,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (vr) UpdateFilmView();
     }
 
+    public bool ExitFilmReady => endingFilm && endingFilm.ExitFilmReady;
     public bool ExitFilmFinished => endingFilm && endingFilm.ExitFilmFinished;
 
     public void PrepareEndingFilm(Chapter4SceneController chapter)

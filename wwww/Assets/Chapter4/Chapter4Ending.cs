@@ -89,13 +89,21 @@ public sealed class Chapter4Ending : MonoBehaviour
             }
             return;
         }
-        CardElapsed += Time.deltaTime;
         if (CurrentStage == Stage.ExitFilm)
         {
-            chapter.presentation.SetFade(1-Mathf.SmoothStep(0,1,CardElapsed/.75f));
-            if (CardElapsed >= .75f && chapter.presentation.ExitFilmFinished) Show(Stage.Personal);
+            if (chapter.presentation.ExitFilmFinished)
+            {
+                chapter.presentation.SetFade(0);
+                Show(Stage.Personal);
+            }
+            else if (chapter.presentation.ExitFilmReady)
+            {
+                CardElapsed += Time.deltaTime;
+                chapter.presentation.SetFade(1 - Mathf.SmoothStep(0, 1, CardElapsed / .75f));
+            }
             return;
         }
+        CardElapsed += Time.deltaTime;
         if (chapter.Voice.Busy) return;
         if (CurrentStage == Stage.Personal) Show(Stage.History1930);
         else if (CurrentStage == Stage.History1930) Show(Stage.History1931);

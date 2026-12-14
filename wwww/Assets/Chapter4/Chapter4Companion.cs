@@ -290,6 +290,14 @@ public sealed class Chapter4Companion : MonoBehaviour
         // the narrow junction in single file, then reopen the flank gradually.
         float before = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(57, 64, distance));
         float after = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(92, 100, distance));
+        // Ease the two outer walkers through the cleared gap without scraping
+        // either rock wall or switching sides at the mouth.
+        if (owner.CaveExit != null)
+        {
+            float fromMouth = Mathf.Abs(distance - owner.CaveExit.BlockedAt);
+            float spread = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2.5f, 6f, fromMouth));
+            offset = Mathf.Lerp(Mathf.Clamp(offset, -.35f, .35f), offset, spread);
+        }
         return offset * Mathf.Max(before, after);
     }
 
@@ -298,10 +306,18 @@ public sealed class Chapter4Companion : MonoBehaviour
         Vector3 delta = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
         if (delta.magnitude > .025f)
         {
-            bool faceLane = enteringTrail && !(EscortRifle && EscortRifle.Turning);
+            // A look back can be frozen halfway through when the player enters
+            // the cave. From here the path owns facing until the party arrives.
+            // Keep the helper aligned with her partner and the stone pusher braced.
+            bool leaving = (owner.FinishingEscape || owner.PlayerInShelter) && !StoneContact.HasValue && !SupportPartner;
+            bool faceLane = leaving || (enteringTrail && !(EscortRifle && EscortRifle.Turning));
             if (faceLane)
             {
-                Rig.Face(Vector3.RotateTowards(Rig.Forward, delta.normalized, 300 * Mathf.Deg2Rad * deltaTime, 0));
+                // Turn on the ground plane even when facing exactly backwards.
+                Vector3 forward = Vector3.ProjectOnPlane(Rig.Forward, Vector3.up).normalized;
+                float yaw = Vector3.SignedAngle(forward, delta, Vector3.up);
+                float limit = 300f * deltaTime;
+                Rig.Face(Quaternion.AngleAxis(Mathf.Clamp(yaw, -limit, limit), Vector3.up) * forward);
                 if (Vector3.Dot(Rig.Forward, delta.normalized) < .75f) return;
             }
             float pace = walkSpeed * Pose.Pace;

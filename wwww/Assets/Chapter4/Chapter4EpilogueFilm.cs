@@ -44,11 +44,11 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
     VideoPlayer projector;
     Shot[] sequence;
     Texture2D[] stills;
-    Texture2D openingFrame;
     float progress;
     bool exitFilm, startedVideo, videoFinished, videoFailed;
     float stalledFor;
     long lastFrame = -1;
+    public bool ExitFilmReady => exitFilm && front.enabled && front.texture;
     public bool ExitFilmFinished => videoFinished || videoFailed;
     ChapterVRMenuPointer filmPointer;
 
@@ -58,7 +58,6 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         Layer("映幕暗角").texture = Resources.Load<Texture2D>(Folder + "ProjectorShade");
         front = Layer("本張史料");
         back = Layer("前張史料");
-        openingFrame = Resources.Load<Texture2D>(Folder + "QingliuStill");
         // The ending canvas is still hidden while the player clears the cave.
         projector = owner.gameObject.AddComponent<VideoPlayer>();
         projector.playOnAwake = false;
@@ -90,14 +89,17 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         exitFilm = stage == Chapter4Ending.Stage.ExitFilm;
         if (exitFilm)
         {
-            front.texture = openingFrame;
+            // Reveal only a decoded video frame. QingliuStill belongs to the 1931 montage.
+            front.enabled = false;
+            front.texture = null;
             front.color = Color.white;
             back.enabled = false;
-            Fit(front, 1, .5f);
+            if (!chapter.IsPaused) UpdateExitFilm();
             return;
         }
         RestorePointer();
         if (startedVideo) { projector.Stop(); startedVideo = false; }
+        front.enabled = true;
         sequence = stage == Chapter4Ending.Stage.Personal ? personal :
             stage == Chapter4Ending.Stage.History1930 ? history1930 : history1931;
         stills = new Texture2D[sequence.Length];
@@ -148,6 +150,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
             {
                 front.texture = projector.texture;
                 Fit(front, 1, .5f);
+                front.enabled = true;
             }
         }
         if (lastFrame != projector.frame) stalledFor = 0;
@@ -197,9 +200,8 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
     void VideoError(VideoPlayer source, string message)
     {
         videoFailed = true;
-        if (front && exitFilm) front.texture = openingFrame;
         RestorePointer();
-        Debug.LogWarning("清流部落影片無法解碼，顯示同一段紀錄片的劇照。" + message, this);
+        Debug.LogWarning("清流部落影片無法解碼，接續個人結局。" + message, this);
     }
     void OnDestroy()
     {
