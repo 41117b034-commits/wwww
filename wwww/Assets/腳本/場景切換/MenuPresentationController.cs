@@ -24,8 +24,8 @@ public sealed class MenuPresentationController : MonoBehaviour
     private GameObject exitConfirmationOverlay;
     private bool quitPending;
     private bool enteringChapter;
-    // The controller survives chapter changes, but a new run always starts locked.
-    private bool practiceCompleted;
+    // Finishing or skipping the tutorial unlocks chapters for this run only.
+    private bool chaptersUnlocked;
     private VillageTutorial practice;
     // This choice belongs to one uninterrupted visit through the chapter menu.
     private enum WeaponHandoff { None, ReturningToMenu, InChapterMenu, OpeningFourth }
@@ -168,14 +168,14 @@ public sealed class MenuPresentationController : MonoBehaviour
         if (!instance) CreateRuntimeController();
         instance.pages = menu;
         instance.practice = menu.GetComponent<VillageTutorial>();
-        instance.practice.SetChapterAccess(instance.practiceCompleted);
+        instance.practice.SetChapterAccess(instance.chaptersUnlocked);
         instance.DisplayPage(entry);
     }
 
-    internal static void CompletePractice(VillageTutorial source)
+    internal static void UnlockChapters(VillageTutorial source)
     {
         if (!instance || instance.practice != source) return;
-        instance.practiceCompleted = true;
+        instance.chaptersUnlocked = true;
         source.SetChapterAccess(true);
         ShowPage(MenuPage.Chapters);
     }
@@ -259,7 +259,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     private void DisplayPage(MenuPage page)
     {
-        if (page == MenuPage.Chapters && !practiceCompleted) page = MenuPage.Home;
+        if (page == MenuPage.Chapters && !chaptersUnlocked) page = MenuPage.Home;
         if (pages)
         {
             pages.Show(page);
@@ -305,7 +305,7 @@ public sealed class MenuPresentationController : MonoBehaviour
 
     public static void EnterChapter(int chapterIndex)
     {
-        if (!instance || instance.enteringChapter || !instance.practiceCompleted ||
+        if (!instance || instance.enteringChapter || !instance.chaptersUnlocked ||
             (instance.practice && instance.practice.Active)) return;
         string sceneName = chapterIndex == 0 ? "第一章新版警察" : ChapterPrefixes[chapterIndex];
         if (!Application.CanStreamedLevelBeLoaded(sceneName))

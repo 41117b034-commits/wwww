@@ -32,12 +32,12 @@ public sealed class VillageTutorial : MonoBehaviour
     RectTransform board, card;
     Text detail, heading;
     Image progress;
-    Button pauseButton;
+    Button pauseButton, skipButton;
     ChapterVRMenuPointer pointer;
     Chapter3AimView lens;
     Chapter3AimReticle reticle;
     Transform marker;
-    bool vr, menuHeld, placing, hit, reloading, aiming;
+    bool vr, menuHeld, placing, hit, reloading, aiming, pressingControl;
     float pitch, yaw, nextTurn, dwell, zoom, reloadTime, fold, startZ, menuFov;
     float moveTime;
     Vector3 moveFrom;
@@ -51,7 +51,7 @@ public sealed class VillageTutorial : MonoBehaviour
         chapterButton.targetGraphic.raycastTarget = unlocked;
         var label = chapterButton.GetComponentInChildren<TMP_Text>(true);
         label.text = unlocked ? "選擇章節" :
-            "<color=#493424><line-height=12><size=14>選擇章節</size>\n<size=10>請先完成教學</size></line-height></color>";
+            "<color=#493424><line-height=12><size=14>選擇章節</size>\n<size=10>請先完成或跳過教學</size></line-height></color>";
     }
 
     public void Begin()
@@ -83,11 +83,18 @@ public sealed class VillageTutorial : MonoBehaviour
         Show(Step.Walk);
     }
 
+    void DismissCard()
+    {
+        if (pointer && pauseButton) pointer.UnregisterContextButton(pauseButton);
+        if (pointer && skipButton) pointer.UnregisterContextButton(skipButton);
+        if (card) { card.gameObject.SetActive(false); Destroy(card.gameObject); }
+    }
+
     void Show(Step next)
     {
-        if (pauseButton && pointer) pointer.UnregisterContextButton(pauseButton);
-        if (card) { card.gameObject.SetActive(false); Destroy(card.gameObject); }
+        DismissCard();
         step = next;
+        pressingControl = false;
         started = Time.frameCount;
         PlaceBoard();
         if (step == Step.Resume || step == Step.Done)
@@ -96,68 +103,75 @@ public sealed class VillageTutorial : MonoBehaviour
             if (step == Step.Resume)
             {
                 Label(card, "已暫停", 0, 124, 850, 84, 54, Gold);
-                Label(card, "回到首頁後，這次練習會從頭開始。", 0, 22, 960, 87, 39, Paper);
-                Action(card, "教學繼續", "X　繼續練習", -215, -105, 380, 96, ContinuePractice, true);
-                Action(card, "教學返回", "A　回主選單", 215, -105, 380, 96, Close);
+                Label(card, "跳過後可直接選章，也能從首頁重新練習。", 0, 22, 960, 87, 39, Paper);
+                Action(card, "教學繼續", "X　繼續練習", -316, -105, 288, 96, ContinuePractice, true);
+                Action(card, "教學返回", "A　回主選單", 0, -105, 288, 96, Close);
+                Action(card, "跳過教學", "跳過教學", 316, -105, 288, 96, OpenChapters);
             }
             else
             {
                 Label(card, "練習完成", 0, 123, 850, 84, 56, Gold);
                 Label(card, "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
                 Action(card, "再練一次", "再練一次", -215, -106, 380, 96, Restart);
-                Action(card, "教學完成", "選擇章節", 215, -106, 380, 96, Finish, true);
+                Action(card, "教學完成", "選擇章節", 215, -106, 380, 96, OpenChapters, true);
             }
             return;
         }
 
         card = Panel(board, "教學提示", 0, 0, 1020, 204);
         pauseButton = Action(card, "練習暫停", "暫停", -397, 48, 177, 74, Pause);
-        if (pointer) pointer.RegisterContextButton(pauseButton);
-        Label(card, (int)step + " / " + (int)Step.Menu, 418, 48, 143, 62, 34, Gold);
-        heading = Label(card, "", 0, 45, 623, 75, 48, Gold);
+        skipButton = Action(card, "跳過教學", "跳過教學", 397, 48, 177, 74, OpenChapters);
+        if (pointer)
+        {
+            pointer.RegisterContextButton(pauseButton);
+            pointer.RegisterContextButton(skipButton);
+        }
+        heading = Label(card, "", 0, 45, 590, 75, 48, Gold);
         heading.fontStyle = FontStyle.Bold;
         detail = Label(card, "", 0, -33, 972, 76, 38, Paper);
         switch (step)
         {
             case Step.Walk:
-                heading.text = "走到木桶前";
+                SetHeading("走到木桶前");
                 detail.text = vr ? "左搖桿向前推，身體留在原地。" : "按住 W，走向前方金圈裡的木桶。";
                 ProgressBar();
                 break;
             case Step.Look:
-                heading.text = "低頭看木桶";
+                SetHeading("低頭看木桶");
                 detail.text = vr ? "轉動頭部，讓木桶在視野中央停一下。" : "按住滑鼠右鍵往下看，或按方向鍵 ↓。";
                 break;
             case Step.Take:
-                heading.text = "拿起木桶";
+                SetHeading("拿起木桶");
                 detail.text = vr ? "看著木桶，按右手 A 拿起來。" : "看著木桶，按 A 拿起來。";
                 break;
             case Step.Put:
-                heading.text = "放下木桶";
+                SetHeading("放下木桶");
                 detail.text = vr ? "試著移動右手，再按右手 B 放進金圈。" : "按 B，把木桶放進旁邊的金圈。";
                 break;
             case Step.Turn:
-                heading.text = "轉身找練習靶";
+                SetHeading("轉身找練習靶");
                 detail.text = vr ? "向左或向右推右搖桿，看向身後山坡。" : "按住滑鼠右鍵或用方向鍵，看向身後山坡。";
                 break;
             case Step.Aim:
                 AimPrompt();
                 break;
             case Step.Reload:
-                heading.text = hit ? "命中！　換彈" : "再試一次　先換彈";
+                SetHeading(hit ? "命中！　換彈" : "再試一次　先換彈");
                 detail.text = vr ? "按左手 X 換彈。" : "按 R 換彈。";
                 ProgressBar();
                 break;
             case Step.Stow:
-                heading.text = "換彈完成";
+                SetHeading("換彈完成");
                 detail.text = vr ? "按左手 Y 收起練習靶。" : "按 Y 收起練習靶。";
                 break;
             case Step.Menu:
-                heading.text = "試試暫停和繼續";
+                SetHeading("試試暫停和繼續");
                 detail.text = vr ? "點左上角的暫停，或按控制器選單鍵。" : "點左上角的暫停，或按 Esc。";
                 break;
         }
     }
+
+    void SetHeading(string title) => heading.text = $"<size=34>{(int)step} / {(int)Step.Menu}</size>　{title}";
 
     void ProgressBar()
     {
@@ -229,6 +243,18 @@ public sealed class VillageTutorial : MonoBehaviour
             return;
         }
         if (toggle) { Pause(); return; }
+
+        // Keep the mouse click on the button. Zooming before release moves the UI hit area.
+        if (!vr && step == Step.Aim && Mouse.current is Mouse mouse)
+        {
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                var cursor = mouse.position.ReadValue();
+                pressingControl = RectTransformUtility.RectangleContainsScreenPoint((RectTransform)pauseButton.transform, cursor, view)
+                    || RectTransformUtility.RectangleContainsScreenPoint((RectTransform)skipButton.transform, cursor, view);
+            }
+            if (pressingControl && mouse.leftButton.isPressed) return;
+        }
 
         float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
         if (step <= Step.Aim) LookAround(right, keys, dt);
@@ -355,7 +381,7 @@ public sealed class VillageTutorial : MonoBehaviour
 
     void AimPrompt()
     {
-        heading.text = aiming ? "射擊練習" : "開鏡練習";
+        SetHeading(aiming ? "射擊練習" : "開鏡練習");
         detail.text = aiming
             ? (vr ? "保持開鏡，按右手 A 射擊。" : "按住左鍵，再按滑鼠右鍵射擊。")
             : (vr ? "右手指向金圈，按住右手扳機開鏡。" : "按住滑鼠左鍵開鏡，移動滑鼠對準金圈。");
@@ -428,11 +454,11 @@ public sealed class VillageTutorial : MonoBehaviour
 
     void Restart() { Close(); Begin(); }
 
-    void Finish()
+    void OpenChapters()
     {
-        if (step != Step.Done) return;
+        if (!Active) return;
         Close();
-        MenuPresentationController.CompletePractice(this);
+        MenuPresentationController.UnlockChapters(this);
     }
 
     void Close()
@@ -440,7 +466,7 @@ public sealed class VillageTutorial : MonoBehaviour
         if (!Active) return;
         step = Step.Off;
         ReleaseLens();
-        if (pointer && pauseButton) pointer.UnregisterContextButton(pauseButton);
+        DismissCard();
         if (rig) rig.SetPositionAndRotation(origin, originalRotation);
         // A player can physically turn around instead of using the stick. Face the
         // menu on return without writing to the tracked camera or changing eye height.
