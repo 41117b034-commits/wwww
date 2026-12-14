@@ -65,7 +65,7 @@ public sealed class ChapterExitMenu : MonoBehaviour
         Confirm=VillageUI.Action(card,"確認返回","A　返回選章",197,-79,366,99,Return,true);
         overlay.SetActive(false);
         pointer=ChapterVRMenuPointer.For(board);
-        pointer.IsExitPointer=true;pointer.RegisterContextButton(Back);
+        pointer.IsExitPointer=true;pointer.RegisterPauseButton(Back);
         Configure(InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid);
     }
     void Configure(bool useVR)

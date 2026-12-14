@@ -123,7 +123,7 @@ public sealed class VillageTutorial : MonoBehaviour
         skipButton = Action(card, "跳過教學", "跳過教學", 397, 48, 177, 74, OpenChapters);
         if (pointer)
         {
-            pointer.RegisterContextButton(pauseButton);
+            pointer.RegisterPauseButton(pauseButton);
             pointer.RegisterContextButton(skipButton);
         }
         heading = Label(card, "", 0, 45, 590, 75, 48, Gold);

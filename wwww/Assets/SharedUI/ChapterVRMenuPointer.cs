@@ -59,13 +59,24 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
     // In-world prompts light the ray only when the hand points near them.
     readonly HashSet<Selectable> contextualButtons = new HashSet<Selectable>();
     readonly List<RectTransform> visibleContextButtons = new List<RectTransform>();
+    Selectable pauseButton;
 
     public void RegisterContextButton(Selectable button)
     {
         if (button) contextualButtons.Add(button);
     }
 
-    public void UnregisterContextButton(Selectable button) => contextualButtons.Remove(button);
+    internal void RegisterPauseButton(Selectable button)
+    {
+        RegisterContextButton(button);
+        pauseButton = button;
+    }
+
+    public void UnregisterContextButton(Selectable button)
+    {
+        contextualButtons.Remove(button);
+        if (pauseButton == button) pauseButton = null;
+    }
 
     // Two hands may hold different phonetic keys. Menu actions still take one press at a time.
     public void RegisterTypingKey(Selectable key)
@@ -196,6 +207,26 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
         return true;
     }
 
+    void RaycastUI(Hand hand)
+    {
+        if (!Available(pauseButton))
+        {
+            caster.Raycast(hand.pointer, hits);
+            return;
+        }
+
+        // Double the hit height. Only the hand holding pause gets extra room to drift.
+        var graphic = pauseButton.targetGraphic;
+        var padding = graphic.raycastPadding;
+        float halfHeight = graphic.rectTransform.rect.height * .5f;
+        float drift = hand.pressed == pauseButton ? halfHeight : 0f;
+        float vertical = halfHeight + drift;
+        // Scope padding to this XR ray so mouse clicks and the other hand stay independent.
+        graphic.raycastPadding = padding - new Vector4(drift, vertical, drift, vertical);
+        try { caster.Raycast(hand.pointer, hits); }
+        finally { graphic.raycastPadding = padding; }
+    }
+
     void UpdateHand(Hand hand, Hand other, Vector3 head, Quaternion rotation, Camera camera, bool modal, bool dispatch)
     {
         if(!IsExitPointer && (hand==right?exitRight:exitLeft)==Time.frameCount)
@@ -261,7 +292,7 @@ public sealed class ChapterVRMenuPointer : MonoBehaviour
             hand.points[0] = origin;
             hand.points[1] = origin + direction * reach;
             hits.Clear();
-            caster.Raycast(hand.pointer, hits);
+            RaycastUI(hand);
             if (hits.Count > 0)
             {
                 var hit = hits[0];
