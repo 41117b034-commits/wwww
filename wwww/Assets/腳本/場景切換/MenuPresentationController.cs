@@ -336,20 +336,19 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
         }
         Camera view = canvas && canvas.worldCamera ? canvas.worldCamera : Camera.main;
-        var pointers = view && HeadsetConnected ? view.GetComponentInParent<MenuPointerVisuals>() : null;
+        bool stereo = view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive);
+        var pointers = stereo ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
-        GameObject loading = ShowChapterLoading(content, view, title, chapterIndex);
-        // Present the new heading before opening the scene file. Some platforms
-        // still do synchronous preparation at the start of LoadSceneAsync.
+        GameObject loading = ShowChapterLoading(content, view, title, chapterIndex, stereo);
+        // Keep the tracked menu camera as the sole stereo view. Give OpenXR a
+        // second frame to submit the briefing before scene deserialization.
         yield return null;
+        if (stereo) yield return null;
         var previousPriority = Application.backgroundLoadingPriority;
-        var surround = MenuLoadingSurround.Begin(transform, view, content, sceneName);
-        bool chapterLoaded = false;
         try
         {
-            if (surround) yield return surround.Capture(view);
-            Application.backgroundLoadingPriority = HeadsetConnected
-                ? UnityEngine.ThreadPriority.Low : UnityEngine.ThreadPriority.High;
+            Application.backgroundLoadingPriority = stereo
+                ? UnityEngine.ThreadPriority.Normal : UnityEngine.ThreadPriority.High;
             AsyncOperation opening = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
             if (opening == null)
             {
@@ -358,12 +357,10 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
             opening.priority = 10;
             yield return opening;
-            chapterLoaded = true;
         }
         finally
         {
             Application.backgroundLoadingPriority = previousPriority;
-            if (surround && !chapterLoaded) Destroy(surround.gameObject);
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
             if (loading) Destroy(loading);
@@ -372,12 +369,11 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
     }
 
-    private static GameObject ShowChapterLoading(RectTransform page, Camera view, TextMeshProUGUI title, int chapterIndex)
+    private static GameObject ShowChapterLoading(RectTransform page, Camera view, TextMeshProUGUI title, int chapterIndex, bool stereo)
     {
         var root = new GameObject("Chapter Loading Text", typeof(RectTransform));
         root.layer = LayerMask.NameToLayer("UI");
         var rect = (RectTransform)root.transform;
-        bool stereo = view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive);
         var menuCanvas = page ? page.GetComponentInParent<Canvas>() : null;
         if (menuCanvas && (!stereo || (menuCanvas.rootCanvas.renderMode == RenderMode.WorldSpace && !page.IsChildOf(view.transform))))
         {
@@ -387,6 +383,14 @@ public sealed class MenuPresentationController : MonoBehaviour
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
+            if (stereo)
+            {
+                // Inherit the chapter panel's pose, scale and eye camera. Only
+                // the briefing needs to render over nearby village geometry.
+                var overlay = root.AddComponent<Canvas>();
+                overlay.overrideSorting = true;
+                overlay.sortingOrder = 1000;
+            }
         }
         else
         {
@@ -399,7 +403,6 @@ public sealed class MenuPresentationController : MonoBehaviour
                 rect.sizeDelta = new Vector2(160f, 90f);
                 rect.localScale = Vector3.one * .017f;
                 rect.SetPositionAndRotation(view.transform.position + view.transform.forward * 2.5f, view.transform.rotation);
-                GameDialogueOverlay.Ensure(canvas);
             }
             else
             {
@@ -412,6 +415,15 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
         CreateChapterBriefing(rect, title, chapterIndex);
         Canvas.ForceUpdateCanvases();
+        if (stereo)
+        {
+            // TMP creates submeshes for fallback Chinese glyphs during layout.
+            // They bypass GraphicRegistry, so include them explicitly with the
+            // backing and main font in the same render queue before the first eye frame.
+            foreach (var graphic in root.GetComponentsInChildren<Graphic>())
+                if (!graphic.TryGetComponent<GameDialogueOverlayGraphic>(out _))
+                    graphic.gameObject.AddComponent<GameDialogueOverlayGraphic>();
+        }
         return root;
     }
 
