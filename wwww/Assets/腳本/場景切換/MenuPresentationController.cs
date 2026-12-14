@@ -340,13 +340,17 @@ public sealed class MenuPresentationController : MonoBehaviour
         var pointers = stereo ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
         GameObject loading = ShowChapterLoading(content, view, title, chapterIndex, stereo);
-        // Keep the tracked menu camera as the sole stereo view. Give OpenXR a
-        // second frame to submit the briefing before scene deserialization.
+        // Finish the first stereo frame (including all TMP atlases) before
+        // capturing the village for the compositor.
         yield return null;
-        if (stereo) yield return null;
+        var surround = stereo && loading
+            ? MenuLoadingSurround.Begin(transform, view, loading.transform, sceneName) : null;
         var previousPriority = Application.backgroundLoadingPriority;
+        bool chapterLoaded = false;
         try
         {
+            if (surround) yield return surround.Capture(view);
+            else if (stereo) yield return null;
             Application.backgroundLoadingPriority = stereo
                 ? UnityEngine.ThreadPriority.Normal : UnityEngine.ThreadPriority.High;
             AsyncOperation opening = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
@@ -357,10 +361,12 @@ public sealed class MenuPresentationController : MonoBehaviour
             }
             opening.priority = 10;
             yield return opening;
+            chapterLoaded = true;
         }
         finally
         {
             Application.backgroundLoadingPriority = previousPriority;
+            if (!chapterLoaded && surround) Destroy(surround.gameObject);
             enteringChapter = false;
             // On success the source scene has already destroyed these objects.
             if (loading) Destroy(loading);
