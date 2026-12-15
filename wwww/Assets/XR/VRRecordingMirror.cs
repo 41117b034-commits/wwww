@@ -88,13 +88,15 @@ static class VRRecordingMirror
         if (!monitor.enabled) monitor.enabled = true;
     }
 
-    // Fit the entire eye frustum inside the output. Extend the other axis,
-    // preserving the optical offset of asymmetric OpenXR projections.
-    static Matrix4x4 Expand(Matrix4x4 p, float aspect)
+    // Tighten the monitor framing about the image centre. Apply the same scale
+    // to the scene and foreground, including asymmetric OpenXR offsets.
+    const float MonitorZoom = 1.25f;
+
+    static Matrix4x4 FrameForMonitor(Matrix4x4 p, float aspect)
     {
         float ratio = Mathf.Abs(p.m11 / p.m00) / aspect;
-        if (ratio < 1) p.SetRow(0, p.GetRow(0) * ratio);
-        else p.SetRow(1, p.GetRow(1) / ratio);
+        p.SetRow(0, p.GetRow(0) * (MonitorZoom * Mathf.Min(1f, ratio)));
+        p.SetRow(1, p.GetRow(1) * (MonitorZoom / Mathf.Max(1f, ratio)));
         return p;
     }
 
@@ -111,7 +113,7 @@ static class VRRecordingMirror
         dst.allowMSAA = src.allowMSAA;
         dst.transform.SetPositionAndRotation(pose.GetColumn(3),
             Quaternion.LookRotation(-pose.GetColumn(2), pose.GetColumn(1)));
-        dst.projectionMatrix = Expand(projection, (float)Screen.width / Mathf.Max(1, Screen.height));
+        dst.projectionMatrix = FrameForMonitor(projection, (float)Screen.width / Mathf.Max(1, Screen.height));
     }
 
     static void MatchEye(ScriptableRenderContext context, Camera camera)
