@@ -27,6 +27,17 @@ public sealed class Chapter3AimProjection : ScriptableRendererFeature
         renderer.EnqueuePass(restore);
     }
 
+    internal static Matrix4x4 Magnify(Matrix4x4 projection, Matrix4x4 view, Vector3 point, float zoom)
+    {
+        Vector4 clip = projection * (view * new Vector4(point.x, point.y, point.z, 1));
+        if (clip.w <= .001f) return projection;
+        var crop = Matrix4x4.identity;
+        crop.m00 = crop.m11 = zoom;
+        crop.m03 = (1 - zoom) * Mathf.Clamp(clip.x / clip.w, -1, 1);
+        crop.m13 = (1 - zoom) * Mathf.Clamp(clip.y / clip.w, -1, 1);
+        return crop * projection;
+    }
+
     sealed class ProjectionPass : ScriptableRenderPass
     {
         static readonly int InverseProjection = Shader.PropertyToID("unity_MatrixInvP");
@@ -39,17 +50,6 @@ public sealed class Chapter3AimProjection : ScriptableRendererFeature
         }
 
         public ProjectionPass(RenderPassEvent timing) { renderPassEvent = timing; }
-
-        static Matrix4x4 Magnify(Matrix4x4 projection, Matrix4x4 view, Vector3 point, float zoom)
-        {
-            Vector4 clip = projection * (view * new Vector4(point.x, point.y, point.z, 1));
-            if (clip.w <= .001f) return projection;
-            var crop = Matrix4x4.identity;
-            crop.m00 = crop.m11 = zoom;
-            crop.m03 = (1 - zoom) * Mathf.Clamp(clip.x / clip.w, -1, 1);
-            crop.m13 = (1 - zoom) * Mathf.Clamp(clip.y / clip.w, -1, 1);
-            return crop * projection;
-        }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
