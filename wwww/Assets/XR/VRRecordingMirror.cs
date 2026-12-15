@@ -88,15 +88,17 @@ static class VRRecordingMirror
         if (!monitor.enabled) monitor.enabled = true;
     }
 
-    // Tighten the monitor framing about the image centre. Apply the same scale
-    // to the scene and foreground, including asymmetric OpenXR offsets.
-    const float MonitorZoom = 1.25f;
+    // Use the same 16:9 framing across headsets. Narrower windows reveal
+    // more vertically so they still contain the full width of the recording.
+    const float MonitorVerticalFov = 58f;
+    static readonly float MonitorFocalScale = 1f / Mathf.Tan(MonitorVerticalFov * .5f * Mathf.Deg2Rad);
 
     static Matrix4x4 FrameForMonitor(Matrix4x4 p, float aspect)
     {
-        float ratio = Mathf.Abs(p.m11 / p.m00) / aspect;
-        p.SetRow(0, p.GetRow(0) * (MonitorZoom * Mathf.Min(1f, ratio)));
-        p.SetRow(1, p.GetRow(1) * (MonitorZoom / Mathf.Max(1f, ratio)));
+        float scale = MonitorFocalScale * Mathf.Min(1f, aspect / (16f / 9f));
+        // Scale whole rows to retain the eye's asymmetric optical offsets.
+        p.SetRow(0, p.GetRow(0) * (scale / (aspect * Mathf.Abs(p.m00))));
+        p.SetRow(1, p.GetRow(1) * (scale / Mathf.Abs(p.m11)));
         return p;
     }
 
@@ -113,7 +115,7 @@ static class VRRecordingMirror
         dst.allowMSAA = src.allowMSAA;
         dst.transform.SetPositionAndRotation(pose.GetColumn(3),
             Quaternion.LookRotation(-pose.GetColumn(2), pose.GetColumn(1)));
-        dst.projectionMatrix = FrameForMonitor(projection, (float)Screen.width / Mathf.Max(1, Screen.height));
+        dst.projectionMatrix = projection;
     }
 
     static void MatchEye(ScriptableRenderContext context, Camera camera)
@@ -127,6 +129,7 @@ static class VRRecordingMirror
         var projection = stereo ? camera.GetStereoProjectionMatrix(Camera.StereoscopicEye.Left) : camera.projectionMatrix;
         if (projection.m00 == 0 || projection.m11 == 0) return;
         var pose = view.inverse;
+        projection = FrameForMonitor(projection, (float)Screen.width / Mathf.Max(1, Screen.height));
         var world = projection;
         bool zoomed = camera.TryGetComponent<Chapter3AimView>(out var lens) && lens.Zoom > 1f;
         if (zoomed) world = Chapter3AimProjection.Magnify(projection, view, lens.AimPoint, lens.Zoom);
