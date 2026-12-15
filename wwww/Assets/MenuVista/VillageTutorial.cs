@@ -7,6 +7,7 @@ using UnityEngine.XR.OpenXR;
 using Keyboard = UnityEngine.InputSystem.Keyboard;
 using Mouse = UnityEngine.InputSystem.Mouse;
 using static VillageUI;
+using Cue = TutorialControllerGuide.Cue;
 
 [DisallowMultipleComponent]
 public sealed class VillageTutorial : MonoBehaviour
@@ -31,6 +32,7 @@ public sealed class VillageTutorial : MonoBehaviour
     AudioSource audioCue;
     RectTransform board, card;
     Text detail, heading;
+    TutorialControllerGuide leftGuide, rightGuide;
     Image progress;
     Button pauseButton, skipButton;
     ChapterVRMenuPointer pointer;
@@ -80,6 +82,8 @@ public sealed class VillageTutorial : MonoBehaviour
         audioCue = props.Root.gameObject.AddComponent<AudioSource>();
         audioCue.playOnAwake = false;
         board = Box(canvas.transform, "山村練習", 0, 0, 1200, 800);
+        leftGuide = TutorialControllerGuide.Create(board, true, vr);
+        rightGuide = TutorialControllerGuide.Create(board, false, vr);
         Show(Step.Walk);
     }
 
@@ -97,6 +101,7 @@ public sealed class VillageTutorial : MonoBehaviour
         pressingControl = false;
         started = Time.frameCount;
         PlaceBoard();
+        ShowControls();
         if (step == Step.Resume || step == Step.Done)
         {
             card = Panel(board, "教學提示", 0, 0, 1010, 416);
@@ -111,7 +116,7 @@ public sealed class VillageTutorial : MonoBehaviour
             else
             {
                 Label(card, "練習完成", 0, 123, 850, 84, 56, Gold);
-                Label(card, "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
+                Label(card, vr ? "可以選章了。指向選項，按食指扳機確認。" : "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
                 Action(card, "再練一次", "再練一次", -215, -106, 380, 96, Restart);
                 Action(card, "教學完成", "選擇章節", 215, -106, 380, 96, OpenChapters, true);
             }
@@ -166,12 +171,32 @@ public sealed class VillageTutorial : MonoBehaviour
                 break;
             case Step.Menu:
                 SetHeading("試試暫停和繼續");
-                detail.text = vr ? "點左上角的暫停，或按控制器選單鍵。" : "點左上角的暫停，或按 Esc。";
+                detail.text = vr ? "按左手選單鍵，或點左上角的暫停。" : "點左上角的暫停，或按 Esc。";
                 break;
         }
     }
 
     void SetHeading(string title) => heading.text = $"<size=34>{(int)step} / {(int)Step.Menu}</size>　{title}";
+
+    void ShowControls()
+    {
+        var (left, right) = step switch
+        {
+            Step.Walk => (Cue.Forward, Cue.Idle),
+            Step.Take => (Cue.Idle, Cue.Primary),
+            Step.Put when !placing => (Cue.Idle, Cue.Secondary),
+            Step.Turn => (Cue.Idle, Cue.Turn),
+            Step.Aim => (Cue.Idle, aiming ? Cue.Primary : Cue.Trigger),
+            Step.Reload when !reloading => (Cue.Primary, Cue.Idle),
+            Step.Stow when fold == 0 => (Cue.Secondary, Cue.Idle),
+            Step.Menu => (Cue.Menu, Cue.Idle),
+            Step.Resume => (Cue.Primary, Cue.Primary),
+            Step.Done when vr => (Cue.Trigger, Cue.Trigger),
+            _ => (Cue.Hidden, Cue.Hidden)
+        };
+        leftGuide.Display(left);
+        rightGuide.Display(right);
+    }
 
     void ProgressBar()
     {
@@ -196,8 +221,35 @@ public sealed class VillageTutorial : MonoBehaviour
         float scale = vr ? .0021f : Mathf.Min(.00222f, halfHeight * view.aspect * .00174f);
         board.localScale = Vector3.one * (scale / canvas.transform.lossyScale.x);
         float lift = modal ? 0 : vr ? .71f : halfHeight * .71f;
+        // Size to the narrower eye. Leave room at the edge for lens masking.
+        float room = halfHeight * view.aspect / scale - 18f;
+        if (vr)
+        {
+            float tangent = view.stereoEnabled ? Mathf.Min(EyeWidth(Camera.StereoscopicEye.Left),
+                EyeWidth(Camera.StereoscopicEye.Right)) : 1f;
+            room = (distance * tangent * .87f - .04f) / scale;
+        }
+        bool alongside = room >= 742f;
+        float size = alongside ? Mathf.Min(1f, (room - 530f) / TutorialControllerGuide.Width) : .84f;
+        float radius = TutorialControllerGuide.Width * .5f * size;
+        float x = alongside ? 530f + radius : room - radius;
+        float y = (alongside ? 102f : -122f) - TutorialControllerGuide.Height * .5f * size;
+        if (modal)
+        {
+            // On narrow screens place the diagrams below the choices.
+            if (!alongside && (vr || step == Step.Resume)) lift = 202f * scale;
+            y = alongside ? 0 : -223f - TutorialControllerGuide.Height * .5f * size;
+        }
+        leftGuide.Place(x, y, size);
+        rightGuide.Place(x, y, size);
         var position = viewer.position + viewer.forward * distance + viewer.up * lift;
         board.SetPositionAndRotation(position, viewer.rotation);
+    }
+
+    float EyeWidth(Camera.StereoscopicEye eye)
+    {
+        var projection = view.GetStereoProjectionMatrix(eye);
+        return (1f - Mathf.Abs(projection.m02)) / Mathf.Max(.01f, Mathf.Abs(projection.m00));
     }
 
     void LateUpdate()
@@ -295,8 +347,16 @@ public sealed class VillageTutorial : MonoBehaviour
                     Show(Step.Aim);
                 }
                 else if (Vector3.Angle(Vector3.ProjectOnPlane(viewer.forward, Vector3.up), Vector3.back) < 25f)
+                {
+                    leftGuide.Display(Cue.Hidden);
+                    rightGuide.Display(Cue.Hidden);
                     detail.text = viewer.forward.y < direction.normalized.y ? "抬頭看向山坡上的金圈。" : "往下看，找到山坡上的金圈。";
-                else detail.text = vr ? "向左或向右推右搖桿，看向身後山坡。" : "按住滑鼠右鍵或用方向鍵，看向身後山坡。";
+                }
+                else
+                {
+                    ShowControls();
+                    detail.text = vr ? "向左或向右推右搖桿，看向身後山坡。" : "按住滑鼠右鍵或用方向鍵，看向身後山坡。";
+                }
                 break;
             case Step.Aim:
                 PracticeAim(dt);
@@ -308,6 +368,7 @@ public sealed class VillageTutorial : MonoBehaviour
                 if (fold > 0 || hands.YPressed || keys?.yKey.wasPressedThisFrame == true)
                 {
                     fold = Mathf.Min(1, fold + dt * 2);
+                    ShowControls();
                     props.Target.localRotation = Quaternion.Euler(-88f * fold * fold, 0, 0);
                     if (fold >= 1) Show(Step.Menu);
                 }
@@ -374,6 +435,7 @@ public sealed class VillageTutorial : MonoBehaviour
         else if (hands.BPressed || keys?.bKey.wasPressedThisFrame == true)
         {
             placing = true;
+            ShowControls();
             moveTime = 0;
             moveFrom = props.Bucket.position;
         }
@@ -406,7 +468,7 @@ public sealed class VillageTutorial : MonoBehaviour
         bool onPlane = plane.Raycast(ray, out float depth) && depth < 35f;
         Vector3 point = ray.GetPoint(onPlane ? depth : 10f);
         bool onMark = onPlane && (point - props.Mark).sqrMagnitude <= .60f * .60f;
-        if (aiming != held) { aiming = held; AimPrompt(); }
+        if (aiming != held) { aiming = held; AimPrompt(); ShowControls(); }
         zoom = Mathf.MoveTowards(zoom, held ? 1 : 0, dt * 5);
         if (!marker)
         {
@@ -441,6 +503,7 @@ public sealed class VillageTutorial : MonoBehaviour
         {
             if (!(vr ? hands.XPressed : keys?.rKey.wasPressedThisFrame == true)) return;
             reloading = true;
+            ShowControls();
             if (reload) audioCue.PlayOneShot(reload, .46f);
         }
         detail.text = "換彈中…";
@@ -478,6 +541,7 @@ public sealed class VillageTutorial : MonoBehaviour
         }
         if (pages && pages.Current) pages.Current.gameObject.SetActive(true);
         if (board) { board.gameObject.SetActive(false); Destroy(board.gameObject); }
+        leftGuide = rightGuide = null;
         props?.Dispose();
         props = null;
     }
