@@ -116,7 +116,7 @@ public sealed class VillageTutorial : MonoBehaviour
             else
             {
                 Label(card, "練習完成", 0, 123, 850, 84, 56, Gold);
-                Label(card, vr ? "可以選章了。指向選項，按食指扳機確認。" : "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
+                Label(card, vr ? "指向選項，用食指按手把前端的扳機確認。" : "可以選擇章節了。進入故事後，隨時都能暫停。", 0, 21, 968, 88, 38, Paper);
                 Action(card, "再練一次", "再練一次", -215, -106, 380, 96, Restart);
                 Action(card, "教學完成", "選擇章節", 215, -106, 380, 96, OpenChapters, true);
             }
@@ -220,7 +220,8 @@ public sealed class VillageTutorial : MonoBehaviour
         float halfHeight = distance * Mathf.Tan(menuFov * Mathf.Deg2Rad * .5f);
         float scale = vr ? .0021f : Mathf.Min(.00222f, halfHeight * view.aspect * .00174f);
         board.localScale = Vector3.one * (scale / canvas.transform.lossyScale.x);
-        float lift = modal ? 0 : vr ? .71f : halfHeight * .71f;
+        // Keep instructions close to eye level, with a clear gap above the centre of the view.
+        float lift = modal ? 0 : vr ? distance * Mathf.Tan(10f * Mathf.Deg2Rad) : halfHeight * .52f;
         // Size to the narrower eye. Leave room at the edge for lens masking.
         float room = halfHeight * view.aspect / scale - 18f;
         if (vr)
@@ -237,7 +238,7 @@ public sealed class VillageTutorial : MonoBehaviour
         if (modal)
         {
             // On narrow screens place the diagrams below the choices.
-            if (!alongside && (vr || step == Step.Resume)) lift = 202f * scale;
+            if (!alongside && (vr || step == Step.Resume)) lift = 145f * scale;
             y = alongside ? 0 : -223f - TutorialControllerGuide.Height * .5f * size;
         }
         leftGuide.Place(x, y, size);
@@ -446,7 +447,7 @@ public sealed class VillageTutorial : MonoBehaviour
         SetHeading(aiming ? "射擊練習" : "開鏡練習");
         detail.text = aiming
             ? (vr ? "保持開鏡，按右手 A 射擊。" : "按住左鍵，再按滑鼠右鍵射擊。")
-            : (vr ? "右手指向金圈，按住右手扳機開鏡。" : "按住滑鼠左鍵開鏡，移動滑鼠對準金圈。");
+            : (vr ? "指向金圈，用右手食指按住手把前端的扳機。" : "按住滑鼠左鍵開鏡，移動滑鼠對準金圈。");
     }
 
     void PracticeAim(float dt)

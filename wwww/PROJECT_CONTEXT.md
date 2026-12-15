@@ -4,6 +4,12 @@
 
 使用者於 2026-12-06 指定後續協作方式。已交辦的專案工作由 Codex 直接進行，包括修改、編譯、測試、修正後重跑與驗證。同一項工作的例行步驟沿用既有授權。
 
+## 2026-12-15 新手教學提示下移與 VIVE Cosmos 前端扳機圖
+
+VillageTutorial 將 VR 一般教學提示中心從平視上方約 19.1° 降到 10°，操作文字約在 8.1°，兩側手把圖同步下移。桌面提示及窄視野下的暫停、完成面板也已調低。TutorialControllerGuide 參考 [VIVE Cosmos 官方圖](https://www.vive.com/tw/support/cosmos/category_howto/about-the-controllers.html)，提示扳機時顯示手把前端，橘金色和雙箭頭標示食指扳機，保留上方緩衝按鈕和握柄側鍵作為對照。教學文字標出手別和前端位置，按鍵綁定沿用原設定。
+
+Unity 6000.0.58f1 的編譯器檢查正式及隔離專案的遊戲與 Editor 腳本，9 份相關檔案雜湊一致。隔離 Play Mode 的 6 輪重播共通過 1,066 項檢查，涵蓋 OpenXR 模擬站姿及坐姿窄視野、桌面兩種比例、暫停、繼續、跳過和完成選章。坐姿與其中一輪射線測試使用 Input System 模擬 Cosmos 控制器，確認握柄側鍵不會誤觸扳機步驟，按下和放開扳機可切換提示。頭顯與其他按鍵使用 Mock Runtime，命中與未命中提示直接切換狀態檢查。尚未使用實體 Cosmos 或獨立版驗證舒適度。隔離副本仍有與修改前相同的缺失腳本警告及 Visual Scripting 的 YamlDotNet 路徑例外。左右眼截圖、重播紀錄與前後對照頁位於 `C:/Users/user/.codex/visualizations/2026/12/06/01a249d9-ab08-7a32-b356-97f5638bebd0/four-chapter-rehearsal-71d9ce/cosmos-controls-dec15/cosmos-controls.html` 同一目錄。
+
 ## 2026-12-15 山村新手教學的左右手把圖
 
 VillageTutorial 在教學建立一對 TutorialControllerGuide。完整手把圖放在提示文字兩側，以金色標出當下的按鍵和手別，搖桿標出方向。食指鍵以側面顯示，暫停時同時指出左手 X 和右手 A。只需轉頭或正在等動作完成時收起圖案。窄視野改排在提示下方，桌面保留鍵鼠說明並在圖上標示 VR。圖案重複使用，不攔截射線。已同步至 903742d0，保留遠端的跳過教學、暫停擴大判定及完成或跳過後解鎖選章。

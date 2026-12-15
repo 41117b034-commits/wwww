@@ -37,7 +37,7 @@ public sealed class TutorialControllerGuide : MaskableGraphic
         guide.hand = (vr ? "" : "VR ") + name;
         guide.primary = Label(r, left ? "X" : "A", guide.Side * 28, 53, 53, 53, 38, Ivory);
         guide.secondary = Label(r, left ? "Y" : "B", guide.Side * 57, 113, 53, 53, 38, Ivory);
-        guide.caption = Label(r, "", 0, -198, 234, 58, 32, Ink);
+        guide.caption = Label(r, "", 0, -198, 264, 58, 32, Ink);
         guide.primary.fontStyle = guide.secondary.fontStyle = guide.caption.fontStyle = FontStyle.Bold;
         r.gameObject.SetActive(false);
         return guide;
@@ -60,7 +60,7 @@ public sealed class TutorialControllerGuide : MaskableGraphic
             Cue.Primary => primary.text,
             Cue.Secondary => secondary.text,
             Cue.Menu => "選單",
-            Cue.Trigger => "扳機",
+            Cue.Trigger => "前端扳機",
             _ => ""
         };
         caption.text = key.Length == 0 ? hand : hand + "  " + key;
@@ -77,24 +77,19 @@ public sealed class TutorialControllerGuide : MaskableGraphic
     {
         mesh.Clear();
         if (cue == Cue.Hidden) return;
-        if (cue == Cue.Trigger) DrawProfile(mesh);
+        if (cue == Cue.Trigger) DrawTriggerEnd(mesh);
         else DrawFront(mesh);
 
         // Keep the hand label readable on both the sky and the wooden deck.
-        Bar(mesh, -90, -198, 90, -198, 62, Ink);
-        Bar(mesh, -90, -198, 90, -198, 52, cue == Cue.Idle ? Slate : Light);
+        float span = cue == Cue.Trigger ? 111f : 90f;
+        Bar(mesh, -span, -198, span, -198, 62, Ink);
+        Bar(mesh, -span, -198, span, -198, 52, cue == Cue.Idle ? Slate : Light);
     }
 
     void DrawFront(VertexHelper mesh)
     {
         Hoop(mesh, 112, 137, 110);
-        Bar(mesh, 0, 19, -30, -111, 102, Ink);
-        Bar(mesh, 0, 19, -30, -111, 92, Rim);
-        Bar(mesh, 7, 14, -23, -111, 77, Shell);
-        Bar(mesh, 24, 6, 6, -65, 18, Ink);
-        Bar(mesh, 24, 4, 7, -62, 10, Rim);
-        Bar(mesh, -50, -119, -8, -129, 5, Rim);
-        Bar(mesh, -37, -21, -53, -94, 6, Rim);
+        Grip(mesh);
         Oval(mesh, 0, 69, 114, 108, Ink);
         Oval(mesh, 0, 73, 109, 101, Rim, Slate);
         Oval(mesh, 0, 75, 104, 94, Slate, Ink);
@@ -158,32 +153,54 @@ public sealed class TutorialControllerGuide : MaskableGraphic
         }
     }
 
-    void DrawProfile(VertexHelper mesh)
+    // Look straight at the end facing away from the player. The Cosmos bumper
+    // is above the recessed index trigger. The grip switch stays on the side.
+    void DrawTriggerEnd(VertexHelper mesh)
     {
-        // Side view separates the index trigger from the long grip switch.
-        Hoop(mesh, 133, 118, 88);
-        Bar(mesh, 42, 47, -44, -113, 98, Ink);
-        Bar(mesh, 42, 47, -44, -113, 86, Rim);
-        Bar(mesh, 45, 51, -39, -111, 74, Shell);
-        Bar(mesh, 36, -8, 9, -64, 18, Ink);
-        Bar(mesh, 36, -8, 9, -64, 9, Slate);
-        Bar(mesh, -17, 91, -33, 132, 23, Ink);
-        Bar(mesh, -52, 125, -16, 141, 22, Ink);
-        Bar(mesh, -52, 126, -16, 142, 11, Rim);
-        Bar(mesh, -38, 72, 57, 108, 82, Ink);
-        Bar(mesh, -38, 70, 58, 106, 68, Shell);
-        Bar(mesh, -46, 85, 49, 122, 28, Slate);
-        Bar(mesh, 83, 81, 92, 51, 27, Ink);
-        Bar(mesh, 83, 81, 92, 51, 17, Rim);
-        Bar(mesh, 75, 36, 66, -1, 45, Ink);
-        Bar(mesh, 75, 36, 66, -1, 34, Amber);
-        Bar(mesh, 74, 38, 65, 1, 24, Light);
-        Bar(mesh, 103, 6, 131, -3, 18, Ink);
-        Bar(mesh, 103, 6, 121, 17, 18, Ink);
-        Bar(mesh, 103, 6, 111, -14, 18, Ink);
-        Bar(mesh, 103, 6, 131, -3, 10, Light);
-        Bar(mesh, 103, 6, 121, 17, 10, Light);
-        Bar(mesh, 103, 6, 111, -14, 10, Light);
+        Hoop(mesh, 108, 133, 114);
+        Grip(mesh);
+
+        // Shoulders and the separate, unlit bumper.
+        Oval(mesh, 0, 86, 90, 71, Ink);
+        Oval(mesh, 0, 88, 83, 63, Rim, Ink);
+        Oval(mesh, 0, 88, 76, 58, Slate, Ink);
+        Bar(mesh, -24, 111, 24, 111, 41, Ink);
+        Bar(mesh, -24, 111, 24, 111, 32, Rim);
+        Bar(mesh, -23, 108, 23, 108, 23, Slate);
+
+        // Broad face and lip of the trigger, seen from the front.
+        Bar(mesh, 0, 59, 0, 26, 95, Ink);
+        Bar(mesh, 0, 56, 0, 30, 84, Ivory);
+        Bar(mesh, 0, 56, 0, 30, 74, Ink);
+        Bar(mesh, 0, 54, 0, 31, 64, Amber);
+        Bar(mesh, -15, 56, 15, 56, 33, Light);
+        Bar(mesh, 0, 52, 0, 35, 52, Light);
+        Bar(mesh, -14, 66, 14, 66, 5, Ivory);
+
+        // Inward arrows land on the trigger, clear of the bumper and handle.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Arrow(side, 23, Ink);
+            Arrow(side, 12, Light);
+        }
+        void Arrow(int side, float width, Color tint)
+        {
+            Bar(mesh, side * 61, 43, side * 121, 43, width, tint);
+            Bar(mesh, side * 61, 43, side * 85, 66, width, tint);
+            Bar(mesh, side * 61, 43, side * 85, 20, width, tint);
+        }
+    }
+
+    void Grip(VertexHelper mesh)
+    {
+        Bar(mesh, 0, 19, -30, -111, 102, Ink);
+        Bar(mesh, 0, 19, -30, -111, 92, Rim);
+        Bar(mesh, 0, 19, -30, -111, 84, Slate);
+        Bar(mesh, 10, 8, -18, -108, 54, Ink);
+        Bar(mesh, 24, 6, 6, -65, 18, Ink);
+        Bar(mesh, 24, 4, 7, -62, 10, Rim);
+        Bar(mesh, -50, -119, -8, -129, 5, Rim);
+        Bar(mesh, -37, -21, -53, -94, 6, Rim);
     }
 
     void Hoop(VertexHelper mesh, float y, float width, float height)
@@ -198,8 +215,10 @@ public sealed class TutorialControllerGuide : MaskableGraphic
             var edge = new Vector2(n.x * width, y + n.y * height);
             Vertex(mesh, edge, Ink);
             Vertex(mesh, edge - n * 6, Ink);
-            Vertex(mesh, edge - n * 6, Shell);
-            Vertex(mesh, edge - n * 25, Color.Lerp(Rim, Shell, .55f));
+            // Broken light band around the Cosmos tracking ring.
+            bool lit = (i % 7) < 5;
+            Vertex(mesh, edge - n * 6, lit ? Shell : Slate);
+            Vertex(mesh, edge - n * 25, lit ? Color.Lerp(Rim, Shell, .65f) : Ink);
             Vertex(mesh, edge - n * 25, Ink);
             Vertex(mesh, edge - n * 31, Ink);
             for (int band = 0; band < 6; band += 2)
