@@ -216,41 +216,22 @@ public sealed class VillageTutorial : MonoBehaviour
     {
         bool modal = step == Step.Resume || step == Step.Done;
         float distance = 2.05f;
-        // The foreground camera keeps the original FOV while the world is magnified.
+        // Layout in the foreground camera's original field of view, including during zoom.
         float halfHeight = distance * Mathf.Tan(menuFov * Mathf.Deg2Rad * .5f);
-        float scale = vr ? .0021f : Mathf.Min(.00222f, halfHeight * view.aspect * .00174f);
+        float scale = vr ? .0021f : Mathf.Min(.00222f, halfHeight * Mathf.Min(view.aspect * .00174f, 1f / 535f));
         board.localScale = Vector3.one * (scale / canvas.transform.lossyScale.x);
-        // Keep instructions close to eye level, with a clear gap above the centre of the view.
-        float lift = modal ? 0 : vr ? distance * Mathf.Tan(10f * Mathf.Deg2Rad) : halfHeight * .52f;
-        // Size to the narrower eye. Leave room at the edge for lens masking.
-        float room = halfHeight * view.aspect / scale - 18f;
-        if (vr)
-        {
-            float tangent = view.stereoEnabled ? Mathf.Min(EyeWidth(Camera.StereoscopicEye.Left),
-                EyeWidth(Camera.StereoscopicEye.Right)) : 1f;
-            room = (distance * tangent * .87f - .04f) / scale;
-        }
-        bool alongside = room >= 742f;
-        float size = alongside ? Mathf.Min(1f, (room - 530f) / TutorialControllerGuide.Width) : .84f;
-        float radius = TutorialControllerGuide.Width * .5f * size;
-        float x = alongside ? 530f + radius : room - radius;
-        float y = (alongside ? 102f : -122f) - TutorialControllerGuide.Height * .5f * size;
-        if (modal)
-        {
-            // On narrow screens place the diagrams below the choices.
-            if (!alongside && (vr || step == Step.Resume)) lift = 145f * scale;
-            y = alongside ? 0 : -223f - TutorialControllerGuide.Height * .5f * size;
-        }
+
+        // Keep the two whole controllers below the card, with a clear central lane for
+        // the object being handled. The wider desktop mirror must not change their spacing.
+        bool guidesBelow = step != Step.Done || vr;
+        float lift = modal ? (guidesBelow ? 145f * scale : 0f)
+                           : vr ? distance * Mathf.Tan(10f * Mathf.Deg2Rad) : halfHeight * .52f;
+        const float size = .90f, x = 278f;
+        float y = -(modal ? 228f : 122f) - TutorialControllerGuide.Height * size * .5f;
         leftGuide.Place(x, y, size);
         rightGuide.Place(x, y, size);
         var position = viewer.position + viewer.forward * distance + viewer.up * lift;
         board.SetPositionAndRotation(position, viewer.rotation);
-    }
-
-    float EyeWidth(Camera.StereoscopicEye eye)
-    {
-        var projection = view.GetStereoProjectionMatrix(eye);
-        return (1f - Mathf.Abs(projection.m02)) / Mathf.Max(.01f, Mathf.Abs(projection.m00));
     }
 
     void LateUpdate()
