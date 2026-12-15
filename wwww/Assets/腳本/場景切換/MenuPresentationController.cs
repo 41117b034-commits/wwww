@@ -13,6 +13,34 @@ public sealed class MenuPresentationController : MonoBehaviour
     private static MenuPresentationController instance;
     private static bool HeadsetConnected => InputDevices.GetDeviceAtXRNode(XRNode.Head).isValid;
 
+#if UNITY_EDITOR
+    // Scope the presentation PC's workaround to this checkout and Windows user.
+    private const string PresentationMenu = "Tools/霧社事件/發表機相容模式";
+    private static string PresentationKey => "Wushe.PresentationMode." + Application.dataPath;
+    private static bool PresentationEnabled => UnityEditor.EditorPrefs.GetBool(PresentationKey, false);
+
+    [UnityEditor.MenuItem(PresentationMenu)]
+    private static void TogglePresentationMode()
+    {
+        bool enabled = !PresentationEnabled;
+        UnityEditor.EditorPrefs.SetBool(PresentationKey, enabled);
+        UnityEditor.Menu.SetChecked(PresentationMenu, enabled);
+        Debug.Log(enabled
+            ? "發表機相容模式已開啟。下次播放會降低貼圖解析度，使用即時山村畫面載入章節。"
+            : "發表機相容模式已關閉。下次播放會使用原本的畫質與載入方式。");
+    }
+
+    [UnityEditor.MenuItem(PresentationMenu, true)]
+    private static bool ValidatePresentationMode()
+    {
+        UnityEditor.Menu.SetChecked(PresentationMenu, PresentationEnabled);
+        return !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+    }
+#else
+    private static bool PresentationEnabled => false;
+#endif
+    private bool presentationMode;
+
     private readonly HashSet<int> boundLanguageButtons = new HashSet<int>();
     private readonly HashSet<int> boundVolumeButtons = new HashSet<int>();
     private readonly HashSet<int> boundExitButtons = new HashSet<int>();
@@ -102,7 +130,15 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
 
         instance = this;
-        skipMeshPreparation = Application.isMobilePlatform;
+        presentationMode = PresentationEnabled;
+        skipMeshPreparation = Application.isMobilePlatform || presentationMode;
+        if (presentationMode)
+        {
+            // Set the limit once before the first scene, never during XR handoff.
+            QualitySettings.globalTextureMipmapLimit = Mathf.Max(2, QualitySettings.globalTextureMipmapLimit);
+            Debug.Log($"[WusheLoad] Presentation mode, mip limit {QualitySettings.globalTextureMipmapLimit}, " +
+                $"RAM {SystemInfo.systemMemorySize} MB, GPU {SystemInfo.graphicsDeviceName} ({SystemInfo.graphicsMemorySize} MB)");
+        }
         Application.lowMemory += ReleasePreparedMeshes;
         GameSubtitleLanguage unused = GameLanguageSettings.CurrentLanguage;
         GameAudioSettings.Apply();
@@ -313,7 +349,8 @@ public sealed class MenuPresentationController : MonoBehaviour
             Debug.LogError("無法載入章節：" + sceneName);
             return;
         }
-        if (chapterIndex == 1) Chapter2LocalDialogue.PreloadForest();
+        // In presentation mode Chapter2Controller starts the same service after load.
+        if (chapterIndex == 1 && !instance.presentationMode) Chapter2LocalDialogue.PreloadForest();
         instance.enteringChapter = true;
         instance.weaponHandoff = chapterIndex == 3 && instance.weaponHandoff == WeaponHandoff.InChapterMenu
             ? WeaponHandoff.OpeningFourth : WeaponHandoff.None;
@@ -337,13 +374,15 @@ public sealed class MenuPresentationController : MonoBehaviour
         }
         Camera view = canvas && canvas.worldCamera ? canvas.worldCamera : Camera.main;
         bool stereo = view && (HeadsetConnected || view.stereoEnabled || XRSettings.isDeviceActive);
+        if (presentationMode) Debug.Log($"[WusheLoad] {sceneName} briefing, stereo={stereo}");
         var pointers = stereo ? view.GetComponentInParent<MenuPointerVisuals>() : null;
         if (pointers) pointers.HideForLoading();
         GameObject loading = ShowChapterLoading(content, view, title, chapterIndex, stereo);
         // Finish the first stereo frame (including all TMP atlases) before
         // capturing the village for the compositor.
         yield return null;
-        var surround = stereo && loading
+        // The live stereo camera and world-space text work without extra OpenXR layers.
+        var surround = stereo && loading && !presentationMode
             ? MenuLoadingSurround.Begin(transform, view, loading.transform, sceneName) : null;
         var previousPriority = Application.backgroundLoadingPriority;
         bool chapterLoaded = false;
@@ -353,6 +392,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             else if (stereo) yield return null;
             Application.backgroundLoadingPriority = stereo
                 ? UnityEngine.ThreadPriority.Normal : UnityEngine.ThreadPriority.High;
+            if (presentationMode) Debug.Log($"[WusheLoad] {sceneName} loading scene");
             AsyncOperation opening = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
             if (opening == null)
             {
@@ -362,6 +402,7 @@ public sealed class MenuPresentationController : MonoBehaviour
             opening.priority = 10;
             yield return opening;
             chapterLoaded = true;
+            if (presentationMode) Debug.Log($"[WusheLoad] {sceneName} scene activated");
         }
         finally
         {

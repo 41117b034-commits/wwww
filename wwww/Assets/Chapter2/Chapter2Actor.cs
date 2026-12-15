@@ -56,7 +56,10 @@ public sealed class Chapter2Actor : MonoBehaviour
     {
         var animator = GetComponentInChildren<Animator>();
         Rig = gameObject.AddComponent<Chapter1IncidentRig>();
-        Rig.Initialize(animator, police, useBindFootHeading: seated, maxSoleTilt: seated ? 15f : 90f);
+        // Adult council models use the same feet in the forest. On Tado's mesh
+        // the vertex centroid is behind the ankle even when the toes point forward.
+        bool useCouncilFeet = seated || (!isChild && TryGetComponent<Chapter2DayCouncilIdentity>(out _));
+        Rig.Initialize(animator, police, useBindFootHeading: useCouncilFeet, maxSoleTilt: useCouncilFeet ? 15f : 90f);
         ChapterNpcBody.Ensure(transform, animator, Rig.Height);
         Rig.batonVisible = false;
         Rig.Face(facing); Rig.Ground(0);
