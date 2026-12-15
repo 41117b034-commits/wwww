@@ -291,7 +291,7 @@ public sealed class Chapter4Presentation : MonoBehaviour
         if (ready) contactText.text = prompt;
     }
 
-    public void ShowEnding(Chapter4SceneController chapter, string title, string body, string footer = null)
+    public void ShowEnding(Chapter4SceneController chapter, string title, string body)
     {
         if (navigationPlate) SetVisible(navigationPlate, false);
         if (contactButton) SetVisible(contactButton.transform, false);
@@ -299,13 +299,9 @@ public sealed class Chapter4Presentation : MonoBehaviour
         endingPanel.SetActive(true);
         endingFilm.Show(chapter.ending.CurrentStage);
         endingTitle.text=title; endingBody.text=body;
-        endingFooter.text=footer ?? "";
-        endingFooter.gameObject.SetActive(!string.IsNullOrEmpty(footer));
+        endingFooter.gameObject.SetActive(false);
         if (vr) UpdateFilmView();
     }
-
-    public bool ExitFilmReady => endingFilm && endingFilm.ExitFilmReady;
-    public bool ExitFilmFinished => endingFilm && endingFilm.ExitFilmFinished;
 
     public void PrepareEndingFilm(Chapter4SceneController chapter)
     {

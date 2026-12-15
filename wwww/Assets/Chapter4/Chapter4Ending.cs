@@ -5,7 +5,7 @@ using UnityEngine;
 [DefaultExecutionOrder(70)]
 public sealed class Chapter4Ending : MonoBehaviour
 {
-    public enum Stage { Waiting, Personal, History1930, History1931, SaveFailed, Complete, LeavingTrail, FadingOut, ExitFilm }
+    public enum Stage { Waiting, Personal, History1930, History1931, SaveFailed, Complete, LeavingTrail, FadingOut }
     public Chapter4SceneController chapter;
     public Stage CurrentStage { get; private set; }
     public bool HasStarted => CurrentStage != Stage.Waiting;
@@ -31,6 +31,7 @@ public sealed class Chapter4Ending : MonoBehaviour
         }
     }
     Chapter4ResultStore.Record pending;
+    float trailVoiceVolume;
 
     public bool TryBegin()
     {
@@ -56,54 +57,43 @@ public sealed class Chapter4Ending : MonoBehaviour
     {
         if (!HasStarted || chapter.IsPaused || CurrentStage == Stage.SaveFailed || CurrentStage == Stage.Complete) return;
         float step = Time.unscaledDeltaTime;
-        if (CurrentStage == Stage.LeavingTrail || CurrentStage == Stage.FadingOut)
+        if (CurrentStage == Stage.LeavingTrail)
         {
-            bool lastPage = CurrentStage == Stage.FadingOut;
-            var flow = chapter.evacuation;
-            if (!lastPage && (!flow.PartyBehindRidge || chapter.Voice.Busy))
+            if (CardElapsed == 0f)
             {
-                CardElapsed = 0;
-                return;
+                if (!chapter.evacuation.PartyOutOfSight) return;
+                trailVoiceVolume = chapter.Voice.Output.volume;
             }
+            const float fadeSeconds = .65f;
             CardElapsed += step;
-            float hold = lastPage ? 0f : 1.1f;
-            float duration = lastPage ? 1.65f : 1.25f;
-            chapter.presentation.SetFade(Mathf.SmoothStep(0, 1, (CardElapsed - hold) / duration));
-            if (CardElapsed < hold + duration + .20f) return;
-            if (lastPage)
-            {
-                if (!flow.PartyGathered) return;
-                pending.departed = flow.DepartedCount;
-                pending.fallen = flow.FallenCount;
-                pending.fallenNames = flow.FallenNames;
-                pending.sheltered = flow.InsideCount;
-                pending.epilogueSeen = true;
-                RetrySave();
-            }
-            else
-            {
-                chapter.player.SetInputEnabled(false);
-                CurrentStage = Stage.ExitFilm;
-                CardElapsed = 0;
-                chapter.presentation.ShowEnding(chapter, "", "", "今日清流部落");
-            }
+            float fade = Mathf.SmoothStep(0, 1, CardElapsed / fadeSeconds);
+            chapter.presentation.SetFade(fade);
+            chapter.Voice.Output.volume = trailVoiceVolume * (1f - fade);
+            if (CardElapsed < fadeSeconds) return;
+
+            chapter.Voice.Stop();
+            chapter.Voice.Output.volume = trailVoiceVolume;
+            chapter.player.SetInputEnabled(false);
+            Show(Stage.Personal);
             return;
         }
-        if (CurrentStage == Stage.ExitFilm)
+        if (CurrentStage == Stage.FadingOut)
         {
-            if (chapter.presentation.ExitFilmFinished)
-            {
-                chapter.presentation.SetFade(0);
-                Show(Stage.Personal);
-            }
-            else if (chapter.presentation.ExitFilmReady)
-            {
-                CardElapsed += Time.deltaTime;
-                chapter.presentation.SetFade(1 - Mathf.SmoothStep(0, 1, CardElapsed / .75f));
-            }
+            var flow = chapter.evacuation;
+            CardElapsed += step;
+            chapter.presentation.SetFade(Mathf.SmoothStep(0, 1, CardElapsed / 1.65f));
+            if (CardElapsed < 1.85f || !flow.PartyGathered) return;
+            pending.departed = flow.DepartedCount;
+            pending.fallen = flow.FallenCount;
+            pending.fallenNames = flow.FallenNames;
+            pending.sheltered = flow.InsideCount;
+            pending.epilogueSeen = true;
+            RetrySave();
             return;
         }
         CardElapsed += Time.deltaTime;
+        if (CurrentStage == Stage.Personal && chapter.presentation.FadeAmount > 0f)
+            chapter.presentation.SetFade(1 - Mathf.SmoothStep(0, 1, CardElapsed / .4f));
         if (chapter.Voice.Busy) return;
         if (CurrentStage == Stage.Personal) Show(Stage.History1930);
         else if (CurrentStage == Stage.History1930) Show(Stage.History1931);

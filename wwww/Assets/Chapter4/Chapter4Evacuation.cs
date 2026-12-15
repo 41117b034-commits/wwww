@@ -68,7 +68,34 @@ public sealed class Chapter4Evacuation : MonoBehaviour
     public bool ArrivalReady => PlayerAtRefuge && LegIndex == legs.Length - 1 && !chapter.gas.BlocksPartyAdvance &&
         (!chapter.contact || !chapter.contact.Responded || chapter.contact.Reunited);
     public bool FinishingEscape => chapter.ending && chapter.ending.HasStarted && !PartyGathered;
-    public bool PartyBehindRidge => RearProgress >= ridgeProgress;
+    public bool PartyOutOfSight
+    {
+        get
+        {
+            float rear = RearProgress;
+            // The authored turn remains a fallback if the ridge cannot be sampled.
+            if (rear >= ridgeProgress) return true;
+            if (rear < CaveExit.BlockedAt + 8f) return false;
+
+            // Looking away in VR must not end the walk. Only the hill between
+            // the viewer and the departing survivors counts as an obstruction.
+            Vector3 eye = chapter.player.view.transform.position;
+            foreach (var actor in party)
+            {
+                if (!RequiredForArrival(actor)) continue;
+                if (!Hidden(actor.Rig.Head.position + Vector3.up * .15f) ||
+                    !Hidden(actor.Pose.LeftShoulder.position) || !Hidden(actor.Pose.RightShoulder.position))
+                    return false;
+            }
+            return true;
+
+            bool Hidden(Vector3 point)
+            {
+                Vector3 direction = point - eye;
+                return terrain.Raycast(new Ray(eye, direction), out _, direction.magnitude);
+            }
+        }
+    }
     public int ActivePartyCount => party.Count - FallenCount;
     public IReadOnlyList<Chapter4Companion> Party => party;
     public Vector3 ScoutTarget => PointOnRoute(LegEnd);

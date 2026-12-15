@@ -16993,6 +16993,8 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
     private bool witnessing;
     private bool witnessRigPlaced;
     private Vector2 lookOffset;
+    private Terrain fallTerrain;
+    private float fallGround, fallClearance, fallLift;
 
     public Pose WitnessPose => new Pose(worldPosition, worldRotation);
 
@@ -17019,6 +17021,13 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
         lookOffset = Vector2.zero;
         ApplyPose();
     }
+    public void BeginWitnessFall(Terrain terrain, float ground, float clearance)
+    {
+        fallTerrain = terrain;
+        fallGround = ground;
+        fallClearance = clearance;
+    }
+
     // Translate the body mark, leaving physical head motion and the player's look offset intact.
     public void MoveWitness(Vector3 eye, Quaternion desktopFacing)
     {
@@ -17058,6 +17067,9 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
 
     public void Release()
     {
+        if (rigRoot && fallLift > 0f) rigRoot.position -= Vector3.up * fallLift;
+        fallTerrain = null;
+        fallClearance = fallLift = 0f;
         witnessing = witnessRigPlaced = false;
         locked = false;
         enabled = false;
@@ -17098,10 +17110,24 @@ public sealed class Chapter1CinematicCameraPoseLock : MonoBehaviour
         ApplyPose();
     }
 
+    [BeforeRenderOrder(150)]
     private void ApplyPose()
     {
-        if (!locked || HeadTracked)
+        if (!locked) return;
+        if (HeadTracked)
         {
+            // A seated player can duck below the authored fall mark. Correct the
+            // origin after tracking, including during narration, never the local head pose.
+            if (fallClearance > 0f && witnessing && rigRoot && targetView)
+            {
+                Vector3 eye = targetView.position;
+                float floor = fallTerrain
+                    ? fallTerrain.transform.position.y + fallTerrain.SampleHeight(eye)
+                    : fallGround;
+                float lift = Mathf.Max(0f, floor + fallClearance - (eye.y - fallLift));
+                rigRoot.position += Vector3.up * (lift - fallLift);
+                fallLift = lift;
+            }
             return;
         }
 

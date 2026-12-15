@@ -492,10 +492,16 @@ public partial class Chapter1PerformanceController
         SetWeddingDramaBeat("intervene-impact");
         yield return null;
 
-        Vector3 down = DoorwayEyeAt(eye + towardPlayer * doorwayHeight * .28f, .12f);
+        bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
+        Vector3 down = DoorwayEyeAt(eye + towardPlayer * doorwayHeight * .28f, 0f);
+        float eyeClearance = headset
+            ? Mathf.Max(.25f, knockoutCameraHeightAboveGround) * Chapter1PlayerScale.UnitsPerMetre
+            : doorwayHeight * .12f;
+        if (headset && incidentCameraPoseLock)
+            incidentCameraPoseLock.BeginWitnessFall(FindTerrainSurface(down, out _), down.y, eyeClearance);
+        down.y += eyeClearance;
         Vector3 focusDown = Vector3.Lerp(doorwayOfficer.Head.position, doorwayVictim.Head.position, .45f)
             - Vector3.up * doorwayHeight * .26f;
-        bool headset = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(UnityEngine.XR.XRNode.Head).isValid;
         Quaternion upright = incidentCameraPoseLock ? incidentCameraPoseLock.WitnessPose.rotation : incidentCameraView.rotation;
         Quaternion downRotation = Quaternion.LookRotation(focusDown - down)
             * Quaternion.Euler(0f, 0f, headset ? 0f : 13f);

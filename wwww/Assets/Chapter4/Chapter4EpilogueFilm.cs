@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.Video;
 
 [DisallowMultipleComponent]
 public sealed class Chapter4EpilogueFilm : MonoBehaviour
@@ -41,16 +40,9 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
 
     Chapter4SceneController chapter;
     RawImage front, back;
-    VideoPlayer projector;
     Shot[] sequence;
     Texture2D[] stills;
     float progress;
-    bool exitFilm, startedVideo, videoFinished, videoFailed;
-    float stalledFor;
-    long lastFrame = -1;
-    public bool ExitFilmReady => exitFilm && front.enabled && front.texture;
-    public bool ExitFilmFinished => videoFinished || videoFailed;
-    ChapterVRMenuPointer filmPointer;
 
     public void Initialize(Chapter4SceneController owner)
     {
@@ -58,18 +50,6 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         Layer("映幕暗角").texture = Resources.Load<Texture2D>(Folder + "ProjectorShade");
         front = Layer("本張史料");
         back = Layer("前張史料");
-        // The ending canvas is still hidden while the player clears the cave.
-        projector = owner.gameObject.AddComponent<VideoPlayer>();
-        projector.playOnAwake = false;
-        projector.isLooping = false;
-        projector.audioOutputMode = VideoAudioOutputMode.None;
-        projector.renderMode = VideoRenderMode.APIOnly;
-        projector.waitForFirstFrame = true;
-        projector.clip = Resources.Load<VideoClip>(Folder + "Qingliu");
-        projector.errorReceived += VideoError;
-        projector.loopPointReached += VideoEnded;
-        if (projector.clip) projector.Prepare();
-        else videoFailed = true;
     }
 
     RawImage Layer(string label)
@@ -86,20 +66,6 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
 
     public void Show(Chapter4Ending.Stage stage)
     {
-        exitFilm = stage == Chapter4Ending.Stage.ExitFilm;
-        if (exitFilm)
-        {
-            // Reveal only a decoded video frame. QingliuStill belongs to the 1931 montage.
-            front.enabled = false;
-            front.texture = null;
-            front.color = Color.white;
-            back.enabled = false;
-            if (!chapter.IsPaused) UpdateExitFilm();
-            return;
-        }
-        RestorePointer();
-        if (startedVideo) { projector.Stop(); startedVideo = false; }
-        front.enabled = true;
         sequence = stage == Chapter4Ending.Stage.Personal ? personal :
             stage == Chapter4Ending.Stage.History1930 ? history1930 : history1931;
         stills = new Texture2D[sequence.Length];
@@ -111,18 +77,7 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
 
     void Update()
     {
-        if (!exitFilm && sequence == null) return;
-        if (chapter.IsPaused)
-        {
-            if (projector.isPlaying) projector.Pause();
-            RestorePointer();
-            return;
-        }
-        if (exitFilm)
-        {
-            UpdateExitFilm();
-            return;
-        }
+        if (sequence == null || chapter.IsPaused) return;
         var voice = chapter.Voice;
         if (voice.SpeakerRole != "narrator") return;
         var output = voice.Output;
@@ -132,31 +87,6 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         // until that recording catches up instead of replaying earlier photos.
         progress = Mathf.Max(progress, Mathf.Clamp01(clock / duration));
         Refresh(duration);
-    }
-
-    void UpdateExitFilm()
-    {
-        if (ExitFilmFinished) return;
-        if (projector.isPrepared)
-        {
-            if (!startedVideo || projector.isPaused)
-            {
-                var pointer = ChapterVRMenuPointer.For(chapter.presentation.canvas);
-                if (pointer.enabled) { filmPointer = pointer; pointer.enabled = false; }
-                projector.Play();
-                startedVideo = true;
-            }
-            if (projector.frame >= 0 && projector.texture)
-            {
-                front.texture = projector.texture;
-                Fit(front, 1, .5f);
-                front.enabled = true;
-            }
-        }
-        if (lastFrame != projector.frame) stalledFor = 0;
-        else stalledFor += Time.unscaledDeltaTime;
-        lastFrame = projector.frame;
-        if (stalledFor >= 3f) VideoError(projector, "等待影片影格逾時。");
     }
 
     void Refresh(float duration)
@@ -187,27 +117,5 @@ public sealed class Chapter4EpilogueFilm : MonoBehaviour
         float ratio = (size.x / size.y) / ((float)texture.width / texture.height);
         float width = Mathf.Min(1, ratio) / zoom, height = Mathf.Min(1, 1 / ratio) / zoom;
         image.uvRect = new Rect((1 - width) * .5f, (1 - height) * focusY, width, height);
-    }
-
-    void RestorePointer()
-    {
-        if (filmPointer) filmPointer.enabled = true;
-        filmPointer = null;
-    }
-
-    void OnDisable() => RestorePointer();
-    void VideoEnded(VideoPlayer source) { videoFinished = true; RestorePointer(); }
-    void VideoError(VideoPlayer source, string message)
-    {
-        videoFailed = true;
-        RestorePointer();
-        Debug.LogWarning("清流部落影片無法解碼，接續個人結局。" + message, this);
-    }
-    void OnDestroy()
-    {
-        if (!projector) return;
-        projector.errorReceived -= VideoError;
-        projector.loopPointReached -= VideoEnded;
-        Destroy(projector);
     }
 }
